@@ -1,0 +1,97 @@
+# Architecture
+
+Mantis is a PlatformIO project on the Arduino framework (Arduino core 3.3 on ESP-IDF 5.5).
+The firmware is split into layers; each layer only uses the ones below it.
+
+```
+ ┌───────────────────────────────────────────────────────────────┐
+ │ tools        src/tools/<id>/   sysinfo, (wifi scan, ble scan…) │
+ ├───────────────────────────────────────────────────────────────┤
+ │ core         src/core/         app, console, tool registry, log │
+ ├──────────────────────────────┬────────────────────────────────┤
+ │ hal          src/hal/        │ MantisCore   lib/MantisCore/    │
+ │ board profiles, capabilities,│ pure C++: command line, tested  │
+ │ system information           │ on the PC                       │
+ ├──────────────────────────────┴────────────────────────────────┤
+ │ Arduino core 3.3 / ESP-IDF 5.5                                 │
+ └───────────────────────────────────────────────────────────────┘
+```
+
+## Folders
+
+| Folder | Content |
+|--------|---------|
+| `src/main.cpp` | `setup()` and `loop()`: they only call `mantis::app` |
+| `src/core/` | Start-up, main loop, serial console, tool registry, log |
+| `src/hal/` | Hardware abstraction layer and board profiles (`src/hal/boards/`) |
+| `src/tools/` | One folder per tool |
+| `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests |
+| `test/` | Host unit tests (`pio test -e native`) |
+| `boards/` | One PlatformIO environment per board profile |
+| `partitions/` | Flash partition tables |
+| `tools/pio/` | Scripts run by PlatformIO during the build |
+| `docs/` | This documentation |
+| `assets/` | Logo and images |
+
+## Start-up
+
+`mantis::app::begin()` runs once:
+
+1. Opens the serial port at 115200 baud and waits up to 1.5 s for the PC to open it, so that
+   the first lines are not lost on boards whose console is the USB of the chip.
+2. Prints the banner: version, board, a reminder about responsible use.
+3. `hal::begin()`: reads the board profile, sets up its pins, checks the PSRAM, and builds
+   the set of capabilities.
+4. `console::begin()`: adds the built-in commands.
+5. `tools::beginAll()`: begins every tool whose required capabilities the board has; each tool
+   adds its commands. Tools that cannot run are listed in the log with what they miss.
+6. Prints the prompt `mantis>`.
+
+`mantis::app::loop()` then runs continuously: it reads the console, gives each tool a turn
+(`Tool::loop()`), blinks the status LED if there is one, and yields for 1 ms so that the idle
+task of the system can run.
+
+## Tools
+
+A tool is a class derived from `mantis::Tool` (`src/core/tool.h`), in its own folder:
+
+```cpp
+class WifiScanTool : public Tool {
+public:
+    const char* id() const override { return "wifiscan"; }
+    const char* title() const override { return "Wi-Fi scanner"; }
+    ToolCategory category() const override { return ToolCategory::WiFi; }
+    uint32_t requiredCaps() const override { return hal::CapWifi24; }
+    void begin(CommandTable& commands) override { /* add the commands */ }
+    void loop() override { /* never block */ }
+};
+MANTIS_TOOL(WifiScanTool)
+```
+
+`MANTIS_TOOL` registers the tool when the firmware starts; no list to edit elsewhere. The rules:
+
+- **Ask the HAL, not the pins.** A tool never uses a pin number or a chip macro: it states its
+  needs in `requiredCaps()` and reads pins from `hal::board()`.
+- **Never block `loop()`.** Long work is split into steps or moved to a FreeRTOS task, so the
+  console and the other tools stay responsive.
+- **One page of documentation per tool** in `docs/tools/`, with its commands.
+
+## Console
+
+The console (`src/core/console.cpp`) reads characters from the serial port into a
+`LineReader`, echoes them, and when a line is complete passes it to a `CommandTable`, which
+splits it into words and calls the command. Both classes are in `lib/MantisCore`, with no
+Arduino code, and are tested on the PC. See [cli.md](cli.md).
+
+## Versions
+
+The release is in the `VERSION` file. At every build `tools/pio/version.py` writes
+`include/mantis_version.h` with:
+
+| Macro | Example | Meaning |
+|-------|---------|---------|
+| `MANTIS_VERSION` | `0.1.0` | The release |
+| `MANTIS_VERSION_FULL` | `0.1.0+1a2b3c4` | Plus the git commit; `-dirty` if there are uncommitted changes |
+| `MANTIS_BUILD_DATE` | `2026-12-05` | Day of the build |
+
+The header is generated, not stored in git.

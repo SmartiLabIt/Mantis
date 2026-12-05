@@ -1,0 +1,26 @@
+# Mantis documentation
+
+| Page | What it covers |
+|------|----------------|
+| [Architecture](architecture.md) | How the firmware is organised: layers, start-up, tools, console |
+| [Hardware abstraction layer](hal.md) | Board profiles, capabilities, reserved pins, adding a board |
+| [Building and flashing](building.md) | PlatformIO set-up, environments, upload, monitor, tests, versions |
+| [Serial console](cli.md) | Using the console and every built-in command |
+| [Responsible use](responsible-use.md) | What Mantis does and does not do, and the law |
+
+## Boards
+
+| Board | Guide |
+|-------|-------|
+| ESP32-S3 Nano N16R8 (reference) | [boards/esp32s3-nano.md](boards/esp32s3-nano.md) |
+| ESP32-C5 mini boards | [boards/esp32c5.md](boards/esp32c5.md) |
+
+## Hardware modules
+
+The external parts Mantis supports or will support, how to wire them and what they are for:
+[hardware/README.md](hardware/README.md).
+
+## Tools
+
+One page per tool, with its commands and an example of what it prints:
+[tools/README.md](tools/README.md).

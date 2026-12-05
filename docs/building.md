@@ -1,0 +1,84 @@
+# Building and flashing
+
+## What you need
+
+- [PlatformIO](https://platformio.org/): the extension for Visual Studio Code, or PlatformIO Core
+  on the command line (`pip install platformio`).
+- A USB-C cable that carries data, not only power.
+- For the host tests: a C++17 compiler on the PC (GCC or Clang; on Windows, MinGW-w64).
+
+## A separate PlatformIO core
+
+Mantis uses the [pioarduino](https://github.com/pioarduino/platform-espressif32) platform:
+Arduino core 3.3 on ESP-IDF 5.5, needed for the ESP32-C5. pioarduino installs its own Python
+packages, including its own fork of PlatformIO Core, into the Python environment of the
+PlatformIO core it runs in. Inside the default core (`~/.platformio`) that can break other
+projects that use the official `espressif32` platform.
+
+For that reason `platformio.ini` sets:
+
+```ini
+[platformio]
+core_dir = ~/.platformio-mantis
+```
+
+Mantis keeps its platform, toolchains and Python packages in `~/.platformio-mantis`, and leaves
+`~/.platformio` untouched. The first build takes 10 to 15 minutes and fills that folder with
+about 6.5 GB: the platform, the Xtensa (ESP32-S3) and RISC-V (ESP32-C5) toolchains, and the
+precompiled Arduino libraries. Later builds reuse it and take less than a minute. To remove
+everything Mantis installed, delete that folder.
+
+## Environments
+
+| Environment | Board | Notes |
+|-------------|-------|-------|
+| `esp32s3_nano` | ESP32-S3 Nano N16R8 | Default. 16 MB flash, octal PSRAM |
+| `esp32c5` | ESP32-C5 boards | 4 MB partition table, runs on 4, 8 and 16 MB boards |
+| `native` | The PC | Host unit tests only |
+
+## Build, flash, monitor
+
+```sh
+pio run -e esp32s3_nano                 # build
+pio run -e esp32s3_nano -t upload       # build and flash
+pio device monitor                      # console, 115200 baud (Ctrl+C to quit)
+```
+
+In VS Code: choose the environment in the status bar, then *Build*, *Upload*, *Monitor*.
+
+The firmware ends up in `.pio/build/<environment>/firmware.bin`.
+
+### If the upload does not start or the board looks dead after it
+
+- **ESP32-S3 Nano:** after the upload, the reset made through the USB can leave the board in
+  download mode, silent on the console. Press the RESET button, or unplug and plug the cable.
+- **No serial port appears:** hold BOOT, press and release RESET, release BOOT. The board
+  enters download mode and the port appears; upload again.
+- **Port busy:** close the serial monitor (and any other program using the port) before the
+  upload.
+
+## Host tests
+
+```sh
+pio test -e native
+```
+
+They test the code in `lib/MantisCore` (command line: tokenizer, command table, line reader)
+on the PC, without a board.
+
+## Version
+
+Change the release in the `VERSION` file and describe it in `CHANGES.md`. The build stamps the
+version, the git commit and the date into the firmware: see
+[architecture.md](architecture.md#versions). The console command `version` prints them.
+
+## Partition tables
+
+| Table | Flash | App slots | LittleFS | Used by |
+|-------|-------|-----------|----------|---------|
+| `partitions/mantis_16mb.csv` | 16 MB | 2 × 4 MB | 7.9 MB | `esp32s3_nano` |
+| `partitions/mantis_4mb.csv` | 4 MB | 2 × 1.75 MB | 384 KB | `esp32c5` |
+
+Both start the same way: `nvs` (20 KB, settings) at 0x9000, `otadata` (8 KB) at 0xE000, the
+first app slot at 0x10000. Two app slots allow over-the-air updates; the last 64 KB keep a core
+dump after a crash. Large data (captures, logs) goes to the SD card, not to the flash.

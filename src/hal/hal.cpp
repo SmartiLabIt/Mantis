@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#include "hal.h"
+
+#include <Arduino.h>
+#include <esp_chip_info.h>
+#include <esp_mac.h>
+#include <esp_system.h>
+#include <esp_timer.h>
+
+#include <cstdio>
+#include <cstring>
+
+// ---- the board of this build, chosen by the PlatformIO environment ----------------------------
+#if defined(MANTIS_BOARD_ESP32S3_NANO)
+#include "boards/esp32s3_nano.h"
+static constexpr const mantis::hal::BoardDef& kBoard = mantis::hal::boards::kEsp32s3Nano;
+#elif defined(MANTIS_BOARD_ESP32C5)
+#include "boards/esp32c5.h"
+static constexpr const mantis::hal::BoardDef& kBoard = mantis::hal::boards::kEsp32c5;
+#else
+#error "No board selected: build one of the environments in boards/*.ini (pio run -e <board>)"
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32S3
+static constexpr mantis::hal::Chip kTargetChip = mantis::hal::Chip::Esp32S3;
+#elif CONFIG_IDF_TARGET_ESP32C5
+static constexpr mantis::hal::Chip kTargetChip = mantis::hal::Chip::Esp32C5;
+#else
+#error "This chip is not supported by Mantis"
+#endif
+
+static_assert(kBoard.chip == kTargetChip,
+              "The board profile is for a different chip than the PlatformIO environment");
+
+namespace mantis::hal {
+
+namespace {
+
+uint32_t g_caps = 0;
+
+const char* resetReasonText(esp_reset_reason_t r) {
+    switch (r) {
+        case ESP_RST_POWERON:   return "power on";
+        case ESP_RST_EXT:       return "external pin";
+        case ESP_RST_SW:        return "software restart";
+        case ESP_RST_PANIC:     return "crash (panic)";
+        case ESP_RST_INT_WDT:   return "interrupt watchdog";
+        case ESP_RST_TASK_WDT:  return "task watchdog";
+        case ESP_RST_WDT:       return "other watchdog";
+        case ESP_RST_DEEPSLEEP: return "wake from deep sleep";
+        case ESP_RST_BROWNOUT:  return "brownout (low supply voltage)";
+        case ESP_RST_SDIO:      return "SDIO";
+        case ESP_RST_USB:       return "USB";
+        case ESP_RST_JTAG:      return "JTAG";
+        default:                return "unknown";
+    }
+}
+
+}  // namespace
+
+void begin() {
+    g_caps = kBoard.caps;
+    if (psramFound()) g_caps |= CapPsram;
+
+    if (kBoard.led.pin != kNoPin) {
+        pinMode(kBoard.led.pin, OUTPUT);
+        setLed(false);
+        g_caps |= CapStatusLed;
+    }
+    const ButtonPins& b = kBoard.buttons;
+    if (b.up != kNoPin && b.down != kNoPin && b.ok != kNoPin) {
+        const uint8_t mode = b.activeLow ? INPUT_PULLUP : INPUT_PULLDOWN;
+        pinMode(b.up, mode);
+        pinMode(b.down, mode);
+        pinMode(b.ok, mode);
+        g_caps |= CapButtons;
+    }
+    if (kBoard.battery.adc != kNoPin) {
+        analogSetPinAttenuation(kBoard.battery.adc, ADC_11db);
+        g_caps |= CapBattery;
+    }
+}
+
+const BoardDef& board() { return kBoard; }
+
+uint32_t caps() { return g_caps; }
+
+bool isReserved(int pin) {
+    for (uint8_t i = 0; i < kBoard.reservedCount; ++i) {
+        if (kBoard.reserved[i] == pin) return true;
+    }
+    return false;
+}
+
+const char* chipName(Chip chip) {
+    switch (chip) {
+        case Chip::Esp32S3: return "ESP32-S3";
+        case Chip::Esp32C5: return "ESP32-C5";
+    }
+    return "?";
+}
+
+void capsToText(uint32_t mask, char* buf, unsigned size) {
+    static const struct {
+        uint32_t bit;
+        const char* name;
+    } kNames[] = {
+        {CapWifi24, "Wi-Fi 2.4 GHz"}, {CapWifi5, "Wi-Fi 5 GHz"},   {CapBle, "Bluetooth LE"},
+        {CapPsram, "PSRAM"},          {CapUsbNative, "native USB"}, {CapExtAntenna, "antenna connector"},
+        {CapDisplay, "display"},      {CapTouch, "touch"},          {CapSdCard, "SD card"},
+        {CapButtons, "buttons"},      {CapBattery, "battery"},      {CapRtc, "RTC"},
+        {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"},
+    };
+    if (size == 0) return;
+    buf[0] = '\0';
+    unsigned used = 0;
+    for (const auto& n : kNames) {
+        if ((mask & n.bit) == 0) continue;
+        const int w = snprintf(buf + used, size - used, "%s%s", used ? ", " : "", n.name);
+        if (w < 0 || used + static_cast<unsigned>(w) >= size) break;
+        used += static_cast<unsigned>(w);
+    }
+    if (used == 0) snprintf(buf, size, "none");
+}
+
+SystemInfo systemInfo() {
+    SystemInfo s {};
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    s.model = ESP.getChipModel();
+    s.revision = chip.revision;
+    s.cores = chip.cores;
+    s.cpuMhz = getCpuFrequencyMhz();
+    s.flashBytes = ESP.getFlashChipSize();
+    s.psramBytes = ESP.getPsramSize();
+    s.psramFreeBytes = ESP.getFreePsram();
+    s.heapFreeBytes = ESP.getFreeHeap();
+    s.heapMinFreeBytes = ESP.getMinFreeHeap();
+    esp_read_mac(s.mac, ESP_MAC_WIFI_STA);
+    s.resetReason = resetReasonText(esp_reset_reason());
+    s.idfVersion = esp_get_idf_version();
+    s.uptimeMs = static_cast<uint64_t>(esp_timer_get_time() / 1000);
+    return s;
+}
+
+void setLed(bool on) {
+    if (kBoard.led.pin == kNoPin) return;
+    digitalWrite(kBoard.led.pin, (on != kBoard.led.activeLow) ? HIGH : LOW);
+}
+
+void restart() {
+    Serial.flush();
+    delay(100);
+    esp_restart();
+    for (;;) {}
+}
+
+}  // namespace mantis::hal

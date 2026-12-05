@@ -1,0 +1,104 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/mantis-white.svg">
+    <img src="assets/logo/mantis.svg" alt="Mantis" width="160">
+  </picture>
+</p>
+
+<h1 align="center">Mantis</h1>
+
+<p align="center">
+  Wi-Fi and Bluetooth monitoring tool for ESP32 boards.<br>
+  Open source, multi-board, built to grow one module at a time.
+</p>
+
+<p align="center">
+  <a href="LICENSE">GPL-3.0</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/responsible-use.md">Responsible use</a> ·
+  <a href="https://smartilab.it">SmartiLab</a>
+</p>
+
+---
+
+> **Status: early development.** The core is in place: hardware abstraction layer, board
+> profiles, serial console and the first tool. The radio tools, the display and the other
+> parts arrive step by step, each one tested on real hardware before it is published.
+> See [CHANGES.md](CHANGES.md).
+
+## What Mantis is
+
+Mantis is a pocket device that **listens** to the Wi-Fi and Bluetooth around you and shows
+what it finds: networks, channels, devices, traffic. It is made for learning how wireless
+networks behave, auditing your own networks, and finding problems such as crowded channels,
+unexpected access points or trackers.
+
+It runs on several ESP32 boards through a hardware abstraction layer: the same firmware
+builds for an ESP32-S3 and for an ESP32-C5, the latter with **5 GHz Wi-Fi**. External parts
+(display, SD card, battery, real-time clock, radio modules, sensors) are optional and are
+detected from the board profile.
+
+Mantis is a **passive** tool: it does not jam, disconnect or flood other people's networks
+and devices. See [Responsible use](docs/responsible-use.md).
+
+## Features
+
+| Feature | Status |
+|---------|--------|
+| Board profiles and hardware abstraction layer (ESP32-S3, ESP32-C5) | Available |
+| Serial console with commands, over USB | Available |
+| System information: chip, memory, radios | Available |
+| Color display (SPI and 8-bit parallel), touch and 3 buttons | Planned |
+| Wi-Fi scanner, 2.4 GHz and 5 GHz (ESP32-C5) | Planned |
+| Bluetooth LE scanner | Planned |
+| Packet capture to SD card, PCAP format (Wireshark) | Planned |
+| Detection of disconnection attacks, rogue access points, BLE trackers | Planned |
+| Battery level, real-time clock, settings in EEPROM | Planned |
+| 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
+| GPS logging of networks (wardriving) | Planned |
+| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
+
+## Supported boards
+
+| Board | Chip | Radios | Status | Guide |
+|-------|------|--------|--------|-------|
+| ESP32-S3 Nano N16R8 | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Reference board | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
+| ESP32-C5 mini boards | ESP32-C5, 1 core | Wi-Fi 6 2.4 + 5 GHz, BLE 5 | Builds; pin map in progress | [esp32c5](docs/boards/esp32c5.md) |
+
+Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
+
+## Quick start
+
+You need [PlatformIO](https://platformio.org/) (the VS Code extension or the command line)
+and a USB-C data cable.
+
+```sh
+git clone https://github.com/SmartiLabIt/Mantis.git
+cd Mantis
+pio run -e esp32s3_nano -t upload     # build and flash the ESP32-S3 Nano
+pio device monitor                    # open the console, 115200 baud
+```
+
+At the `mantis>` prompt type `help`. The first build downloads the ESP32 toolchain and takes a
+few minutes. More in [Building and flashing](docs/building.md).
+
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Architecture](docs/architecture.md) · [Hardware abstraction layer](docs/hal.md)
+- [Building and flashing](docs/building.md) · [Serial console](docs/cli.md)
+- [Boards](docs/boards/) · [Hardware modules](docs/hardware/README.md) · [Tools](docs/tools/README.md)
+
+## Responsible use
+
+Use Mantis only on networks and devices that you own or that you are allowed to test.
+Capturing other people's traffic can be a crime even when it is easy to do.
+Read [docs/responsible-use.md](docs/responsible-use.md) before using the radio tools.
+
+## License
+
+Mantis is free software, released under the [GNU General Public License v3.0](LICENSE).
+You may use, study, change and share it; if you distribute a changed version, you must
+publish its source code under the same license.
+
+Copyright © 2026 [SmartiLab](https://smartilab.it).

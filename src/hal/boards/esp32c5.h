@@ -1,0 +1,28 @@
+// Mantis - board profile: ESP32-C5 "mini" boards.
+//
+// One RISC-V core, dual-band Wi-Fi 6 (2.4 GHz and 5 GHz), Bluetooth LE 5. This profile builds and
+// runs the core of Mantis; the pins of the external parts and the list of reserved pins are
+// filled in when the board is on the bench. Guide: docs/boards/esp32c5.md
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#pragma once
+
+#include "../board_def.h"
+
+namespace mantis::hal::boards {
+
+inline constexpr BoardDef kEsp32c5 = {
+    "esp32c5",
+    "ESP32-C5",
+    Chip::Esp32C5,
+    CapWifi24 | CapWifi5 | CapBle | CapUsbNative,
+    {kNoPin, false},                   // status LED
+    {kNoPin, kNoPin},                  // I2C
+    {kNoPin, kNoPin, kNoPin, true},    // buttons UP, DOWN, OK
+    {kNoPin, 2.0f},                    // battery voltage
+    nullptr,
+    0,
+};
+
+}  // namespace mantis::hal::boards

@@ -1,0 +1,22 @@
+# Build output
+.pio/
+dist/
+*.bin
+*.elf
+*.map
+
+# Generated at build time by tools/pio/version.py
+include/mantis_version.h
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

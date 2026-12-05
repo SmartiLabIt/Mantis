@@ -1,0 +1,8 @@
+{
+  "name": "MantisCore",
+  "version": "0.1.0",
+  "description": "Platform-independent core of Mantis: console line reader, tokenizer and command table. No Arduino dependency, unit-tested on the host.",
+  "license": "GPL-3.0-only",
+  "frameworks": "*",
+  "platforms": "*"
+}
