@@ -10,11 +10,12 @@ a 5 V signal directly to an ESP32 pin**: use the level converter.
 
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
-| TFT display 2.4", 2.8", 3.5" (ILI9341, ILI9488 class) with SD slot | Main screen; the SD slot stores captures and logs | SPI or 8-bit parallel, depending on the module | Planned, next step |
-| Resistive touch (XPT2046, on the display modules that have it) | Touch input | SPI | Planned |
-| 3 push buttons UP, DOWN, OK | Navigation, also without touch | GPIO | Planned |
-| LiPo charger and protection, 1 cell or 2 cells | Power from a battery, charged by USB | - | Planned |
-| Resistor divider on the battery | Battery level | ADC | Planned |
+| 2.8" TFT, 240 × 320, ILI9341, with XPT2046 touch and SD slot | Main screen, touch input; the SD slot stores captures and logs | SPI | **Supported**: [wiring](display-2.8-spi.md) |
+| 2.4" TFT shield, 8-bit parallel, resistive touch without controller, SD slot | Alternative screen | 8-bit parallel | Planned |
+| 3.5" TFT shield, 320 × 480, ILI9488 IPS, 8-bit parallel, SD slot | Larger screen | 8-bit parallel | Planned |
+| 4 push buttons UP, DOWN, OK, BACK | Navigation also with gloves or without touch | GPIO | Optional, planned |
+| Battery shield for two 18650 cells in parallel, 5 V and 3 V outputs, micro USB charging | Power from a battery | - | Planned |
+| Resistor divider on the battery (2 × 100 kΩ to GPIO 1) | Battery level in the status bar | ADC | Planned |
 
 ## Time and memory
 

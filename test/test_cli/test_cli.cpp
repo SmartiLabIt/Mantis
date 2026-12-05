@@ -212,6 +212,18 @@ void test_reader_overflow_is_reported() {
     TEST_ASSERT_EQUAL_STRING("next", r.line());
 }
 
+// The console echoes a character when length() grows: after a completed line, the first
+// character of the next one must count as growth (it was lost in the echo on the device).
+void test_reader_length_restarts_after_a_line() {
+    LineReader r;
+    TEST_ASSERT_TRUE(feedAll(r, "version\r"));
+    TEST_ASSERT_EQUAL_UINT(0, r.length());
+    const size_t before = r.length();
+    TEST_ASSERT_FALSE(r.feed('i'));
+    TEST_ASSERT_TRUE(r.length() > before);
+    TEST_ASSERT_EQUAL_UINT(1, r.length());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_tokenize_empty_and_blank);
@@ -231,5 +243,6 @@ int main(int, char**) {
     RUN_TEST(test_reader_cr_lf_crlf);
     RUN_TEST(test_reader_backspace_and_controls);
     RUN_TEST(test_reader_overflow_is_reported);
+    RUN_TEST(test_reader_length_restarts_after_a_line);
     return UNITY_END();
 }

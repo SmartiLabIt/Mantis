@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/mantis-white.svg">
-    <img src="assets/logo/mantis.svg" alt="Mantis" width="160">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/banner-dark.svg">
+    <img src="assets/brand/banner-light.svg" alt="Mantis by SmartiLab" width="340">
   </picture>
 </p>
-
-<h1 align="center">Mantis</h1>
 
 <p align="center">
   Wi-Fi and Bluetooth monitoring tool for ESP32 boards.<br>
@@ -22,9 +20,16 @@
 ---
 
 > **Status: early development.** The core is in place: hardware abstraction layer, board
-> profiles, serial console and the first tool. The radio tools, the display and the other
+> profiles, serial console, colour touch display, SD card. The radio tools and the other
 > parts arrive step by step, each one tested on real hardware before it is published.
 > See [CHANGES.md](CHANGES.md).
+
+<p align="center">
+  <img src="docs/images/ui-splash.png" alt="Splash screen" width="200">
+  <img src="docs/images/ui-menu.png" alt="Main menu" width="200">
+  <img src="docs/images/ui-sysinfo.png" alt="System information" width="200">
+</p>
+<p align="center"><sub>Screenshots taken from the device with <code>tools/screenshot.py</code>.</sub></p>
 
 ## What Mantis is
 
@@ -48,7 +53,10 @@ and devices. See [Responsible use](docs/responsible-use.md).
 | Board profiles and hardware abstraction layer (ESP32-S3, ESP32-C5) | Available |
 | Serial console with commands, over USB | Available |
 | System information: chip, memory, radios | Available |
-| Color display (SPI and 8-bit parallel), touch and 3 buttons | Planned |
+| 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
+| SD card: mount, information, file list | Available |
+| Screenshots of the display from the PC | Available |
+| 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
 | Wi-Fi scanner, 2.4 GHz and 5 GHz (ESP32-C5) | Planned |
 | Bluetooth LE scanner | Planned |
 | Packet capture to SD card, PCAP format (Wireshark) | Planned |

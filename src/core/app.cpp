@@ -9,6 +9,9 @@
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "mantis_version.h"
+#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
+#include "ui/ui.h"
+#endif
 
 namespace mantis::app {
 
@@ -54,8 +57,14 @@ void begin() {
     hal::capsToText(hal::caps(), caps, sizeof(caps));
     MLOGI("hal", "%s: %s", hal::board().id, caps);
 
+#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
+    ui::begin();  // splash screen while the rest starts
+#endif
     console::begin();
     tools::beginAll(console::commands());
+#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
+    ui::addCommands(console::commands());
+#endif
     MLOGI("app", "ready - type 'help'");
     console::prompt();
 }
@@ -63,6 +72,9 @@ void begin() {
 void loop() {
     console::poll();
     tools::loopAll();
+#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
+    ui::loop();
+#endif
     heartbeat();
     delay(1);  // lets the idle task run (watchdog), costs nothing at this pace
 }

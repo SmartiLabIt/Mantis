@@ -27,7 +27,7 @@ enum Cap : uint32_t {
 
     CapDisplay    = 1u << 8,
     CapTouch      = 1u << 9,
-    CapSdCard     = 1u << 10,
+    CapSdCard     = 1u << 10,  // SD card slot wired (whether a card is inserted is checked at run time)
     CapButtons    = 1u << 11,
     CapBattery    = 1u << 12,
     CapRtc        = 1u << 13,
@@ -36,6 +36,16 @@ enum Cap : uint32_t {
 };
 
 constexpr int8_t kNoPin = -1;
+
+// The two general-purpose SPI controllers of the ESP32-S3. The ESP32-C5 has only the primary one.
+enum class SpiHost : uint8_t { Primary, Secondary };
+
+struct SpiBus {
+    SpiHost host;
+    int8_t sck;
+    int8_t mosi;
+    int8_t miso;
+};
 
 struct LedPins {
     int8_t pin;
@@ -51,6 +61,7 @@ struct ButtonPins {
     int8_t up;
     int8_t down;
     int8_t ok;
+    int8_t back;
     bool activeLow;  // true: the button connects the pin to GND (internal pull-up)
 };
 
@@ -59,15 +70,47 @@ struct BatteryPins {
     float divider;    // battery voltage / voltage at the pin, e.g. 2.0 for two equal resistors
 };
 
+enum class Panel : uint8_t { None, Ili9341 };
+
+struct DisplayDef {
+    Panel panel;
+    uint16_t width;          // native size, portrait
+    uint16_t height;
+    SpiBus bus;
+    int8_t cs;
+    int8_t dc;
+    int8_t rst;
+    int8_t backlight;        // PWM: the brightness can be set
+    uint32_t writeHz;        // SPI clock
+};
+
+enum class TouchController : uint8_t { None, Xpt2046 };
+
+struct TouchDef {
+    TouchController controller;  // on the same SPI bus as the display
+    int8_t cs;
+    int8_t irq;
+    uint32_t spiHz;
+};
+
+struct SdDef {
+    SpiBus bus;
+    int8_t cs;
+    uint32_t spiHz;
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
     Chip chip;
-    uint32_t caps;             // Cap bits
+    uint32_t caps;             // Cap bits of the chip and the board
     LedPins led;
     I2cPins i2c;
     ButtonPins buttons;
     BatteryPins battery;
+    DisplayDef display;
+    TouchDef touch;
+    SdDef sd;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };

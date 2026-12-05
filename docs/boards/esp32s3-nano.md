@@ -26,20 +26,33 @@ antenna. Never transmit (connect to Wi-Fi) with the connector selected and no an
 
 ## Pins
 
+The headers carry 29 GPIO: 0 to 18, 21, 38 to 42, 45 to 48, plus `5V`, `3V3`, `GND`, `RST`.
+The pin between 48 and 38 is printed `47` on the front and looks like `37` on the back: Mantis
+does not use it until it is checked.
+
 | GPIO | Use in Mantis |
 |------|---------------|
 | 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
+| 1 | Battery voltage (planned) |
+| 2, 4, 8, 9 | Free, analog inputs (ADC1) |
 | 3, 45, 46 | Read at power-on (strapping): usable, but nothing that pulls them at start-up |
-| 19, 20 | USB of the chip, the console. **Reserved** |
-| 26 to 32 | Flash. **Reserved** |
+| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus) |
+| 10, 14, 21, 48 | Display: CS, DC, RESET, backlight |
+| 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO |
+| 15, 16 | Touch: CS, IRQ |
+| 18 | Free |
+| 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
+| 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
-| 1 to 10 | Analog inputs (ADC1): battery voltage, analog sensors |
-| Others | Free for the display, SD card, buttons, I2C, nRF24L01+: assigned in the next steps |
+| 38, 39, 40 | Push buttons UP, DOWN, OK (optional, planned) |
+| 41, 42 | I2C SDA, SCL: real-time clock, EEPROM (planned) |
 
-The console command `board` prints the reserved pins of the running profile.
+GPIO 11, 12, 13 are the native pins of the first SPI controller: the display runs at 40 MHz
+through them. ADC1 (GPIO 1 to 10) is the only analog converter usable while the Wi-Fi is on, so
+analog inputs stay on those pins.
 
-The wiring of the display, touch, SD card, buttons, battery and I2C bus is added to this page,
-and to the profile, as each part is tested.
+The console command `board` prints the capabilities and the reserved pins of the running
+profile. Wiring of the display: [hardware/display-2.8-spi.md](../hardware/display-2.8-spi.md).
 
 ## Build and flash
 

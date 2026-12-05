@@ -41,6 +41,24 @@ Tools add their own commands; each tool page in [tools/](tools/README.md) lists 
 |---------|------|--------------|
 | `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime and firmware |
 | `board` | [sysinfo](tools/sysinfo.md) | Board profile: capabilities and reserved pins |
+| `sd [mount\|unmount\|ls [folder]\|probe]` | [storage](tools/storage.md) | SD card: information, mount, unmount, list files, check the wiring |
+
+On boards with a display, the [user interface](ui.md) adds:
+
+| Command | What it does |
+|---------|--------------|
+| `screenshot` | Sends the screen to the PC (read by `tools/screenshot.py`) |
+| `tap <x> <y>` | Simulates a tap on the screen |
+| `splash` | Shows the splash screen again |
+| `bright [0-100]` | Shows or sets the display brightness, in % |
+| `touchcal` | Calibrates the touch screen |
+| `lcd` | Display settings: panel, SPI clock, pins, backlight, touch |
+| `lcd test` | Plain colours, then bars labelled with their colour, until the screen is touched |
+| `lcd id` | Reads the status of the panel: tells whether it receives the commands |
+| `lcd probe` | Finds swapped or unconnected display wires; `reboot` afterwards |
+| `lcd clock <MHz>` | SPI clock of the display, from the next start; `0` for the board default |
+
+The `lcd` checks are explained on the [display page](hardware/display-2.8-spi.md#checks-from-the-console).
 
 ## Log
 

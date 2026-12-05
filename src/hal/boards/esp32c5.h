@@ -17,10 +17,13 @@ inline constexpr BoardDef kEsp32c5 = {
     "ESP32-C5",
     Chip::Esp32C5,
     CapWifi24 | CapWifi5 | CapBle | CapUsbNative,
-    {kNoPin, false},                   // status LED
-    {kNoPin, kNoPin},                  // I2C
-    {kNoPin, kNoPin, kNoPin, true},    // buttons UP, DOWN, OK
-    {kNoPin, 2.0f},                    // battery voltage
+    {kNoPin, false},                                                       // status LED
+    {kNoPin, kNoPin},                                                      // I2C
+    {kNoPin, kNoPin, kNoPin, kNoPin, true},                                // buttons
+    {kNoPin, 2.0f},                                                        // battery voltage
+    {Panel::None, 0, 0, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, kNoPin, 0},
+    {TouchController::None, kNoPin, kNoPin, 0},
+    {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, 0},
     nullptr,
     0,
 };

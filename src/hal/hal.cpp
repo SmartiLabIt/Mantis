@@ -74,12 +74,21 @@ void begin() {
         pinMode(b.up, mode);
         pinMode(b.down, mode);
         pinMode(b.ok, mode);
+        if (b.back != kNoPin) pinMode(b.back, mode);
         g_caps |= CapButtons;
     }
     if (kBoard.battery.adc != kNoPin) {
         analogSetPinAttenuation(kBoard.battery.adc, ADC_11db);
         g_caps |= CapBattery;
     }
+#if MANTIS_HAS_DISPLAY
+    // The display code is built only for the environments that have a display.
+    if (kBoard.display.panel != Panel::None) g_caps |= CapDisplay;
+    if (kBoard.display.panel != Panel::None && kBoard.touch.controller != TouchController::None) {
+        g_caps |= CapTouch;
+    }
+#endif
+    if (kBoard.sd.cs != kNoPin) g_caps |= CapSdCard;
 }
 
 const BoardDef& board() { return kBoard; }

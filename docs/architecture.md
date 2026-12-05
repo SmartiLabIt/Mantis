@@ -4,16 +4,18 @@ Mantis is a PlatformIO project on the Arduino framework (Arduino core 3.3 on ESP
 The firmware is split into layers; each layer only uses the ones below it.
 
 ```
- ┌───────────────────────────────────────────────────────────────┐
- │ tools        src/tools/<id>/   sysinfo, (wifi scan, ble scan…) │
- ├───────────────────────────────────────────────────────────────┤
+ ┌──────────────────────────────┬────────────────────────────────┐
+ │ ui           src/ui/         │ tools        src/tools/<id>/    │
+ │ splash, status bar, menu,    │ sysinfo, storage,               │
+ │ screens (only with a display)│ (wifi scan, ble scan…)          │
+ ├──────────────────────────────┴────────────────────────────────┤
  │ core         src/core/         app, console, tool registry, log │
  ├──────────────────────────────┬────────────────────────────────┤
- │ hal          src/hal/        │ MantisCore   lib/MantisCore/    │
- │ board profiles, capabilities,│ pure C++: command line, tested  │
- │ system information           │ on the PC                       │
+ │ hal + drivers                │ MantisCore   lib/MantisCore/    │
+ │ src/hal/  src/drivers/       │ pure C++: command line, tested  │
+ │ board profiles, SD card      │ on the PC                       │
  ├──────────────────────────────┴────────────────────────────────┤
- │ Arduino core 3.3 / ESP-IDF 5.5                                 │
+ │ Arduino core 3.3 / ESP-IDF 5.5, LovyanGFX                      │
  └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -24,14 +26,18 @@ The firmware is split into layers; each layer only uses the ones below it.
 | `src/main.cpp` | `setup()` and `loop()`: they only call `mantis::app` |
 | `src/core/` | Start-up, main loop, serial console, tool registry, log |
 | `src/hal/` | Hardware abstraction layer and board profiles (`src/hal/boards/`) |
+| `src/drivers/` | Drivers of external parts: SD card |
 | `src/tools/` | One folder per tool |
+| `src/ui/` | User interface on the display: see [ui.md](ui.md) |
 | `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests |
 | `test/` | Host unit tests (`pio test -e native`) |
 | `boards/` | One PlatformIO environment per board profile |
 | `partitions/` | Flash partition tables |
 | `tools/pio/` | Scripts run by PlatformIO during the build |
+| `tools/assets/` | Generate the firmware graphics and the README banner from `assets/` |
+| `tools/screenshot.py` | Saves the display as a PNG through the console |
 | `docs/` | This documentation |
-| `assets/` | Logo and images |
+| `assets/` | Logo, brand font and banner |
 
 ## Start-up
 
@@ -42,14 +48,18 @@ The firmware is split into layers; each layer only uses the ones below it.
 2. Prints the banner: version, board, a reminder about responsible use.
 3. `hal::begin()`: reads the board profile, sets up its pins, checks the PSRAM, and builds
    the set of capabilities.
-4. `console::begin()`: adds the built-in commands.
-5. `tools::beginAll()`: begins every tool whose required capabilities the board has; each tool
-   adds its commands. Tools that cannot run are listed in the log with what they miss.
-6. Prints the prompt `mantis>`.
+4. `ui::begin()`, on boards with a display: starts the display and shows the splash screen
+   while the rest starts.
+5. `console::begin()`: adds the built-in commands.
+6. `tools::beginAll()`: begins every tool whose required capabilities the board has; each tool
+   adds its commands (the storage tool mounts the SD card). Tools that cannot run are listed in
+   the log with what they miss.
+7. `ui::addCommands()`: the console commands of the display.
+8. Prints the prompt `mantis>`.
 
 `mantis::app::loop()` then runs continuously: it reads the console, gives each tool a turn
-(`Tool::loop()`), blinks the status LED if there is one, and yields for 1 ms so that the idle
-task of the system can run.
+(`Tool::loop()`), runs the user interface (touch, refresh), blinks the status LED if there is
+one, and yields for 1 ms so that the idle task of the system can run.
 
 ## Tools
 

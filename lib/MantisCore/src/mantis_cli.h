@@ -73,7 +73,8 @@ public:
     // Feeds one character; true when a line is complete and available in line().
     bool feed(char c);
     char* line() { return buf_; }
-    size_t length() const { return len_; }
+    // Characters of the line being typed: 0 once a line is complete, until the next one starts.
+    size_t length() const { return ready_ ? 0 : len_; }
     // True if the completed line was longer than kMaxLength and has been cut.
     bool truncated() const { return truncated_; }
 

@@ -16,9 +16,15 @@ A board profile is a constant `BoardDef` in `src/hal/boards/<id>.h`:
 | `caps` | Capabilities of the board (below) |
 | `led` | Status LED pin and polarity |
 | `i2c` | SDA and SCL, for the real-time clock, the EEPROM and the sensors |
-| `buttons` | UP, DOWN, OK pins; `activeLow` when the button connects the pin to GND |
+| `buttons` | UP, DOWN, OK, BACK pins; `activeLow` when the button connects the pin to GND |
 | `battery` | Analog pin of the battery voltage, and the ratio of the resistor divider |
+| `display` | Panel type and size, its SPI bus (controller and pins), CS, DC, RESET, backlight, clock |
+| `touch` | Touch controller on the display bus: CS and IRQ pins, clock |
+| `sd` | SD card: its SPI bus, CS, clock |
 | `reserved` | Pins that must never be wired: flash, PSRAM, USB |
+
+An SPI bus names its controller: `Primary` or `Secondary`. The ESP32-S3 has two general-purpose
+controllers, so the display and the SD card each have their own; the ESP32-C5 has one, shared.
 
 A pin that is not wired is `kNoPin` (-1). Each external part is added to the profile when it has
 been wired and tested on the bench: until then its capability stays off and the tools that need
@@ -36,8 +42,9 @@ The profile is chosen at build time by the environment: `boards/esp32s3_nano.ini
 | `CapUsbNative` | The console runs on the USB of the chip |
 | `CapExtAntenna` | The board has an antenna connector |
 | `CapPsram` | Found at run time: set only if the PSRAM answers |
-| `CapStatusLed`, `CapButtons`, `CapBattery` | Set by `hal::begin()` when the profile assigns their pins |
-| `CapDisplay`, `CapTouch`, `CapSdCard`, `CapRtc`, `CapNrf24` | Set when those parts are supported (next steps) |
+| `CapStatusLed`, `CapButtons`, `CapBattery`, `CapSdCard` | Set by `hal::begin()` when the profile assigns their pins |
+| `CapDisplay`, `CapTouch` | Set when the profile has a panel (and a touch controller) and the firmware is built with the display code (`MANTIS_HAS_DISPLAY=1`) |
+| `CapRtc`, `CapNrf24` | Set when those parts are supported (next steps) |
 
 Tools state the capabilities they need (`Tool::requiredCaps()`); `hal::has(mask)` tells whether
 the board has all of them. The console command `board` lists them.

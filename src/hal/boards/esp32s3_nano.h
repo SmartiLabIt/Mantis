@@ -1,10 +1,11 @@
 // Mantis - board profile: ESP32-S3 "Nano" N16R8.
 //
 // 16 MB of flash, 8 MB of octal PSRAM inside the chip (ESP32-S3R8), USB-C on the USB of the chip,
-// u.FL connector for an external antenna. Guide and pinout: docs/boards/esp32s3-nano.md
+// u.FL connector for an external antenna, 29 GPIO on the headers.
+// Guide, pinout and wiring: docs/boards/esp32s3-nano.md
 //
-// The external parts are assigned step by step, as each one is wired and tested on the bench:
-// until then their pins stay kNoPin and the matching capability is off.
+// External parts are assigned as each one is wired and tested on the bench: until then their
+// pins stay kNoPin and the matching capability is off.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -25,10 +26,17 @@ inline constexpr BoardDef kEsp32s3Nano = {
     "ESP32-S3 Nano (N16R8)",
     Chip::Esp32S3,
     CapWifi24 | CapBle | CapUsbNative | CapExtAntenna,
-    {kNoPin, false},                   // status LED
-    {kNoPin, kNoPin},                  // I2C: RTC, EEPROM, sensors
-    {kNoPin, kNoPin, kNoPin, true},    // buttons UP, DOWN, OK
-    {kNoPin, 2.0f},                    // battery voltage
+    {kNoPin, false},                           // status LED
+    {kNoPin, kNoPin},                          // I2C: RTC, EEPROM, sensors (step 4: 41, 42)
+    {kNoPin, kNoPin, kNoPin, kNoPin, true},    // buttons: touch only for now
+    {kNoPin, 2.0f},                            // battery voltage (step 4: GPIO 1)
+    // Display: 2.8" SPI module, ILI9341 240x320, on the primary SPI bus with its touch.
+    // Its SDO (MISO) pin is left unconnected: the display is never read.
+    {Panel::Ili9341, 240, 320, {SpiHost::Primary, 12, 11, 13}, 10, 14, 21, 48, 40000000},
+    // Touch: XPT2046 of the same module, sharing the display bus (MISO 13 = T_DO).
+    {TouchController::Xpt2046, 15, 16, 2500000},
+    // SD card slot of the same module, on the secondary SPI bus, alone.
+    {{SpiHost::Secondary, 7, 6, 5}, 17, 20000000},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

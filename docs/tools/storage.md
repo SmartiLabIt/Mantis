@@ -1,0 +1,56 @@
+# storage - SD card
+
+Mounts the micro SD card and shows what is on it. The card will hold the captures and logs of the
+radio tools. Needs a board with an SD slot (capability `SD card`).
+Source: [`src/tools/storage/storage.cpp`](../../src/tools/storage/storage.cpp),
+driver [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp).
+
+## The card
+
+- Format: **FAT32** (cards up to 32 GB) or **exFAT** (larger cards).
+- Mounted at start. Mantis cannot tell when a card is inserted or removed: after inserting one,
+  use `sd mount` or the **Mount** button of the SD card screen; before removing it, `sd unmount`
+  or **Unmount**, so that no file is left half written.
+
+## Command `sd`
+
+| Command | What it does |
+|---------|--------------|
+| `sd` | Card type, size, used and free space |
+| `sd mount` | Mounts the card |
+| `sd unmount` | Unmounts it: it can then be removed |
+| `sd ls [folder]` | Lists a folder, the root if none is given |
+| `sd probe` | Checks the wiring: tries the four SD pins in every order and tells which one reaches the card |
+
+On the reference build, with a 512 MB card:
+
+```
+mantis> sd
+  Type     SD
+  Card     0.51 GB
+  Files    0.00 GB of 0.51 GB used, 0.51 GB free
+mantis> sd ls
+  System Volume Information        <folder>
+  LOGS.TXT                             257893 bytes
+  2 items
+```
+
+## If the card is not found
+
+`sd mount` answers "no card, or not readable" and the log shows `Card Failed! cmd: 0x00`: the
+card does not answer at all. Push it in until it clicks, then check the four `SD_` wires.
+`sd probe` tells two swapped wires from a wire with no contact:
+
+```
+mantis> sd probe
+  trying the SD pins in every order (24), up to a minute...
+  the card answers with SCK 7, MOSI 6, MISO 5, CS 17
+```
+
+If no order reaches the card, a wire has no contact or the card is not seated. A card that
+answers but is not readable needs to be formatted as FAT32 or exFAT.
+
+## Screen
+
+The **SD card** screen shows the same information with a bar of the used space, and a button to
+mount or unmount the card.
