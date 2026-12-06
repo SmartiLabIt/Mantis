@@ -64,6 +64,15 @@ public:
     void leave() override { blescan::stop(); }
 
     bool update() override {
+        // Run the (blocking) connection only after the "Connecting..." screen has been drawn, so
+        // the user sees the device is working while the touch does not respond.
+        if (busy_ && busyDrawn_) {
+            gatt::explore(pendAddr_, pendType_, status_, sizeof(status_));
+            busy_ = false;
+            results_ = true;
+            list_.reset();
+            return true;
+        }
         const uint32_t now = millis();
         if (now - lastDraw_ < 1000) return false;
         lastDraw_ = now;
@@ -72,6 +81,11 @@ public:
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
+        if (busy_) {
+            drawBusy(g, area);
+            busyDrawn_ = true;
+            return;
+        }
         if (results_) drawResults(g);
         else drawPick(g);
     }
@@ -136,12 +150,21 @@ private:
         if (i < 0) return false;
         const blescan::Device* d = nullptr;
         if (!freshAt(i, &d)) return false;
-        uint8_t addr[6], type = d->addrType;
-        memcpy(addr, d->addr, 6);
-        gatt::explore(addr, type, status_, sizeof(status_));  // blocks a few seconds
-        results_ = true;
-        list_.reset();
+        memcpy(pendAddr_, d->addr, 6);  // the connection runs from update(), after "Connecting..."
+        pendType_ = d->addrType;
+        busy_ = true;
+        busyDrawn_ = false;
         return true;
+    }
+
+    void drawBusy(Gfx& g, const Rect& area) {
+        g.setFont(theme::kFontText);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::middle_center);
+        g.drawString("Connecting...", area.x + area.w / 2, area.y + area.h / 2 - 10);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.drawString("the screen pauses a moment", area.x + area.w / 2, area.y + area.h / 2 + 14);
     }
 
     void drawResults(Gfx& g) {
@@ -163,28 +186,41 @@ private:
     }
 
     void drawNode(Gfx& g, const Rect& r, const gatt::Node& nd) {
+        // A readable label: the 16-bit short form (0x180F) for a standard UUID, else the full one.
+        char label[40];
+        const uint16_t u = gatt::shortUuid(nd.uuid);
+        if (u != 0) snprintf(label, sizeof(label), "0x%04X", u);
+        else snprintf(label, sizeof(label), "%s", nd.uuid);
+
         g.setTextDatum(lgfx::textdatum_t::top_left);
         if (nd.level == 0) {
             g.setFont(theme::kFontBold);
             g.setTextColor(theme::kAccent);
-            draw::fitted(g, nd.name[0] ? nd.name : "Service", r.x + 8, r.y + 3, static_cast<int16_t>(r.w - 16));
+            draw::fitted(g, nd.name[0] ? nd.name : "Custom service", r.x + 8, r.y + 4, static_cast<int16_t>(r.w - 16));
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            draw::fitted(g, nd.uuid, r.x + 8, r.y + 20, static_cast<int16_t>(r.w - 16));
+            draw::fitted(g, label, r.x + 8, r.y + 21, static_cast<int16_t>(r.w - 16));
         } else {
-            g.setFont(theme::kFontBold);
-            g.setTextColor(theme::kText);
-            draw::fitted(g, nd.name[0] ? nd.name : nd.uuid, r.x + 20, r.y + 3, static_cast<int16_t>(r.w - 90));
             char props[24];
             gatt::propsText(nd.props, props, sizeof(props));
-            g.setTextDatum(lgfx::textdatum_t::top_right);
-            g.setTextColor(theme::kCyan);
-            g.drawString(props, r.x + r.w - 8, r.y + 6);
             g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
+            const int16_t pw = props[0] ? static_cast<int16_t>(g.textWidth(props) + 14) : 0;
+            if (props[0]) {  // properties on the right
+                g.setTextColor(theme::kCyan);
+                g.setTextDatum(lgfx::textdatum_t::top_right);
+                g.drawString(props, static_cast<int16_t>(r.x + r.w - 8), r.y + 12);
+            }
+            // name (or the short UUID), left, fitted so it never runs under the properties
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kText);
             g.setTextDatum(lgfx::textdatum_t::top_left);
-            draw::fitted(g, nd.name[0] ? nd.uuid : "characteristic", r.x + 20, r.y + 20,
-                         static_cast<int16_t>(r.w - 28));
+            draw::fitted(g, nd.name[0] ? nd.name : label, r.x + 20, r.y + 4, static_cast<int16_t>(r.w - 28 - pw));
+            if (nd.name[0]) {  // the UUID below, only when a name is shown above it
+                g.setFont(theme::kFontSmall);
+                g.setTextColor(theme::kTextDim);
+                g.setTextDatum(lgfx::textdatum_t::top_left);
+                draw::fitted(g, label, r.x + 20, r.y + 21, static_cast<int16_t>(r.w - 28));
+            }
         }
         g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
     }
@@ -204,6 +240,10 @@ private:
 
     ListLayout list_;
     bool results_ = false;
+    bool busy_ = false;
+    bool busyDrawn_ = false;
+    uint8_t pendAddr_[6] = {};
+    uint8_t pendType_ = 0;
     uint32_t lastDraw_ = 0;
     char status_[48] = "";
 };

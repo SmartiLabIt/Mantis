@@ -81,8 +81,8 @@ private:
         g.drawString("No card mounted.", 12, a.y + 16);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("Insert a FAT32 or exFAT card,", 12, a.y + 42);
-        g.drawString("then tap Mount.", 12, a.y + 58);
+        draw::wrapped(g, "Insert a FAT32 or exFAT card, then tap Mount.", 12, a.y + 42,
+                      static_cast<int16_t>(a.w - 24), 16);
         draw::button(g, mountButton(a), "Mount");
     }
 
@@ -226,8 +226,8 @@ private:
         y += 28;
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kText);
-        g.drawString("This deletes every file and", 12, y);
-        g.drawString("folder. It cannot be undone.", 12, y + 16);
+        draw::wrapped(g, "This deletes every file and folder. It cannot be undone.", 12, y,
+                      static_cast<int16_t>(a.w - 24), 16);
         draw::button(g, eraseButton(a), "Yes, erase all");
         draw::button(g, cancelButton(a), "Cancel");
     }

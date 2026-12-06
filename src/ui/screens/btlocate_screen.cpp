@@ -116,8 +116,8 @@ private:
         if (n == 0) {
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
-            g.drawString("No trackers in range.", list_.row(0).x + 8, list_.row(0).y + 8);
-            g.drawString("See the Trackers screen first.", list_.row(0).x + 8, list_.row(0).y + 26);
+            draw::wrapped(g, "No trackers in range. Open the Trackers screen first to find one to follow.",
+                          list_.row(0).x + 8, list_.row(0).y + 8, static_cast<int16_t>(list_.row(0).w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             const blescan::Device* d = nullptr;

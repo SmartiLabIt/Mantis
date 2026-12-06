@@ -38,6 +38,11 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
 // Draws `text` from x, cut with "..." if wider than maxWidth (with the current font).
 void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth);
 
+// Draws `text` word-wrapped within maxWidth, one line every lineHeight, from (x, y) with the current
+// font and top-left datum. Returns the y just below the last line. Use it where there is room below
+// (an empty-list hint, an info panel), so nothing is truncated.
+int16_t wrapped(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth, int16_t lineHeight);
+
 }  // namespace mantis::ui::draw
 
 namespace mantis::ui {

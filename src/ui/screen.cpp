@@ -8,7 +8,7 @@ namespace mantis::ui::screens {
 
 namespace {
 
-constexpr int kMaxScreens = 32;
+constexpr int kMaxScreens = 48;
 
 // Function-local: safe from the constructors of other static objects.
 Screen** table(int** countOut) {

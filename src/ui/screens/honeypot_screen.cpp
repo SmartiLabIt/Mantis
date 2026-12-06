@@ -53,9 +53,9 @@ public:
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.drawString("Its own name - copies no network.", 12, y);
-        g.drawString("Serves no page, asks nothing.", 12, y + 14);
-        y += 36;
+        y = draw::wrapped(g, "Its own name - copies no network. Serves no page and asks nothing.", 12, y,
+                          static_cast<int16_t>(g.width() - 24), 16);
+        y += 10;
 
         const int n = honeypot::count();
         list_.place({area.x, static_cast<int16_t>(y), area.w, static_cast<int16_t>(area.y + area.h - y - 48)});
