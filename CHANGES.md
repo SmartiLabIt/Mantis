@@ -108,6 +108,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   devices from the Bluetooth LE name they advertise ("Flipper <name>") and lists the ones in range
   with their signal. Passive. The name recognition is in `lib/MantisCore` (`mantis_flipper`), with
   host tests (`test/test_flipper`).
+- Tool `gatt`, command `gatt`, screen **GATT** (Bluetooth -> Scan): connects to a BLE device as a
+  central and lists its GATT services and characteristics, with the adopted names of the standard
+  UUIDs and the read/write/notify properties, then disconnects. It transmits (a normal connection),
+  so it is for your own or authorized devices; it reads only the structure, not the values. The UUID
+  names and property formatting are in `lib/MantisCore` (`mantis_gatt`), with host tests
+  (`test/test_gatt`).
 - Tool `btlocate`, command `btlocate`, screen **Tag Locate** (Bluetooth -> Defense): finds one
   Bluetooth tracker by its signal, the Bluetooth version of the Wi-Fi Locate tool. Pick a tracker in
   range and a large meter shows its signal (with a rising / falling trend) so you can walk toward it.
