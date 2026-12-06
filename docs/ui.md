@@ -10,6 +10,7 @@ display and the stylus of a resistive touch screen; push buttons are optional.
   <img src="images/ui-sysinfo.png" alt="System information" width="200">
   <img src="images/ui-sd.png" alt="SD card" width="200">
   <img src="images/ui-clock.png" alt="Clock" width="200">
+  <img src="images/ui-monitor.png" alt="Packet monitor" width="200">
 </p>
 
 ## Using it

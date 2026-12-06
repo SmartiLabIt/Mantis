@@ -6,15 +6,16 @@ The firmware is split into layers; each layer only uses the ones below it.
 ```
  ┌──────────────────────────────┬────────────────────────────────┐
  │ ui           src/ui/         │ tools        src/tools/<id>/    │
- │ splash, status bar, menu,    │ wifiscan, blescan, storage,     │
- │ screens (only with a display)│ sysinfo, clock, power, i2c      │
+ │ splash, status bar, menu,    │ wifiscan, blescan, monitor,     │
+ │ screens (only with a display)│ storage, sysinfo, clock, power, │
+ │                              │ i2c                             │
  ├──────────────────────────────┴────────────────────────────────┤
  │ core    src/core/    app, console, tool registry, log, clock,   │
- │                      files on the SD card                       │
+ │                      files on the SD card, Wi-Fi radio owner    │
  ├──────────────────────────────┬────────────────────────────────┤
  │ hal + drivers                │ MantisCore   lib/MantisCore/    │
- │ src/hal/  src/drivers/       │ pure C++: command line, tested  │
- │ board profiles, SD card,     │ on the PC                       │
+ │ src/hal/  src/drivers/       │ pure C++, tested on the PC:     │
+ │ board profiles, SD card,     │ command line, attack detection  │
  │ I2C, RTC, battery            │                                 │
  ├──────────────────────────────┴────────────────────────────────┤
  │ Arduino core 3.3 / ESP-IDF 5.5, LovyanGFX                      │
@@ -26,12 +27,12 @@ The firmware is split into layers; each layer only uses the ones below it.
 | Folder | Content |
 |--------|---------|
 | `src/main.cpp` | `setup()` and `loop()`: they only call `mantis::app` |
-| `src/core/` | Start-up, main loop, serial console, tool registry, log, date and time, file names on the SD card |
+| `src/core/` | Start-up, main loop, serial console, tool registry, log, date and time, file names on the SD card, who uses the Wi-Fi radio |
 | `src/hal/` | Hardware abstraction layer and board profiles (`src/hal/boards/`) |
 | `src/drivers/` | Drivers of external parts: SD card, I2C bus, DS3231 real-time clock, battery |
 | `src/tools/` | One folder per tool |
 | `src/ui/` | User interface on the display: see [ui.md](ui.md) |
-| `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests |
+| `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests: command line, attack detection |
 | `test/` | Host unit tests (`pio test -e native`) |
 | `boards/` | One PlatformIO environment per board profile |
 | `partitions/` | Flash partition tables |
@@ -39,6 +40,7 @@ The firmware is split into layers; each layer only uses the ones below it.
 | `tools/assets/` | Generate the firmware graphics and the README banner from `assets/` |
 | `tools/screenshot.py` | Saves the display as a PNG through the console |
 | `tools/settime.py` | Sets the clock of Mantis to the time of the PC |
+| `tools/sdget.py` | Copies a file from the SD card of Mantis to the PC |
 | `docs/` | This documentation |
 | `assets/` | Logo, brand font and banner |
 

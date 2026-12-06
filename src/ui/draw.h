@@ -23,8 +23,12 @@ void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value);
 
 // A button with a text, outlined in the accent colour; dimmed when not enabled.
 void button(Gfx& g, const Rect& r, const char* label, bool enabled = true);
-// A button with an arrow up or down.
-void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled);
+// A button with an arrow up or down (pages), or left or right (channels).
+enum class Arrow { Up, Down, Left, Right };
+void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled);
+inline void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled) {
+    arrowButton(g, r, up ? Arrow::Up : Arrow::Down, enabled);
+}
 // Four signal bars for a level in dBm, bottom left at x, y.
 void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim);
 // Draws `text` from x, cut with "..." if wider than maxWidth (with the current font).

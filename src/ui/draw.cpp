@@ -59,15 +59,16 @@ void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
     g.drawString(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
 }
 
-void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled) {
+void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled) {
     const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
     g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
     const int16_t cx = r.x + r.w / 2;
     const int16_t cy = r.y + r.h / 2;
-    if (up) {
-        g.fillTriangle(cx - 8, cy + 4, cx + 8, cy + 4, cx, cy - 5, c);
-    } else {
-        g.fillTriangle(cx - 8, cy - 4, cx + 8, cy - 4, cx, cy + 5, c);
+    switch (arrow) {
+        case Arrow::Up: g.fillTriangle(cx - 8, cy + 4, cx + 8, cy + 4, cx, cy - 5, c); break;
+        case Arrow::Down: g.fillTriangle(cx - 8, cy - 4, cx + 8, cy - 4, cx, cy + 5, c); break;
+        case Arrow::Left: g.fillTriangle(cx + 4, cy - 8, cx + 4, cy + 8, cx - 5, cy, c); break;
+        case Arrow::Right: g.fillTriangle(cx - 4, cy - 8, cx - 4, cy + 8, cx + 5, cy, c); break;
     }
 }
 

@@ -63,8 +63,15 @@ The firmware ends up in `.pio/build/<environment>/firmware.bin`.
 pio test -e native
 ```
 
-They test the code in `lib/MantisCore` (command line: tokenizer, command table, line reader)
-on the PC, without a board.
+They test the code in `lib/MantisCore` on the PC, without a board:
+
+| Suite | What it tests |
+|-------|---------------|
+| `test/test_cli` | Command line: tokenizer, command table, line reader |
+| `test/test_detect` | Detection of Wi-Fi attacks: deauth flood, evil twin, karma, beacon flood, and the normal traffic that must not raise an alert |
+
+The attacks cannot be tried on the air without attacking a network, which Mantis never does:
+`test_detect` simulates them frame by frame.
 
 ## Version
 

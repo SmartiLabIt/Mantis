@@ -18,6 +18,9 @@ sends a probe request, so it is not seen by the networks it lists.
   in the saved file, until the table is full or cleared.
 - Hidden networks broadcast beacons with an empty name: they are listed as *(hidden)*.
 
+The scanner and the [packet monitor](monitor.md) share the Wi-Fi radio: starting one stops the
+other.
+
 A longer listening time per channel finds weak networks that a short one misses, at the cost of
 slower passes: `wifi dwell 400` listens 400 ms on each channel (50 to 1500 ms; 150 by default,
 back to it at every restart).

@@ -26,6 +26,20 @@ that add them will not be part of this project.
 - **Captured data** can contain personal data (device addresses, network names, traffic). Keep
   it only as long as you need it, do not publish it, delete it when you are done.
 
+## Packet capture
+
+The [capture](tools/monitor.md#capture) records every frame on the air, not only those of your
+network: device addresses, network names, and the data frames of everyone around. On protected
+networks the data is encrypted; on **open** networks it is readable. So:
+
+- capture on the channel of your own network, for the time you need;
+- to study how the air is used rather than what is said, keep only the headers:
+  `capture snap 128`;
+- do not open, keep or share the traffic of other people's networks;
+- delete the files when you are done (`/mantis/cap-*.pcap` on the SD card).
+
+The detection of attacks does not need a capture: the monitor alone raises the alerts.
+
 ## The law
 
 Laws differ from country to country, and this is not legal advice. In general:

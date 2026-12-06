@@ -21,6 +21,7 @@ driver [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp).
 | `sd unmount` | Unmounts it: it can then be removed |
 | `sd ls [folder]` | Lists a folder, the root if none is given |
 | `sd cat <file>` | Shows a text file, such as a scan saved by a tool (first 16 KB) |
+| `sd get <file>` | Sends a file to the PC, read by `tools/sdget.py` (below) |
 | `sd probe` | Checks the wiring: tries the four SD pins in every order and tells which one reaches the card |
 
 The tools save their files in the folder `/mantis`: `sd ls /mantis` lists them.
@@ -37,6 +38,19 @@ mantis> sd ls
   LOGS.TXT                             257893 bytes
   2 items
 ```
+
+## Copying files to the PC
+
+The card can stay in the device: `tools/sdget.py` asks for a file through the console and saves
+it on the PC.
+
+```sh
+python tools/sdget.py COM9 /mantis/cap-20261206-023045.pcap
+saved cap-20261206-023045.pcap: 730901 bytes in 1.7 s, CRC D23EFE58 ok
+```
+
+The file travels as base64 text with its CRC-32: a file damaged on the way is asked again, up to
+three times. About 400 KB a second over USB. The script needs `pyserial`.
 
 ## If the card is not found
 

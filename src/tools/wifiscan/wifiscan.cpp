@@ -18,6 +18,7 @@
 #include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
+#include "core/wifi_radio.h"
 #include "hal/hal.h"
 
 namespace mantis {
@@ -34,7 +35,6 @@ Network g_nets[kMaxNetworks];
 int g_order[kMaxNetworks];
 int g_count = 0;
 bool g_running = false;
-bool g_radioOn = false;
 uint32_t g_passes = 0;
 uint32_t g_lastStart = 0;
 
@@ -101,24 +101,6 @@ void merge(int found) {
     sortNetworks();
 }
 
-void radioOn() {
-    if (g_radioOn) return;
-    WiFi.persistent(false);
-    WiFi.mode(WIFI_STA);
-#if CONFIG_SOC_WIFI_SUPPORT_5G
-    WiFi.setBandMode(WIFI_BAND_MODE_AUTO);  // 2.4 and 5 GHz
-#endif
-    g_radioOn = true;
-}
-
-void radioOff() {
-    if (!g_radioOn) return;
-    esp_wifi_scan_stop();
-    WiFi.scanDelete();
-    WiFi.mode(WIFI_OFF);
-    g_radioOn = false;
-}
-
 // "+12s" since start, or the local time when it is known.
 void formatSeen(uint32_t ms, char* buf, size_t size) {
     struct tm t;
@@ -135,7 +117,7 @@ void formatSeen(uint32_t ms, char* buf, size_t size) {
 
 void start() {
     if (g_running) return;
-    radioOn();
+    wifiradio::claim(&stop);  // stops the monitor if it had the radio
     g_running = true;
     g_lastStart = 0;
     MLOGI("wifi", "scanner started (passive)");
@@ -144,7 +126,9 @@ void start() {
 void stop() {
     if (!g_running) return;
     g_running = false;
-    radioOff();
+    esp_wifi_scan_stop();
+    WiFi.scanDelete();
+    wifiradio::release(&stop);
     MLOGI("wifi", "scanner stopped: %d networks", g_count);
 }
 
