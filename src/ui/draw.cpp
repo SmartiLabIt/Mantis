@@ -122,6 +122,11 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
         g.drawFastHLine(static_cast<int16_t>(cx - r - 2), cy, static_cast<int16_t>(2 * r + 4), c);
         g.drawFastVLine(cx, static_cast<int16_t>(cy - r - 2), static_cast<int16_t>(2 * r + 4), c);
         g.fillCircle(cx, cy, 1, c);
+    } else if (strcmp(name, "locate") == 0) {  // a radar / target
+        g.drawCircle(cx, cy, r - 1, c);
+        g.drawCircle(cx, cy, r / 2, c);
+        g.fillCircle(cx, cy, 1, c);
+        line(0, 0, r * 0.7f, -r * 0.7f);  // the sweep line
     } else if (strcmp(name, "system") == 0) {  // sliders
         for (int i = 0; i < 3; ++i) {
             const int16_t y = static_cast<int16_t>(cy - r + 2 + i * (r - 1));

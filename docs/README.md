@@ -9,6 +9,7 @@
 | [Serial console](cli.md) | Using the console and every built-in command |
 | [User interface](ui.md) | Display, menu, status bar, screenshots, brand font |
 | [Responsible use](responsible-use.md) | What Mantis does and does not do, and the law |
+| [Roadmap](roadmap.md) | The tools done, being built, and planned |
 
 ## Boards
 
