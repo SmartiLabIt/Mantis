@@ -148,3 +148,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   respond reads as the device working, not a frozen screen. The main-menu capacity was raised so
   every tool shows. Hint and info text now wraps instead of being cut; button labels keep the bold
   font and fit; no content runs off the right edge.
+- Tool `hidden`, command `hidden`, screen **Hidden SSIDs** (Wi-Fi -> Scan): reveals the names of
+  hidden networks. It notes the access points that beacon with an empty SSID and reads the real name
+  from the probe responses and (re)association requests that carry it. Receive only; a name shows once
+  a device probes or joins the network. The parsing is in `lib/MantisCore` (`mantis_hidden`), with
+  host tests (`test/test_hidden`).
+- Handshake capture now locks on the target access point's channel instead of hopping: hopping over
+  the channels meant the sniffer was almost never where the handshake happened. The Handshakes screen
+  picks the network from the scan and locks on its channel, so a device reconnecting yields the
+  handshake (proven end-to-end against a real reconnection, saved as a valid hc22000 file).
