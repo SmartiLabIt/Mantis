@@ -108,6 +108,10 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   devices from the Bluetooth LE name they advertise ("Flipper <name>") and lists the ones in range
   with their signal. Passive. The name recognition is in `lib/MantisCore` (`mantis_flipper`), with
   host tests (`test/test_flipper`).
+- Tool `btlocate`, command `btlocate`, screen **Tag Locate** (Bluetooth -> Defense): finds one
+  Bluetooth tracker by its signal, the Bluetooth version of the Wi-Fi Locate tool. Pick a tracker in
+  range and a large meter shows its signal (with a rising / falling trend) so you can walk toward it.
+  Receive only; it follows the address through the BLE scanner's raw-advertisement hook.
 - Tool `beacon`, command `beacon`, screen **Beacons** (Bluetooth -> Scan): decodes the iBeacon and
   Eddystone advertisements around - the iBeacon UUID, major and minor; the Eddystone URL or
   namespace/instance. It observes the advertisements through the BLE scanner (a new raw-observer
