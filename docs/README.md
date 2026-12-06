@@ -19,8 +19,13 @@
 ## Hardware modules
 
 The external parts Mantis supports or will support, how to wire them and what they are for:
-[hardware/README.md](hardware/README.md). Wiring of the display of the reference build:
-[hardware/display-2.8-spi.md](hardware/display-2.8-spi.md).
+[hardware/README.md](hardware/README.md). Wiring of the reference build:
+
+| Part | Guide |
+|------|-------|
+| 2.8" SPI display with touch and SD slot | [hardware/display-2.8-spi.md](hardware/display-2.8-spi.md) |
+| DS3231 real-time clock | [hardware/rtc-ds3231.md](hardware/rtc-ds3231.md) |
+| Battery and battery level | [hardware/battery.md](hardware/battery.md) |
 
 ## Tools
 

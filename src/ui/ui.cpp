@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/clock.h"
 #include "core/log.h"
+#include "drivers/battery.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "mantis_version.h"
@@ -44,6 +46,7 @@ uint32_t g_splashUntil = 0;
 Screen* g_items[kMaxItems];
 int g_itemCount = 0;
 int g_selected = 0;
+int g_menuPage = 0;
 Screen* g_screen = nullptr;
 bool g_dirty = true;
 uint32_t g_lastStatus = 0;
@@ -63,10 +66,20 @@ Rect itemRect(int index) {
             static_cast<int16_t>(display::width() - 8), static_cast<int16_t>(theme::kMenuItemHeight - 4)};
 }
 
-int visibleItems() {
+int itemsPerPage() {
     const int16_t room = display::height() - theme::kStatusBarHeight - 25 - theme::kFooterHeight;
     const int fit = room / theme::kMenuItemHeight;
-    return g_itemCount < fit ? g_itemCount : fit;
+    return fit > 0 ? fit : 1;
+}
+
+int menuPages() { return g_itemCount == 0 ? 1 : (g_itemCount + itemsPerPage() - 1) / itemsPerPage(); }
+
+int pageFirst() { return g_menuPage * itemsPerPage(); }
+
+// Items on the current page of the menu.
+int visibleItems() {
+    const int left = g_itemCount - pageFirst();
+    return left < itemsPerPage() ? left : itemsPerPage();
 }
 
 void buildMenu() {
@@ -105,41 +118,50 @@ void drawSplash(Gfx& g) {
     g.drawString(version, cx, g.height() - 8);
 }
 
-// Draws `text` from x, cut with "..." if wider than maxWidth.
-void drawFitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth) {
-    char buf[40];
-    strncpy(buf, text, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = '\0';
-    size_t len = strlen(buf);
-    while (len > 1 && g.textWidth(buf) > maxWidth) {
-        buf[--len] = '\0';
-        if (len > 3) memcpy(buf + len - 3, "...", 3);
-    }
-    g.drawString(buf, x, y);
-}
-
 void drawStatusBar(Gfx& g) {
     const int16_t w = g.width();
     const int16_t barH = theme::kStatusBarHeight - 1;
     g.fillRect(0, 0, w, barH, theme::kBar);
     g.drawFastHLine(0, barH, w, theme::kAccent);
 
-    // Right side: battery, then SD.
+    // Right side, from the edge: battery icon and level, SD card, clock.
     const int16_t bx = w - 28;
+    const battery::Reading bat = battery::read();
+    uint16_t batColour = theme::kAccent;
+    if (bat.present && bat.percent < 30) batColour = theme::kWarning;
+    if (bat.present && bat.percent < 15) batColour = theme::kError;
     g.drawRect(bx, 5, 22, 12, theme::kText);
     g.fillRect(bx + 22, 8, 2, 6, theme::kText);
+    if (bat.present) {
+        const int16_t fill = static_cast<int16_t>((18 * bat.percent + 50) / 100);
+        if (fill > 0) g.fillRect(bx + 2, 7, fill, 8, batColour);
+    }
+    char text[8];
+    if (bat.present) {
+        snprintf(text, sizeof(text), "%d%%", bat.percent);
+    } else {
+        snprintf(text, sizeof(text), "--");
+    }
     g.setFont(theme::kFontSmall);
     g.setTextDatum(lgfx::textdatum_t::middle_right);
-    g.setTextColor(theme::kTextDim);
-    g.drawString("--", bx - 4, 11);  // level measured from the battery step on
-    int16_t leftOfIcons = bx - 26;
+    g.setTextColor(bat.present ? theme::kText : theme::kTextDim);
+    g.drawString(text, bx - 4, 11);
+    int16_t leftOfIcons = static_cast<int16_t>(bx - 8 - g.textWidth(text));
     if (sdcard::mounted()) {
-        const int16_t sx = leftOfIcons - 22;
+        const int16_t sx = leftOfIcons - 20;
         g.drawRoundRect(sx, 5, 19, 12, 2, theme::kText);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
         g.setTextColor(theme::kText);
         g.drawString("SD", sx + 10, 11);
-        leftOfIcons = sx - 4;
+        leftOfIcons = sx - 6;
+    }
+    struct tm now;
+    if (clock::local(now)) {
+        snprintf(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
+        g.setTextDatum(lgfx::textdatum_t::middle_right);
+        g.setTextColor(theme::kText);
+        g.drawString(text, leftOfIcons, 11);
+        leftOfIcons = static_cast<int16_t>(leftOfIcons - g.textWidth(text) - 6);
     }
 
     // Left side: logo and name in the menu, back arrow and title in a screen.
@@ -148,7 +170,7 @@ void drawStatusBar(Gfx& g) {
         g.setFont(&assets::kHeadingFont);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
-        drawFitted(g, g_screen->title(), 19, 11, static_cast<int16_t>(leftOfIcons - 22));
+        draw::fitted(g, g_screen->shortTitle(), 19, 11, static_cast<int16_t>(leftOfIcons - 22));
     } else {
         draw::alphaMap(g, 4, 3, assets::kLogoSmallWidth, assets::kLogoSmallHeight, assets::kLogoSmall,
                        theme::kAccent24, kBar24);
@@ -166,9 +188,10 @@ void drawMenu(Gfx& g) {
 
     const int n = visibleItems();
     for (int i = 0; i < n; ++i) {
+        const int index = pageFirst() + i;
         const Rect r = itemRect(i);
-        const bool selected = (i == g_selected);
-        const Screen* s = g_items[i];
+        const bool selected = (index == g_selected);
+        const Screen* s = g_items[index];
         if (selected) g.fillRect(r.x, r.y, r.w, r.h, theme::kAccent);
         const uint16_t fg = selected ? theme::kOnAccent : theme::kText;
         const bool hasSub = s->subtitle()[0] != '\0';
@@ -184,7 +207,7 @@ void drawMenu(Gfx& g) {
         const int16_t cx = r.x + r.w - 16;
         const int16_t cy = r.y + r.h / 2;
         g.fillTriangle(cx, cy - 5, cx + 6, cy, cx, cy + 5, fg);
-        if (!selected && i + 1 != g_selected) {
+        if (!selected && index + 1 != g_selected) {
             g.drawFastHLine(r.x + 6, r.y + r.h + 2, r.w - 12, theme::kSeparator);
         }
     }
@@ -195,12 +218,35 @@ void drawMenu(Gfx& g) {
     }
 
     const int16_t fy = g.height() - theme::kFooterHeight;
+    const int16_t cy = fy + theme::kFooterHeight / 2 + 1;
     g.drawFastHLine(0, fy, w, theme::kSeparator);
     g.setFont(theme::kFontSmall);
     g.setTextColor(theme::kTextDim);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
-    g.drawString(hal::has(hal::CapButtons) ? "UP / DOWN move    OK open" : "Tap an item to open", w / 2,
-                 fy + theme::kFooterHeight / 2 + 1);
+    if (menuPages() > 1) {
+        // Pages: tap the left half of the footer for the previous one, the right half for the next.
+        const uint16_t prev = g_menuPage > 0 ? theme::kAccent : theme::kSeparator;
+        const uint16_t next = g_menuPage + 1 < menuPages() ? theme::kAccent : theme::kSeparator;
+        g.fillTriangle(14, cy, 24, cy - 6, 24, cy + 6, prev);
+        g.fillTriangle(w - 14, cy, w - 24, cy - 6, w - 24, cy + 6, next);
+        char text[40];
+        snprintf(text, sizeof(text), "Page %d of %d", g_menuPage + 1, menuPages());
+        g.drawString(text, w / 2, cy);
+    } else {
+        g.drawString(hal::has(hal::CapButtons) ? "UP / DOWN move    OK open" : "Tap an item to open", w / 2, cy);
+    }
+}
+
+// A tap in the footer of the menu: previous or next page. False if the menu has one page.
+bool menuFooterTap(int16_t x, int16_t y) {
+    if (menuPages() <= 1 || y < display::height() - theme::kFooterHeight - 6) return false;
+    if (x < display::width() / 2) {
+        if (g_menuPage > 0) --g_menuPage;
+    } else if (g_menuPage + 1 < menuPages()) {
+        ++g_menuPage;
+    }
+    g_dirty = true;
+    return true;
 }
 
 void render() {
@@ -228,6 +274,7 @@ void render() {
 // ---- navigation -------------------------------------------------------------------------------
 
 void showMenu() {
+    if (g_mode == Mode::Screen && g_screen != nullptr) g_screen->leave();
     g_mode = Mode::Menu;
     g_screen = nullptr;
     g_dirty = true;
@@ -248,9 +295,10 @@ void open(int index) {
     g_dirty = true;
 }
 
+// Index in g_items of the menu item under x, y, or -1.
 int itemAt(int16_t x, int16_t y) {
     for (int i = 0; i < visibleItems(); ++i) {
-        if (itemRect(i).contains(x, y)) return i;
+        if (itemRect(i).contains(x, y)) return pageFirst() + i;
     }
     return -1;
 }
@@ -273,7 +321,7 @@ void onTap(int16_t x, int16_t y) {
             showMenu();
             break;
         case Mode::Menu:
-            open(itemAt(x, y));
+            if (!menuFooterTap(x, y)) open(itemAt(x, y));
             break;
         case Mode::Screen: {
             if (y < theme::kStatusBarHeight && x < kBackZoneWidth) {

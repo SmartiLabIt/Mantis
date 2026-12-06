@@ -6,14 +6,16 @@ The firmware is split into layers; each layer only uses the ones below it.
 ```
  ┌──────────────────────────────┬────────────────────────────────┐
  │ ui           src/ui/         │ tools        src/tools/<id>/    │
- │ splash, status bar, menu,    │ sysinfo, storage,               │
- │ screens (only with a display)│ (wifi scan, ble scan…)          │
+ │ splash, status bar, menu,    │ wifiscan, blescan, storage,     │
+ │ screens (only with a display)│ sysinfo, clock, power, i2c      │
  ├──────────────────────────────┴────────────────────────────────┤
- │ core         src/core/         app, console, tool registry, log │
+ │ core    src/core/    app, console, tool registry, log, clock,   │
+ │                      files on the SD card                       │
  ├──────────────────────────────┬────────────────────────────────┤
  │ hal + drivers                │ MantisCore   lib/MantisCore/    │
  │ src/hal/  src/drivers/       │ pure C++: command line, tested  │
- │ board profiles, SD card      │ on the PC                       │
+ │ board profiles, SD card,     │ on the PC                       │
+ │ I2C, RTC, battery            │                                 │
  ├──────────────────────────────┴────────────────────────────────┤
  │ Arduino core 3.3 / ESP-IDF 5.5, LovyanGFX                      │
  └───────────────────────────────────────────────────────────────┘
@@ -24,9 +26,9 @@ The firmware is split into layers; each layer only uses the ones below it.
 | Folder | Content |
 |--------|---------|
 | `src/main.cpp` | `setup()` and `loop()`: they only call `mantis::app` |
-| `src/core/` | Start-up, main loop, serial console, tool registry, log |
+| `src/core/` | Start-up, main loop, serial console, tool registry, log, date and time, file names on the SD card |
 | `src/hal/` | Hardware abstraction layer and board profiles (`src/hal/boards/`) |
-| `src/drivers/` | Drivers of external parts: SD card |
+| `src/drivers/` | Drivers of external parts: SD card, I2C bus, DS3231 real-time clock, battery |
 | `src/tools/` | One folder per tool |
 | `src/ui/` | User interface on the display: see [ui.md](ui.md) |
 | `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests |
@@ -36,6 +38,7 @@ The firmware is split into layers; each layer only uses the ones below it.
 | `tools/pio/` | Scripts run by PlatformIO during the build |
 | `tools/assets/` | Generate the firmware graphics and the README banner from `assets/` |
 | `tools/screenshot.py` | Saves the display as a PNG through the console |
+| `tools/settime.py` | Sets the clock of Mantis to the time of the PC |
 | `docs/` | This documentation |
 | `assets/` | Logo, brand font and banner |
 
@@ -46,16 +49,17 @@ The firmware is split into layers; each layer only uses the ones below it.
 1. Opens the serial port at 115200 baud and waits up to 1.5 s for the PC to open it, so that
    the first lines are not lost on boards whose console is the USB of the chip.
 2. Prints the banner: version, board, a reminder about responsible use.
-3. `hal::begin()`: reads the board profile, sets up its pins, checks the PSRAM, and builds
-   the set of capabilities.
-4. `ui::begin()`, on boards with a display: starts the display and shows the splash screen
+3. `hal::begin()`: reads the board profile, sets up its pins, starts the I2C bus, checks the
+   PSRAM and the real-time clock, and builds the set of capabilities.
+4. `clock::begin()`: loads the time zone and takes the time from the real-time clock, if any.
+5. `ui::begin()`, on boards with a display: starts the display and shows the splash screen
    while the rest starts.
-5. `console::begin()`: adds the built-in commands.
-6. `tools::beginAll()`: begins every tool whose required capabilities the board has; each tool
+6. `console::begin()`: adds the built-in commands.
+7. `tools::beginAll()`: begins every tool whose required capabilities the board has; each tool
    adds its commands (the storage tool mounts the SD card). Tools that cannot run are listed in
    the log with what they miss.
-7. `ui::addCommands()`: the console commands of the display.
-8. Prints the prompt `mantis>`.
+8. `ui::addCommands()`: the console commands of the display.
+9. Prints the prompt `mantis>`.
 
 `mantis::app::loop()` then runs continuously: it reads the console, gives each tool a turn
 (`Tool::loop()`), runs the user interface (touch, refresh), blinks the status LED if there is

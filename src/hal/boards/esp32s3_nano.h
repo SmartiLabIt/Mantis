@@ -27,11 +27,13 @@ inline constexpr BoardDef kEsp32s3Nano = {
     Chip::Esp32S3,
     CapWifi24 | CapBle | CapUsbNative | CapExtAntenna,
     {kNoPin, false},                           // status LED
-    {kNoPin, kNoPin},                          // I2C: RTC, EEPROM, sensors (step 4: 41, 42)
+    {41, 42},                                  // I2C SDA, SCL: DS3231 real-time clock, sensors
     {kNoPin, kNoPin, kNoPin, kNoPin, true},    // buttons: touch only for now
-    {kNoPin, 2.0f},                            // battery voltage (step 4: GPIO 1)
+    // Battery: one Li-ion cell (or cells in parallel), two 100k resistors, half at GPIO 1.
+    // Two cells in series reach 8.4 V: use 300k + 100k and {1, 4.0f, 2}, never two 100k.
+    {1, 2.0f, 1},
     // Display: 2.8" SPI module, ILI9341 240x320, on the primary SPI bus with its touch.
-    // Its SDO (MISO) pin is left unconnected: the display is never read.
+    // Its SDO (MISO) pin may be wired to 13 too: then the console can read the panel (lcd id).
     {Panel::Ili9341, 240, 320, {SpiHost::Primary, 12, 11, 13}, 10, 14, 21, 48, 40000000},
     // Touch: XPT2046 of the same module, sharing the display bus (MISO 13 = T_DO).
     {TouchController::Xpt2046, 15, 16, 2500000},

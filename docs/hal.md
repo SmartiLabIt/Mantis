@@ -42,9 +42,10 @@ The profile is chosen at build time by the environment: `boards/esp32s3_nano.ini
 | `CapUsbNative` | The console runs on the USB of the chip |
 | `CapExtAntenna` | The board has an antenna connector |
 | `CapPsram` | Found at run time: set only if the PSRAM answers |
-| `CapStatusLed`, `CapButtons`, `CapBattery`, `CapSdCard` | Set by `hal::begin()` when the profile assigns their pins |
+| `CapStatusLed`, `CapButtons`, `CapBattery`, `CapSdCard`, `CapI2c` | Set by `hal::begin()` when the profile assigns their pins |
 | `CapDisplay`, `CapTouch` | Set when the profile has a panel (and a touch controller) and the firmware is built with the display code (`MANTIS_HAS_DISPLAY=1`) |
-| `CapRtc`, `CapNrf24` | Set when those parts are supported (next steps) |
+| `CapRtc` | Found at run time: set when a DS3231 answers on the I2C bus at start |
+| `CapNrf24` | Set when the nRF24L01+ is supported (next steps) |
 
 Tools state the capabilities they need (`Tool::requiredCaps()`); `hal::has(mask)` tells whether
 the board has all of them. The console command `board` lists them.
@@ -53,7 +54,7 @@ the board has all of them. The console command `board` lists them.
 
 | Function | Returns |
 |----------|---------|
-| `hal::begin()` | Sets up the pins, detects the PSRAM. Called once at start |
+| `hal::begin()` | Sets up the pins, starts the I2C bus, detects the PSRAM and the real-time clock. Called once at start |
 | `hal::board()` | The profile of this build |
 | `hal::caps()`, `hal::has(mask)` | Capabilities |
 | `hal::isReserved(pin)` | True for flash, PSRAM and USB pins |

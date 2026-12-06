@@ -11,6 +11,9 @@
 #include <cstdio>
 #include <cstring>
 
+#include "drivers/i2c.h"
+#include "drivers/rtc.h"
+
 // ---- the board of this build, chosen by the PlatformIO environment ----------------------------
 #if defined(MANTIS_BOARD_ESP32S3_NANO)
 #include "boards/esp32s3_nano.h"
@@ -78,7 +81,8 @@ void begin() {
         g_caps |= CapButtons;
     }
     if (kBoard.battery.adc != kNoPin) {
-        analogSetPinAttenuation(kBoard.battery.adc, ADC_11db);
+        analogReadMilliVolts(kBoard.battery.adc);  // makes it an analog input first
+        analogSetPinAttenuation(kBoard.battery.adc, ADC_11db);  // range up to about 3.1 V
         g_caps |= CapBattery;
     }
 #if MANTIS_HAS_DISPLAY
@@ -89,6 +93,10 @@ void begin() {
     }
 #endif
     if (kBoard.sd.cs != kNoPin) g_caps |= CapSdCard;
+    if (i2c::begin()) {
+        g_caps |= CapI2c;
+        if (rtc::begin()) g_caps |= CapRtc;  // found at run time, like the PSRAM
+    }
 }
 
 const BoardDef& board() { return kBoard; }
@@ -119,7 +127,7 @@ void capsToText(uint32_t mask, char* buf, unsigned size) {
         {CapPsram, "PSRAM"},          {CapUsbNative, "native USB"}, {CapExtAntenna, "antenna connector"},
         {CapDisplay, "display"},      {CapTouch, "touch"},          {CapSdCard, "SD card"},
         {CapButtons, "buttons"},      {CapBattery, "battery"},      {CapRtc, "RTC"},
-        {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"},
+        {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"}, {CapI2c, "I2C bus"},
     };
     if (size == 0) return;
     buf[0] = '\0';

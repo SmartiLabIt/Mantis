@@ -33,19 +33,19 @@ does not use it until it is checked.
 | GPIO | Use in Mantis |
 |------|---------------|
 | 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
-| 1 | Battery voltage (planned) |
+| 1 | Battery voltage, through a divider of two 100 kΩ resistors ([battery](../hardware/battery.md)) |
 | 2, 4, 8, 9 | Free, analog inputs (ADC1) |
 | 3, 45, 46 | Read at power-on (strapping): usable, but nothing that pulls them at start-up |
 | 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus) |
-| 10, 14, 21, 48 | Display: CS, DC, RESET, backlight |
-| 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO |
+| 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
+| 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
 | 15, 16 | Touch: CS, IRQ |
 | 18 | Free |
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
 | 38, 39, 40 | Push buttons UP, DOWN, OK (optional, planned) |
-| 41, 42 | I2C SDA, SCL: real-time clock, EEPROM (planned) |
+| 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)), sensors |
 
 GPIO 11, 12, 13 are the native pins of the first SPI controller: the display runs at 40 MHz
 through them. ADC1 (GPIO 1 to 10) is the only analog converter usable while the Wi-Fi is on, so
@@ -53,6 +53,35 @@ analog inputs stay on those pins.
 
 The console command `board` prints the capabilities and the reserved pins of the running
 profile. Wiring of the display: [hardware/display-2.8-spi.md](../hardware/display-2.8-spi.md).
+
+### External antenna and reception
+
+The board has a ceramic antenna (the red part marked `C3`) and an IPEX (u.FL) connector, with no
+antenna switch between them. On the reference board the connector is **in parallel** with the
+ceramic antenna: an external antenna adds to it, it does not replace it. Measured with Mantis,
+six passive passes of 300 ms per channel each time, mean signal in dBm:
+
+| Access point | With the external antenna | Without | With it again |
+|--------------|---------------------------|---------|---------------|
+| Weak one, another room | -79.7 | -89.7 | -81.3 |
+| Strong one | -71.0 | -73.2 | -74.5 |
+
+The external antenna adds 8 to 10 dB on the weak access point, more than doubling the range at
+the same signal; on the strong one the difference stays within the 2-3 dB the readings vary
+anyway. Keep the antenna upright, away from the wires of the display.
+
+To check an antenna, compare a few passes with and without it:
+
+```
+mantis> wifi dwell 300
+mantis> wifi clear
+mantis> wifi scan
+```
+
+Boards of the same kind may route the radio differently, with a 0 Ω resistor that selects one
+antenna or the other: if removing the external antenna changes nothing at all on every network,
+the connector is not used. Giving the whole signal to the external antenna means removing a part
+of the antenna network with a soldering iron: not needed for Mantis.
 
 ## Build and flash
 

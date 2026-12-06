@@ -21,13 +21,15 @@ class Screen {
 public:
     virtual ~Screen() = default;
 
-    virtual const char* title() const = 0;               // menu and status bar
-    virtual const char* subtitle() const { return ""; }  // second line in the menu
+    virtual const char* title() const = 0;                     // menu
+    virtual const char* subtitle() const { return ""; }        // second line in the menu
+    virtual const char* shortTitle() const { return title(); } // status bar, next to the clock
     virtual uint32_t requiredCaps() const { return 0; }  // hal::Cap bits
     virtual uint16_t order() const { return 100; }       // position in the menu, smaller first
 
-    // Called when the screen opens.
+    // Called when the screen opens, and when it closes (back to the menu).
     virtual void enter() {}
+    virtual void leave() {}
     // Draws the whole content area.
     virtual void draw(Gfx& g, const Rect& area) = 0;
     // Called about ten times a second while open: true asks for draw() again.

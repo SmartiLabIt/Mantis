@@ -20,14 +20,15 @@
 ---
 
 > **Status: early development.** The core is in place: hardware abstraction layer, board
-> profiles, serial console, colour touch display, SD card. The radio tools and the other
-> parts arrive step by step, each one tested on real hardware before it is published.
+> profiles, serial console, colour touch display, SD card, clock and battery, and the first
+> radio tools, the Wi-Fi and Bluetooth scanners. More arrive step by step, each one tested on
+> real hardware before it is published.
 > See [CHANGES.md](CHANGES.md).
 
 <p align="center">
   <img src="docs/images/ui-splash.png" alt="Splash screen" width="200">
   <img src="docs/images/ui-menu.png" alt="Main menu" width="200">
-  <img src="docs/images/ui-sysinfo.png" alt="System information" width="200">
+  <img src="docs/images/ui-clock.png" alt="Clock" width="200">
 </p>
 <p align="center"><sub>Screenshots taken from the device with <code>tools/screenshot.py</code>.</sub></p>
 
@@ -56,12 +57,13 @@ and devices. See [Responsible use](docs/responsible-use.md).
 | 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
 | SD card: mount, information, file list | Available |
 | Screenshots of the display from the PC | Available |
+| Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |
+| Bluetooth LE scanner with tracker detection (AirTag and Find My, SmartTag, Tile, Chipolo, Google Find My) | Available |
+| Battery level in the status bar, check of the divider wiring | Available |
+| Real-time clock (DS3231), date, time and time zone set from the touch screen | Available |
 | 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
-| Wi-Fi scanner, 2.4 GHz and 5 GHz (ESP32-C5) | Planned |
-| Bluetooth LE scanner | Planned |
-| Packet capture to SD card, PCAP format (Wireshark) | Planned |
-| Detection of disconnection attacks, rogue access points, BLE trackers | Planned |
-| Battery level, real-time clock, settings in EEPROM | Planned |
+| Packet monitor per channel, packet capture to SD card, PCAP format (Wireshark) | Planned |
+| Detection of disconnection attacks and rogue access points | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
 | GPS logging of networks (wardriving) | Planned |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |

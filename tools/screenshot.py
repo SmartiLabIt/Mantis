@@ -60,11 +60,13 @@ def read_screenshot(port, timeout=20.0):
             if line.startswith("MANTIS-SCREENSHOT "):
                 parts = line.split()
                 width, height = int(parts[1]), int(parts[2])
+                row_chars = (2 * width + 2) // 3 * 4  # base64 length of one row of RGB565 pixels
                 rows = []
-            elif width and line and not line.startswith("mantis>"):
-                rows.append(base64.b64decode(line))
             elif line.startswith("error"):
                 sys.exit(f"device: {line}")
+            elif width and len(line) == row_chars:
+                rows.append(base64.b64decode(line))
+            # anything else (a log line written meanwhile, the prompt) is not part of the image
     sys.exit("no screenshot received: is the firmware running, with a display?")
 
 

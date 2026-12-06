@@ -30,9 +30,10 @@ enum Cap : uint32_t {
     CapSdCard     = 1u << 10,  // SD card slot wired (whether a card is inserted is checked at run time)
     CapButtons    = 1u << 11,
     CapBattery    = 1u << 12,
-    CapRtc        = 1u << 13,
+    CapRtc        = 1u << 13,  // real-time clock found on the I2C bus at start
     CapNrf24      = 1u << 14,
     CapStatusLed  = 1u << 15,
+    CapI2c        = 1u << 16,  // I2C bus wired (RTC, sensors)
 };
 
 constexpr int8_t kNoPin = -1;
@@ -68,6 +69,7 @@ struct ButtonPins {
 struct BatteryPins {
     int8_t adc;       // analog input through a resistor divider
     float divider;    // battery voltage / voltage at the pin, e.g. 2.0 for two equal resistors
+    uint8_t cells;    // Li-ion cells in series: 1 (3.0-4.2 V) or 2 (6.0-8.4 V)
 };
 
 enum class Panel : uint8_t { None, Ili9341 };
