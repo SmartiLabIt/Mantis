@@ -58,7 +58,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | Scanner with device makers and kinds | done |
 | Tracker detection (Apple Find My/AirTag, SmartTag, Tile, Chipolo, Google) | done |
-| AirTag monitor: watch one tracker, its last sighting and signal | planned |
+| Follow one tracker by its signal (a meter, to walk toward it) | done |
 | Tracker-away-from-owner and following-you alert | done |
 | Flipper Zero detector (by its BLE advertised name) | done |
 | BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | done |

@@ -13,6 +13,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `beacon` | Bluetooth | Bluetooth LE | `beacon` | [beacon.md](beacon.md) |
 | `tracker` | Defense | Bluetooth LE | `tracker` | [tracker.md](tracker.md) |
+| `btlocate` | Defense | Bluetooth LE | `btlocate` | [btlocate.md](btlocate.md) |
 | `flipper` | Defense | Bluetooth LE | `flipper` | [flipper.md](flipper.md) |
 | `blespam` | Defense | Bluetooth LE | `blespam` | [blespam.md](blespam.md) |
 | `monitor` | Wi-Fi | Wi-Fi (capture: SD card) | `monitor`, `capture` | [monitor.md](monitor.md) |
