@@ -140,9 +140,11 @@ bool browseLan(const char* ssid, const char* pass, char* status, size_t statusSi
         const String inst = MDNS.instanceName(i);
         strncpy(d.key, host.length() ? host.c_str() : inst.c_str(), sizeof(d.key) - 1);
         strncpy(d.name, inst.length() ? inst.c_str() : host.c_str(), sizeof(d.name) - 1);
+        // TXT keys a LoopMaxPro device announces: "name" (friendly name), "title" (the product,
+        // e.g. "MeteoWifi"), "fw" (the firmware version).
         if (MDNS.hasTxt(i, "name")) strncpy(d.name, MDNS.txt(i, "name").c_str(), sizeof(d.name) - 1);
-        if (MDNS.hasTxt(i, "product")) strncpy(d.product, MDNS.txt(i, "product").c_str(), sizeof(d.product) - 1);
-        if (MDNS.hasTxt(i, "version")) strncpy(d.version, MDNS.txt(i, "version").c_str(), sizeof(d.version) - 1);
+        if (MDNS.hasTxt(i, "title")) strncpy(d.product, MDNS.txt(i, "title").c_str(), sizeof(d.product) - 1);
+        if (MDNS.hasTxt(i, "fw")) strncpy(d.version, MDNS.txt(i, "fw").c_str(), sizeof(d.version) - 1);
         const IPAddress ip = MDNS.address(i);
         for (int k = 0; k < 4; ++k) d.ip[k] = ip[k];
         d.lan = true;
