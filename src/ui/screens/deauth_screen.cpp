@@ -33,7 +33,8 @@ public:
     const char* shortTitle() const override { return "Deauth"; }
     const char* subtitle() const override { return "Deauth / handshake - your networks only"; }
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
-    const char* group() const override { return "Attacks"; }
+    const char* group() const override { return "Wi-Fi"; }
+    const char* section() const override { return "Attack"; }
     const char* icon() const override { return "attack"; }
     uint16_t order() const override { return 400; }
 

@@ -28,6 +28,7 @@ public:
     const char* title() const override { return "Devices"; }
     const char* subtitle() const override { return "Wi-Fi clients nearby"; }
     const char* group() const override { return "Wi-Fi"; }
+    const char* section() const override { return "Scan"; }
     const char* icon() const override { return "device"; }
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
     uint16_t order() const override { return 150; }

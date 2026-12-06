@@ -11,6 +11,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `monitor` | Wi-Fi | Wi-Fi (capture: SD card) | `monitor`, `capture` | [monitor.md](monitor.md) |
+| `honeypot` | Defense | Wi-Fi | `honeypot` | [honeypot.md](honeypot.md) |
 | `deauth` | Attacks | Wi-Fi (**transmits**) | `deauth`, `handshake` | [deauth.md](deauth.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |

@@ -66,6 +66,10 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   for (their probe requests), with how many devices ask for each; CSV export. Passive.
 - `docs/roadmap.md`: the full backlog of tools, and the indiscriminate attacks left out on purpose.
 - `docs/architecture-dual-radio.md`: the planned two-radio device (ESP32-S3 + ESP32-C5).
+- Defense tools: the **Threats** dashboard (the monitor's attack detection at a glance) and a
+  **Honeypot** (a decoy access point with its own name that logs who connects; command `honeypot`).
+- Menu reorganised into three levels: interface (Wi-Fi, Bluetooth, System), function (Scan,
+  Attack, Defense), tool; an interface with one function shows its tools directly.
 - Tool `monitor`, commands `monitor` and `capture`, screen **Monitor**: the Wi-Fi radio in
   promiscuous mode, receive only, hopping over the channels or on one; frames per second per
   channel and by kind; alerts for deauth floods, evil twins, karma access points and beacon

@@ -52,6 +52,7 @@ public:
     const char* subtitle() const override { return "Traffic, attacks, capture"; }
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
     const char* group() const override { return "Wi-Fi"; }
+    const char* section() const override { return "Scan"; }
     const char* icon() const override { return "monitor"; }
     uint16_t order() const override { return 300; }
 
