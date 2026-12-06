@@ -80,3 +80,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - `sd get` and `tools/sdget.py`: copy a file from the SD card to the PC through USB, CRC checked.
 - The Wi-Fi scanner and the monitor share the radio: opening one stops the other.
 - Battery level steadier while the radio works: trimmed average, slower smoothing, 3-point steps.
+- Tool `eapol`, command `eapol`, screen **Handshakes** (Wi-Fi -> Attack): a passive sniffer for the
+  WPA 4-way handshake and PMKID. It reads the EAPOL-Key frames (receive only), keeps one record per
+  access point and device, takes the network name from the scanner, and saves what it captures to the
+  SD card in hashcat's 22000 format (`WPA*01` for a PMKID, `WPA*02` for a handshake). The parsing and
+  the file format are in `lib/MantisCore` (`mantis_eapol`), with host tests (`test/test_eapol`). A
+  handshake is only sent when a device joins; the deauth tool can make one reconnect on a network you
+  may test. See [responsible use](docs/responsible-use.md).
+- Console command `screen <name>`: opens a tool's screen straight from the console, by a prefix of
+  its name, to drive `tools/screenshot.py` without tapping through the menu.
