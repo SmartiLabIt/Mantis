@@ -138,6 +138,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Tool `wps`, command `wps`, screen **WPS** (Wi-Fi -> Scan): lists the access points that leave Wi-Fi
   Protected Setup on, a filtered view of the Wi-Fi scanner (which already reads the WPS flag from the
   beacons). Passive; it reports which access points advertise WPS, it does not test the PIN.
+- Tool `channels`, command `channels`, screen **Channels** (Wi-Fi -> Scan): a 2.4 GHz channel
+  congestion map. It counts the access points on each channel, weighs in the overlap between
+  channels (they are 5 MHz apart but ~20 MHz wide), and points to the freest of 1, 6 and 11. A bar
+  per channel on screen. Passive. The scoring is in `lib/MantisCore` (`mantis_channels`), with host
+  tests (`test/test_channels`).
 - User interface: a working indicator ("Connecting..." / "Searching...") is shown before a blocking
   operation runs from a screen (the GATT connect, the LoopMax LAN search), so a touch that does not
   respond reads as the device working, not a frozen screen. The main-menu capacity was raised so
