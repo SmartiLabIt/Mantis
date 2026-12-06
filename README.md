@@ -61,6 +61,7 @@ line is a target you are allowed to test, not the whole band. See
 | SD card: mount, information, file list | Available |
 | Screenshots of the display from the PC | Available |
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |
+| Wi-Fi device tracker: client devices, what they join and the networks they look for | Available |
 | Bluetooth LE scanner with tracker detection (AirTag and Find My, SmartTag, Tile, Chipolo, Google Find My) | Available |
 | Battery level in the status bar, check of the divider wiring | Available |
 | Real-time clock (DS3231), date, time and time zone set from the touch screen | Available |

@@ -57,6 +57,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Menu reorganised into categories (Wi-Fi, Attacks, Bluetooth, System) with icons, two levels.
   The label/value rows have one readable format on every screen.
 - `sd get` / `tools/sdget.py`: copy a file from the card to the PC over USB.
+- Tool `stations`, command `stations`, screen **Devices**: the Wi-Fi client devices around
+  (phones, laptops), their signal, the network each is joined to and the networks each probes for;
+  random (privacy) MACs are marked; CSV export. Passive.
 - Tool `monitor`, commands `monitor` and `capture`, screen **Monitor**: the Wi-Fi radio in
   promiscuous mode, receive only, hopping over the channels or on one; frames per second per
   channel and by kind; alerts for deauth floods, evil twins, karma access points and beacon

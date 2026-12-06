@@ -3,6 +3,7 @@
 | Page | What it covers |
 |------|----------------|
 | [Architecture](architecture.md) | How the firmware is organised: layers, start-up, tools, console |
+| [Dual-radio architecture](architecture-dual-radio.md) | The planned two-radio device (ESP32-S3 + ESP32-C5) |
 | [Hardware abstraction layer](hal.md) | Board profiles, capabilities, reserved pins, adding a board |
 | [Building and flashing](building.md) | PlatformIO set-up, environments, upload, monitor, tests, versions |
 | [Serial console](cli.md) | Using the console and every built-in command |
