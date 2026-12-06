@@ -104,3 +104,7 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   Chipolo, Google Find My) and rates each one - nearby, lingering, or possibly following when it is
   away from its owner and has been around a long time. Passive. The rating is in `lib/MantisCore`
   (`mantis_tracker`), with host tests (`test/test_tracker`).
+- Tool `flipper`, command `flipper`, screen **Flipper** (Bluetooth -> Defense): detects Flipper Zero
+  devices from the Bluetooth LE name they advertise ("Flipper <name>") and lists the ones in range
+  with their signal. Passive. The name recognition is in `lib/MantisCore` (`mantis_flipper`), with
+  host tests (`test/test_flipper`).

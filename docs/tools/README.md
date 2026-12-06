@@ -11,6 +11,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `tracker` | Defense | Bluetooth LE | `tracker` | [tracker.md](tracker.md) |
+| `flipper` | Defense | Bluetooth LE | `flipper` | [flipper.md](flipper.md) |
 | `monitor` | Wi-Fi | Wi-Fi (capture: SD card) | `monitor`, `capture` | [monitor.md](monitor.md) |
 | `honeypot` | Defense | Wi-Fi | `honeypot` | [honeypot.md](honeypot.md) |
 | `eviltwin` | Defense | Wi-Fi | `eviltwin` | [eviltwin.md](eviltwin.md) |
