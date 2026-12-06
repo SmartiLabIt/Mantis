@@ -62,7 +62,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Tracker-away-from-owner and following-you alert | done |
 | Flipper Zero detector (by its BLE advertised name) | done |
 | BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | done |
-| GATT explorer (connect to your device, list services) | planned |
+| GATT explorer (connect to your device, list services) | done |
 | iBeacon / Eddystone decoder | done |
 | BLE HID keystroke injection (Bad BT), authorized hosts | planned |
 
