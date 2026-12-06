@@ -46,6 +46,7 @@ Tools add their own commands; each tool page in [tools/](tools/README.md) lists 
 | `ble [scan [s]\|start\|stop\|save\|clear]` | [blescan](tools/blescan.md) | Bluetooth LE devices and trackers around, passive scan |
 | `monitor [start [ch]\|stop\|hop\|channel <n>\|alerts\|clear]` | [monitor](tools/monitor.md) | Wi-Fi traffic per channel and attack alerts |
 | `capture [start [ch]\|stop\|snap <bytes>]` | [monitor](tools/monitor.md#capture) | Wi-Fi frames to the SD card, PCAP for Wireshark |
+| `honeypot [start\|stop\|clear]` | [honeypot](tools/honeypot.md) | A decoy access point that logs who connects |
 | `deauth <bssid> [client] [seconds]\|stop` | [deauth](tools/deauth.md) | Deauthentication of one network you own or may test |
 | `handshake <bssid> [kick s]` | [deauth](tools/deauth.md) | Kick the clients and capture the WPA handshake |
 | `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime, time, battery and firmware |

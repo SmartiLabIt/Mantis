@@ -24,9 +24,11 @@ public:
     virtual const char* title() const = 0;                     // menu
     virtual const char* subtitle() const { return ""; }        // second line in the menu
     virtual const char* shortTitle() const { return title(); } // status bar, next to the clock
-    // Top-level menu category: "Wi-Fi", "Attacks", "Bluetooth", "System". The main menu lists the
-    // categories; one holds this screen.
+    // The menu has up to three levels: interface, function, tool. `group()` is the interface
+    // ("Wi-Fi", "Bluetooth", "Ethernet", "System"); `section()` is the function inside it ("Scan",
+    // "Attack", "Defense", or "" for none). An interface with one function shows its tools directly.
     virtual const char* group() const { return "System"; }
+    virtual const char* section() const { return ""; }
     // Icon name for the menu (see ui/draw.h icon()).
     virtual const char* icon() const { return "info"; }
     virtual uint32_t requiredCaps() const { return 0; }  // hal::Cap bits

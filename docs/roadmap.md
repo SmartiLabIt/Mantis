@@ -45,6 +45,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Karma / rogue access point detection | done |
 | Beacon-flood detection | done |
 | Alert log on the SD card | done |
+| **Threats** dashboard screen (the detections, at a glance) | done |
+| Honeypot: a decoy access point that logs who connects (its own name, no portal) | done |
 
 ## Bluetooth LE
 

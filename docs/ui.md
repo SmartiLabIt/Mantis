@@ -15,16 +15,24 @@ display and the stylus of a resistive touch screen; push buttons are optional.
 
 ## Using it
 
-The menu has two levels. The first lists the **categories** — Wi-Fi, Attacks, Bluetooth, System —
-each with an icon and the number of tools in it. Tap a category to see its tools, tap a tool to
-open it.
+The menu has up to three levels:
 
-- **Open**: tap a category, then a tool.
-- **Back**: the green arrow at the top left goes from a tool to its category, and from a category
-  to the list of categories.
+1. **Interface** — Wi-Fi, Bluetooth, (Ethernet with the W5500), System — each with an icon and the
+   number of tools it holds.
+2. **Function** — inside an interface, *Scan* (reconnaissance), *Attack*, *Defense*.
+3. **Tool**.
+
+An interface with a single function (Bluetooth, System) skips the function level and shows its
+tools directly. So the deauth tool is Wi-Fi → Attack → Deauth, and the threat dashboard is
+Wi-Fi → Defense → Threats; when the Ethernet interface arrives it will have the same functions.
+
+- **Open**: tap an interface, then a function, then a tool.
+- **Back**: the green arrow at the top left goes up one level.
 - **More than fits**: the bottom line shows the page and two arrows when a level has more entries
   than one screen.
 - The **splash screen** lasts 2.5 seconds; a tap skips it.
+
+Each screen states its interface (`group()`), its function (`section()`) and an icon (`icon()`).
 
 Every screen uses one row format: a dim label on the left, the value aligned to the right, cut
 with "..." only if it is too long.

@@ -40,6 +40,7 @@ public:
     const char* title() const override { return "Locate"; }
     const char* subtitle() const override { return "Find a network by its signal"; }
     const char* group() const override { return "Wi-Fi"; }
+    const char* section() const override { return "Scan"; }
     const char* icon() const override { return "locate"; }
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
     uint16_t order() const override { return 160; }

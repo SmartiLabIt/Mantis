@@ -122,6 +122,21 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
         g.drawFastHLine(static_cast<int16_t>(cx - r - 2), cy, static_cast<int16_t>(2 * r + 4), c);
         g.drawFastVLine(cx, static_cast<int16_t>(cy - r - 2), static_cast<int16_t>(2 * r + 4), c);
         g.fillCircle(cx, cy, 1, c);
+    } else if (strcmp(name, "shield") == 0) {  // a shield with a tick
+        line(0, -r, r * 0.8f, -r * 0.55f);
+        line(r * 0.8f, -r * 0.55f, r * 0.55f, r * 0.5f);
+        line(r * 0.55f, r * 0.5f, 0, r);
+        line(0, r, -r * 0.55f, r * 0.5f);
+        line(-r * 0.55f, r * 0.5f, -r * 0.8f, -r * 0.55f);
+        line(-r * 0.8f, -r * 0.55f, 0, -r);
+        line(-r * 0.35f, 0, -r * 0.08f, r * 0.33f);
+        line(-r * 0.08f, r * 0.33f, r * 0.42f, -r * 0.35f);
+    } else if (strcmp(name, "ap") == 0) {  // an access point: a base with waves
+        g.fillRect(static_cast<int16_t>(cx - r / 3), static_cast<int16_t>(cy + r / 3), static_cast<int16_t>(2 * r / 3),
+                   static_cast<int16_t>(r / 3), c);
+        g.drawArc(cx, static_cast<int16_t>(cy + r / 3), static_cast<int16_t>(r / 2 + 1), static_cast<int16_t>(r / 2),
+                  210, 330, c);
+        g.drawArc(cx, static_cast<int16_t>(cy + r / 3), static_cast<int16_t>(r + 1), r, 210, 330, c);
     } else if (strcmp(name, "locate") == 0) {  // a radar / target
         g.drawCircle(cx, cy, r - 1, c);
         g.drawCircle(cx, cy, r / 2, c);
