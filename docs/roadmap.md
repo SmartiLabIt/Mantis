@@ -38,7 +38,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | 802.11w / PMF protection test | done |
 | Active PMKID request (join your AP to force the PMKID) | planned |
 | WPS PIN audit (reaver-style) on your own access point | planned |
-| LAN host and service scan in station mode (ARP, open ports, SSH/Telnet), authorized networks | planned |
+| LAN link info and host port scan in station mode (open ports, SSH/Telnet, SMB), authorized networks | done |
 
 ## Wi-Fi — defence (passive detection)
 

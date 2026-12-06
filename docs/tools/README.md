@@ -14,6 +14,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `wps` | Wi-Fi | Wi-Fi | `wps` | [wps.md](wps.md) |
 | `channels` | Wi-Fi | Wi-Fi | `channels` | [channels.md](channels.md) |
 | `hidden` | Wi-Fi | Wi-Fi | `hidden` | [hidden.md](hidden.md) |
+| `netscan` | Wi-Fi | Wi-Fi (joins a network) | `netscan` | [netscan.md](netscan.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `beacon` | Bluetooth | Bluetooth LE | `beacon` | [beacon.md](beacon.md) |
 | `gatt` | Bluetooth | Bluetooth LE (**connects**) | `gatt` | [gatt.md](gatt.md) |
