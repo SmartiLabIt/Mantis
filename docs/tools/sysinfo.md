@@ -20,6 +20,8 @@ Chip, memory, radios, uptime and firmware.
 | Radios | Wi-Fi bands and Bluetooth of this chip |
 | Reset | Why the device last started: power on, software restart, crash, watchdog, brownout... |
 | Uptime | Time since start: days, hours, minutes, seconds |
+| Time | Local date and time, or *time not set* (see [clock](clock.md)) |
+| Battery | Voltage and level, on boards with a battery input (see [power](power.md)) |
 | Framework | ESP-IDF and Arduino core versions |
 | Firmware | Mantis version, git commit and build date |
 

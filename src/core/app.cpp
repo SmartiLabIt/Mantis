@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 
+#include "core/clock.h"
 #include "core/console.h"
 #include "core/log.h"
 #include "core/tool.h"
@@ -56,6 +57,7 @@ void begin() {
     char caps[160];
     hal::capsToText(hal::caps(), caps, sizeof(caps));
     MLOGI("hal", "%s: %s", hal::board().id, caps);
+    clock::begin();
 
 #if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
     ui::begin();  // splash screen while the rest starts

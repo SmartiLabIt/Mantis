@@ -21,4 +21,20 @@ void alphaMapCentered(Gfx& g, int16_t cx, int16_t y, uint16_t w, uint16_t h, con
 // "label  value" row, label dimmed, used by the information screens.
 void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value);
 
+// A button with a text, outlined in the accent colour; dimmed when not enabled.
+void button(Gfx& g, const Rect& r, const char* label, bool enabled = true);
+// A button with an arrow up or down.
+void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled);
+// Four signal bars for a level in dBm, bottom left at x, y.
+void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim);
+// Draws `text` from x, cut with "..." if wider than maxWidth (with the current font).
+void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth);
+
 }  // namespace mantis::ui::draw
+
+namespace mantis::ui {
+
+// "now", "12 s ago", "4 min ago", "2 h ago" for a millis() time.
+void agoText(uint32_t ms, char* buf, unsigned size);
+
+}  // namespace mantis::ui

@@ -20,7 +20,7 @@ inline constexpr BoardDef kEsp32c5 = {
     {kNoPin, false},                                                       // status LED
     {kNoPin, kNoPin},                                                      // I2C
     {kNoPin, kNoPin, kNoPin, kNoPin, true},                                // buttons
-    {kNoPin, 2.0f},                                                        // battery voltage
+    {kNoPin, 2.0f, 1},                                                     // battery voltage
     {Panel::None, 0, 0, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, kNoPin, 0},
     {TouchController::None, kNoPin, kNoPin, 0},
     {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, 0},

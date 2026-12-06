@@ -4,6 +4,11 @@
 
 #include "ui/draw.h"
 
+#include <Arduino.h>
+
+#include <cstdio>
+#include <cstring>
+
 #include "ui/theme.h"
 
 namespace mantis::ui::draw {
@@ -45,6 +50,60 @@ void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value) 
     g.drawString(value, x + 78, y);
 }
 
+void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
+    const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
+    g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
+    g.setFont(theme::kFontBold);
+    g.setTextColor(c);
+    g.setTextDatum(lgfx::textdatum_t::middle_center);
+    g.drawString(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+}
+
+void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled) {
+    const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
+    g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
+    const int16_t cx = r.x + r.w / 2;
+    const int16_t cy = r.y + r.h / 2;
+    if (up) {
+        g.fillTriangle(cx - 8, cy + 4, cx + 8, cy + 4, cx, cy - 5, c);
+    } else {
+        g.fillTriangle(cx - 8, cy - 4, cx + 8, cy - 4, cx, cy + 5, c);
+    }
+}
+
+void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim) {
+    const int level = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : rssi >= -89 ? 1 : 0;
+    for (int i = 0; i < 4; ++i) {
+        const int16_t h = static_cast<int16_t>(4 + i * 3);
+        const uint16_t c = i < level ? (dim ? theme::kTextDim : theme::kAccent) : theme::kSeparator;
+        g.fillRect(x + i * 5, y - h, 3, h, c);
+    }
+}
+
+void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth) {
+    char buf[48];
+    strncpy(buf, text, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    size_t len = strlen(buf);
+    while (len > 1 && g.textWidth(buf) > maxWidth) {
+        buf[--len] = '\0';
+        if (len > 3) memcpy(buf + len - 3, "...", 3);
+    }
+    g.drawString(buf, x, y);
+}
+
 }  // namespace mantis::ui::draw
+
+namespace mantis::ui {
+
+void agoText(uint32_t ms, char* buf, unsigned size) {
+    const uint32_t s = (millis() - ms) / 1000;
+    if (s < 2) snprintf(buf, size, "now");
+    else if (s < 120) snprintf(buf, size, "%lu s ago", static_cast<unsigned long>(s));
+    else if (s < 7200) snprintf(buf, size, "%lu min ago", static_cast<unsigned long>(s / 60));
+    else snprintf(buf, size, "%lu h ago", static_cast<unsigned long>(s / 3600));
+}
+
+}  // namespace mantis::ui
 
 #endif  // MANTIS_HAS_DISPLAY

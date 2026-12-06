@@ -39,9 +39,14 @@ Tools add their own commands; each tool page in [tools/](tools/README.md) lists 
 
 | Command | Tool | What it does |
 |---------|------|--------------|
-| `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime and firmware |
+| `wifi [scan\|start\|stop\|save\|clear\|dwell [ms]]` | [wifiscan](tools/wifiscan.md) | Wi-Fi networks around, passive scan |
+| `ble [scan [s]\|start\|stop\|save\|clear]` | [blescan](tools/blescan.md) | Bluetooth LE devices and trackers around, passive scan |
+| `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime, time, battery and firmware |
 | `board` | [sysinfo](tools/sysinfo.md) | Board profile: capabilities and reserved pins |
-| `sd [mount\|unmount\|ls [folder]\|probe]` | [storage](tools/storage.md) | SD card: information, mount, unmount, list files, check the wiring |
+| `sd [mount\|unmount\|ls [folder]\|cat <file>\|probe]` | [storage](tools/storage.md) | SD card: information, mount, unmount, list and show files, check the wiring |
+| `time [set ...\|zones\|zone <n\|TZ>]` | [clock](tools/clock.md) | Date and time: show, set, time zone |
+| `battery [test]` | [power](tools/power.md) | Battery voltage and level; `test` checks the wiring of the divider |
+| `i2c` | [i2c](tools/i2c.md) | Devices on the I2C bus |
 
 On boards with a display, the [user interface](ui.md) adds:
 

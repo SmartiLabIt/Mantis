@@ -13,7 +13,8 @@
 
 namespace mantis::hal {
 
-// Sets up the pins of the board. Called once, at start.
+// Sets up the pins of the board, starts the I2C bus and looks for the parts found at run time
+// (PSRAM, real-time clock). Called once, at start.
 void begin();
 
 // The profile of the board this firmware was built for.

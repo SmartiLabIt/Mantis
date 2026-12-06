@@ -5,11 +5,18 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 
 | Tool | Group | Needs | Commands | Page |
 |------|-------|-------|----------|------|
-| `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
+| `wifiscan` | Wi-Fi | Wi-Fi | `wifi` | [wifiscan.md](wifiscan.md) |
+| `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
+| `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
+| `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
+| `power` | System | Battery input | `battery` | [power.md](power.md) |
+| `i2c` | System | I2C bus | `i2c` | [i2c.md](i2c.md) |
 
 On boards with a display, each tool can also have a screen in the menu: see [ui.md](../ui.md).
 
-Tools planned for the next steps: Wi-Fi scanner (2.4 and 5 GHz), Bluetooth LE scanner, packet
-capture to SD card, detection of disconnection attacks, rogue access points and BLE trackers,
-2.4 GHz spectrum view with the nRF24L01+. Each one gets its page here when it is published.
+Every radio tool only **listens**: see [responsible use](../responsible-use.md).
+
+Tools planned for the next steps: packet monitor per channel, packet capture to SD card (PCAP),
+detection of disconnection attacks and rogue access points, 2.4 GHz spectrum view with the
+nRF24L01+. Each one gets its page here when it is published.

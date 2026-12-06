@@ -7,7 +7,9 @@
 
 #include <esp_arduino_version.h>
 
+#include "core/clock.h"
 #include "core/tool.h"
+#include "drivers/battery.h"
 #include "hal/hal.h"
 #include "mantis_version.h"
 
@@ -53,6 +55,17 @@ void cmdInfo(int, const char* const[], Output& out, void*) {
     out.printf("  %-10s %lud %02lu:%02lu:%02lu\r\n", "Uptime", static_cast<unsigned long>(secs / 86400),
                static_cast<unsigned long>(secs / 3600 % 24), static_cast<unsigned long>(secs / 60 % 60),
                static_cast<unsigned long>(secs % 60));
+    char now[24];
+    clock::format(now, sizeof(now));
+    out.printf("  %-10s %s\r\n", "Time", now);
+    if (hal::has(hal::CapBattery)) {
+        const battery::Reading r = battery::read();
+        if (r.present) {
+            out.printf("  %-10s %.2f V, %d%%\r\n", "Battery", r.millivolts / 1000.0, r.percent);
+        } else {
+            out.printf("  %-10s not found\r\n", "Battery");
+        }
+    }
     out.printf("  %-10s ESP-IDF %s, Arduino %d.%d.%d\r\n", "Framework", s.idfVersion,
                ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH);
     out.printf("  %-10s %s, built %s\r\n", "Firmware", MANTIS_VERSION_FULL, MANTIS_BUILD_DATE);

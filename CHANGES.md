@@ -5,7 +5,7 @@ The version is in the [VERSION](VERSION) file and follows [semantic versioning](
 
 ## 0.1.0 - unreleased
 
-First steps: the core of the firmware, ready to receive the tools.
+First steps: the core of the firmware, the display, the clock and battery, the first radio tools.
 
 - Board profiles and hardware abstraction layer: ESP32-S3 Nano N16R8 (reference board) and
   ESP32-C5 (builds; pin map to be completed on the bench).
@@ -30,3 +30,21 @@ First steps: the core of the firmware, ready to receive the tools.
 - Brand font Audiowide (SIL Open Font License 1.1) for names and titles; README banner in a
   dark and a light version. Generators in `tools/assets/`.
 - Fixed: the console no longer drops the first character of each command in its echo.
+- Tool `wifiscan`, command `wifi` and screen **Wi-Fi**: passive Wi-Fi scanner (beacons only),
+  table of up to 80 access points with signal, channel, security, standards and WPS, details of
+  each one, CSV export to the SD card; listening time per channel adjustable (`wifi dwell`).
+- Tool `blescan`, command `ble` and screen **Bluetooth**: passive Bluetooth LE scanner, up to 128
+  devices, makers and kinds of device, trackers (Apple Find My and AirTag, Samsung SmartTag, Tile,
+  Chipolo, Google Find My) listed first, with those away from their owner marked; CSV export.
+- List screens: pages, scroll indicator, Pause / Scan and Save buttons, details on tap.
+- I2C bus on GPIO 41/42 and tool `i2c`, command `i2c`: lists the devices that answer.
+- DS3231 real-time clock, found at start; tool `clock`, command `time`, screen **Clock**: set the
+  date and time and choose the time zone with the stylus or from the console, 14 ready-made zones,
+  any POSIX zone from the console, saved across restarts; `tools/settime.py` sets the time of the
+  PC. The time appears in the status bar and in the names and contents of the saved files.
+- Menu in pages when the tools do not fit on one screen; shorter titles in the status bar.
+- Battery level from a resistor divider on GPIO 1: tool `power`, command `battery`; icon and
+  level in the status bar. `battery test` checks the wiring of the divider without a multimeter
+  (short to GND, open wire, missing battery, resistors too low). Cells in series supported in the
+  board profile.
+- `sd cat` shows a text file of the card; the tools save their files in `/mantis`.

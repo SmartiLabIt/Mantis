@@ -64,6 +64,36 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
             return;
         }
         list(out, argc > 2 ? argv[2] : "/");
+    } else if (equalsIgnoreCase(argv[1], "cat") && argc > 2) {
+        if (!sdcard::mounted()) {
+            out.println("  no card mounted");
+            return;
+        }
+        File f = SD.open(argv[2]);
+        if (!f || f.isDirectory()) {
+            out.printf("  not a file: %s\r\n", argv[2]);
+            return;
+        }
+        constexpr size_t kMaxBytes = 16384;  // the console is not a file transfer
+        char line[161];
+        size_t n = 0, total = 0;
+        while (f.available() && total < kMaxBytes) {
+            const int c = f.read();
+            ++total;
+            if (c == '\n' || n == sizeof(line) - 1) {
+                line[n] = '\0';
+                out.printf("%s\r\n", line);
+                n = 0;
+                if (c == '\n') continue;
+            }
+            if (c != '\r') line[n++] = static_cast<char>(c);
+        }
+        if (n) {
+            line[n] = '\0';
+            out.printf("%s\r\n", line);
+        }
+        if (f.available()) out.printf("  ... (first %u bytes shown)\r\n", static_cast<unsigned>(kMaxBytes));
+        f.close();
     } else if (equalsIgnoreCase(argv[1], "probe")) {
         out.println("  trying the SD pins in every order (24), up to a minute...");
         const int hits = sdcard::probeWiring(
@@ -75,7 +105,7 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
         if (hits == 0) out.println("  no order reaches the card: check the card, the wires and the power");
         if (sdcard::mount()) printInfo(out);
     } else {
-        out.println("usage: sd [mount|unmount|ls [folder]|probe]");
+        out.println("usage: sd [mount|unmount|ls [folder]|cat <file>|probe]");
     }
 }
 
@@ -87,7 +117,8 @@ public:
     uint32_t requiredCaps() const override { return hal::CapSdCard; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"sd", "[mount|unmount|ls [folder]|probe]", "SD card: information, mount, list files, wiring",
+        commands.add({"sd", "[mount|unmount|ls [folder]|cat <file>|probe]",
+                      "SD card: information, mount, list and show files, wiring",
                       cmdSd, this});
         sdcard::mount();
     }

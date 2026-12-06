@@ -20,7 +20,10 @@ driver [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp).
 | `sd mount` | Mounts the card |
 | `sd unmount` | Unmounts it: it can then be removed |
 | `sd ls [folder]` | Lists a folder, the root if none is given |
+| `sd cat <file>` | Shows a text file, such as a scan saved by a tool (first 16 KB) |
 | `sd probe` | Checks the wiring: tries the four SD pins in every order and tells which one reaches the card |
+
+The tools save their files in the folder `/mantis`: `sd ls /mantis` lists them.
 
 On the reference build, with a 512 MB card:
 

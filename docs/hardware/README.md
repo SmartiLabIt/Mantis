@@ -14,16 +14,16 @@ a 5 V signal directly to an ESP32 pin**: use the level converter.
 | 2.4" TFT shield, 8-bit parallel, resistive touch without controller, SD slot | Alternative screen | 8-bit parallel | Planned |
 | 3.5" TFT shield, 320 × 480, ILI9488 IPS, 8-bit parallel, SD slot | Larger screen | 8-bit parallel | Planned |
 | 4 push buttons UP, DOWN, OK, BACK | Navigation also with gloves or without touch | GPIO | Optional, planned |
-| Battery shield for two 18650 cells in parallel, 5 V and 3 V outputs, micro USB charging | Power from a battery | - | Planned |
-| Resistor divider on the battery (2 × 100 kΩ to GPIO 1) | Battery level in the status bar | ADC | Planned |
+| Battery shield for two 18650 cells in parallel, 5 V and 3 V outputs, micro USB charging | Power from a battery | - | [Guide](battery.md) |
+| Resistor divider on the battery (2 × 100 kΩ to GPIO 1) | Battery level in the status bar | ADC | **Supported**: [wiring](battery.md) |
 
 ## Time and memory
 
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
-| DS3231 real-time clock with backup battery | Correct time in captures and logs, also without network | I2C | Planned |
-| AT24C256 EEPROM, 32 KB | Settings that survive a full flash erase | I2C | Planned |
-| DS1302 real-time clock | Alternative to the DS3231, less precise | 3-wire | Optional |
+| DS3231 real-time clock with backup battery | Correct time in captures and logs, also without network | I2C | **Supported**: [wiring](rtc-ds3231.md) |
+| AT24C256 EEPROM, 32 KB | - | I2C | Not used: settings live in the flash of the ESP32 (NVS), files on the SD card |
+| DS1302 real-time clock | - | 3-wire | Not supported: drifts seconds a day and takes three pins; the DS3231 does better on the I2C bus |
 
 ## Radio
 
