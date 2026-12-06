@@ -98,7 +98,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 
 | Tool | Status |
 |------|--------|
-| Link and IP info (DHCP, gateway, DNS) | planned |
+| Link and IP info (DHCP, gateway, DNS) | done |
 | LLDP / CDP: which switch and which port you are on | planned |
 | Device discovery: ARP, mDNS, SSDP, NetBIOS | planned |
 | Port scan of a host (your network or authorized) | planned |

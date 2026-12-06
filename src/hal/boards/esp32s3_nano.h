@@ -39,6 +39,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     {TouchController::Xpt2046, 15, 16, 2500000},
     // SD card slot of the same module, on the secondary SPI bus, alone.
     {{SpiHost::Secondary, 7, 6, 5}, 17, 20000000},
+    // Ethernet: W5500, on the SD's secondary SPI bus (SCK 7, MOSI 6, MISO 5) with its own
+    // chip-select 2, interrupt 4 and reset 8. SPI at 20 MHz, as the SD on the same wiring.
+    {EthPhy::W5500, {SpiHost::Secondary, 7, 6, 5}, 2, 4, 8, 20000000},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

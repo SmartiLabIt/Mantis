@@ -34,9 +34,10 @@ does not use it until it is checked.
 |------|---------------|
 | 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
 | 1 | Battery voltage, through a divider of two 100 kΩ resistors ([battery](../hardware/battery.md)) |
-| 2, 4, 8, 9 | Free, analog inputs (ADC1) |
+| 2, 4, 8 | W5500 Ethernet: CS, INT, RST (on the SD's secondary SPI bus) |
+| 9 | Free, analog input (ADC1) |
 | 3, 45, 46 | Read at power-on (strapping): usable, but nothing that pulls them at start-up |
-| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus) |
+| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus, shared with the W5500) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
 | 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
 | 15, 16 | Touch: CS, IRQ |

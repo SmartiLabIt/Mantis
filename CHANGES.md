@@ -166,6 +166,22 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   DNS) and port-scans one host - the gateway by default - for a short list of common services (SSH,
   HTTP, HTTPS, SMB, printer and others), reporting the open ports by name. It scans one host, not the
   whole subnet, and connects only to check which ports answer: it does not log in or send data. The
-  screen shows a "working" indicator before the join and scan, which block for a few seconds. The
-  port list and the service names are in `lib/MantisCore` (`mantis_ports`), with host tests
-  (`test/test_ports`).
+  join and scan run on the background task (below), so the touch screen stays alive, with an animated
+  spinner, while they work. The port list and the service names are in `lib/MantisCore`
+  (`mantis_ports`), with host tests (`test/test_ports`).
+- Wired Ethernet with a W5500: first of the wired-network tools. Tool `ethernet`, command `eth`,
+  screen **Ethernet** (its own interface in the menu). The W5500 sits on the SD card's SPI bus with
+  its own chip-select (on the Nano: CS 2, INT 4, RST 8, bus SCK 7 / MOSI 6 / MISO 5). Brought up
+  through the Arduino `ETH` class and the ESP-IDF esp_eth driver, so the wired link is a real lwIP
+  interface: DHCP gives it an address and ordinary sockets work over the wire. The tool brings the
+  link up (on the background task below, with an animated spinner) and shows the address, gateway,
+  subnet, DNS, link speed and MAC. New board-profile fields (`EthernetDef`, `CapEthernet`) and a
+  `Wired` tool category; new "ethernet" (RJ45) icon.
+- Background task for the slow, blocking jobs (`core/worker`): joining a Wi-Fi network, a port scan,
+  an mDNS search, a BLE connect and the Ethernet bring-up used to run inside the interface loop, so
+  the touch screen stopped responding for the seconds they took - the device looked frozen. They now
+  run on a single background task: the loop keeps polling the touch screen and animates a spinner, so
+  the interface never freezes. While a job runs the screen ignores taps (one job at a time, no
+  navigating away mid-job). The Network, Ethernet, LoopMax and GATT screens use it. A new tool,
+  `tools/navcheck.py`, checks over USB that the interface stays live - in particular that a blocking
+  job does not stall the loop (the spinner must animate) - to run after changes to the interface.

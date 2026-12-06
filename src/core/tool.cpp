@@ -13,6 +13,7 @@ const char* categoryName(ToolCategory category) {
         case ToolCategory::WiFi:      return "Wi-Fi";
         case ToolCategory::Bluetooth: return "Bluetooth";
         case ToolCategory::Radio:     return "Radio";
+        case ToolCategory::Wired:     return "Wired";
         case ToolCategory::Sensors:   return "Sensors";
         case ToolCategory::Storage:   return "Storage";
     }

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "mantis_ports.h"
 #include "tools/netscan/netscan.h"
@@ -23,6 +24,11 @@ namespace {
 
 constexpr uint32_t kMessageMs = 5000;
 
+// The background job: join the saved network if needed and scan the gateway. It runs on the worker
+// task (worker::start), so the UI loop keeps polling the touch screen while it blocks.
+char g_jobStatus[48] = "";
+void netscanJob() { netscan::scanSaved(g_jobStatus, sizeof(g_jobStatus)); }
+
 class NetscanScreen : public Screen {
 public:
     const char* title() const override { return "Network"; }
@@ -36,23 +42,21 @@ public:
     void leave() override { netscan::leave(); }
 
     bool update() override {
-        // Run the (blocking) join + scan only after "Working..." has been drawn.
-        if (busy_ && busyDrawn_) {
-            char status[48];
-            netscan::scanSaved(status, sizeof(status));
-            snprintf(message_, sizeof(message_), "%s", status);
-            messageAt_ = millis();
-            busy_ = false;
-            return true;
+        if (scanning_) {
+            if (worker::consumeDone()) {  // the background scan finished
+                scanning_ = false;
+                snprintf(message_, sizeof(message_), "%s", g_jobStatus);
+                messageAt_ = millis();
+            }
+            return true;  // keep the spinner animating, and redraw on completion
         }
         return false;
     }
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
-        if (busy_) {
+        if (scanning_) {
             drawBusy(g, area);
-            busyDrawn_ = true;
             return;
         }
         drawHeader(g);
@@ -85,19 +89,19 @@ private:
             messageAt_ = millis();
             return;
         }
-        busy_ = true;  // the work runs from update(), after "Working..." is drawn
-        busyDrawn_ = false;
+        if (worker::start(&netscanJob)) scanning_ = true;  // runs on the background task
     }
 
     void drawBusy(Gfx& g, const Rect& area) {
+        draw::spinner(g, area.x + area.w / 2, area.y + area.h / 2 - 24, 14, theme::kAccent);
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
         g.drawString(netscan::joined() ? "Scanning the host..." : "Joining and scanning...",
-                     area.x + area.w / 2, area.y + area.h / 2 - 10);
+                     area.x + area.w / 2, area.y + area.h / 2 + 18);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("the screen pauses a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 14);
+        g.drawString("working - just a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
     void drawHeader(Gfx& g) {
@@ -219,8 +223,7 @@ private:
     }
 
     ListLayout list_;
-    bool busy_ = false;
-    bool busyDrawn_ = false;
+    bool scanning_ = false;
     char message_[80] = "";
     uint32_t messageAt_ = 0;
 };

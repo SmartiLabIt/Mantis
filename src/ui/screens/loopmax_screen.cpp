@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "tools/loopmax/loopmax.h"
 #include "ui/draw.h"
@@ -21,6 +22,11 @@ namespace mantis::ui {
 namespace {
 
 constexpr uint32_t kMessageMs = 4000;
+
+// The background job: join the saved network and search it with mDNS. Runs on the worker task so
+// the UI loop keeps polling the touch screen while it blocks.
+char g_jobStatus[48] = "";
+void loopmaxJob() { loopmax::browseSaved(g_jobStatus, sizeof(g_jobStatus)); }
 
 class LoopmaxScreen : public Screen {
 public:
@@ -41,14 +47,13 @@ public:
     void leave() override { loopmax::stopAp(); }
 
     bool update() override {
-        // Run the (blocking) LAN search only after "Searching..." has been drawn.
-        if (busy_ && busyDrawn_) {
-            char status[48];
-            loopmax::browseSaved(status, sizeof(status));
-            snprintf(message_, sizeof(message_), "%s", status);
-            messageAt_ = millis();
-            busy_ = false;
-            return true;
+        if (searching_) {
+            if (worker::consumeDone()) {  // the background LAN search finished
+                searching_ = false;
+                snprintf(message_, sizeof(message_), "%s", g_jobStatus);
+                messageAt_ = millis();
+            }
+            return true;  // keep the spinner animating, and redraw on completion
         }
         const uint32_t now = millis();
         if (now - lastDraw_ < 1000) return false;
@@ -59,9 +64,8 @@ public:
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
-        if (busy_) {
+        if (searching_) {
             drawBusy(g, area);
-            busyDrawn_ = true;
             return;
         }
         if (detail_) drawDetail(g, area);
@@ -69,13 +73,14 @@ public:
     }
 
     void drawBusy(Gfx& g, const Rect& area) {
+        draw::spinner(g, area.x + area.w / 2, area.y + area.h / 2 - 24, 14, theme::kAccent);
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString("Searching the network...", area.x + area.w / 2, area.y + area.h / 2 - 10);
+        g.drawString("Searching the network...", area.x + area.w / 2, area.y + area.h / 2 + 18);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("the screen pauses a moment", area.x + area.w / 2, area.y + area.h / 2 + 14);
+        g.drawString("working - just a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -94,8 +99,7 @@ public:
         }
         if (list_.button(3, 4).contains(x, y)) {
             if (loopmax::hasCreds()) {
-                busy_ = true;  // the search runs from update(), after "Searching..." is drawn
-                busyDrawn_ = false;
+                if (worker::start(&loopmaxJob)) searching_ = true;  // runs on the background task
             } else {
                 snprintf(message_, sizeof(message_), "Set network: console 'loopmax net'");
                 messageAt_ = millis();
@@ -212,8 +216,7 @@ private:
 
     ListLayout list_;
     bool detail_ = false;
-    bool busy_ = false;
-    bool busyDrawn_ = false;
+    bool searching_ = false;
     int selected_ = -1;
     uint32_t lastDraw_ = 0;
     char message_[80] = "";
