@@ -6,8 +6,11 @@
 </p>
 
 <p align="center">
-  Wi-Fi and Bluetooth monitoring tool for ESP32 boards.<br>
-  Open source, multi-board, built to grow one module at a time.
+  An open-source Wi-Fi, Bluetooth and wired-network security tool for ESP32 boards.<br>
+  It scans and monitors Wi-Fi (2.4 and 5 GHz) and Bluetooth, captures traffic to PCAP for
+  Wireshark, runs authorized deauthentication and WPA-handshake tests, tracks devices and BLE
+  tags, detects common attacks, runs a honeypot, maps networks by GPS, connects to wired
+  networks over Ethernet, and reads RFID and NFC tags.
 </p>
 
 <p align="center">
@@ -24,13 +27,6 @@
 > tools: Wi-Fi and Bluetooth scanners, packet monitor with attack detection and capture. More
 > arrive step by step, each one tested on real hardware before it is published.
 > See [CHANGES.md](CHANGES.md).
-
-<p align="center">
-  <img src="docs/images/ui-splash.png" alt="Splash screen" width="200">
-  <img src="docs/images/ui-menu.png" alt="Main menu" width="200">
-  <img src="docs/images/ui-monitor.png" alt="Packet monitor" width="200">
-</p>
-<p align="center"><sub>Screenshots taken from the device with <code>tools/screenshot.py</code>.</sub></p>
 
 ## What Mantis is
 
@@ -71,6 +67,8 @@ line is a target you are allowed to test, not the whole band. See
 | Attack detection: deauth flood, evil twin, karma access point, beacon flood | Available |
 | Deauthentication and WPA-handshake capture, for authorized testing of your own networks | Available |
 | Wired network tools with a W5500 Ethernet module | Planned |
+| RFID: read and identify tags | Planned |
+| NFC: read and identify tags | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
 | GPS logging of networks (wardriving) | Planned |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
