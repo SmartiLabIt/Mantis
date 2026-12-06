@@ -2,7 +2,8 @@
 
 Where Mantis is going. The aim is the most complete ESP32 Wi-Fi/Bluetooth field tool: more tools
 than the alternatives, two radios, wired-network tools, and a polished interface. Ideas drawn
-from the field (ESP32 Marauder, Spacehuhn, cifertech and others) and from the goals of SmartiLab.
+from the field (ESP32 Marauder, Flipper Zero, Spacehuhn, cifertech and others) and from the goals
+of SmartiLab.
 
 Status: **done** (on the device), **next** (being built), **planned**, **hardware** (needs a
 module on hand), **excluded** (left out on purpose, see the end).
@@ -16,15 +17,16 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Locate an access point by its signal (meter) | done |
 | Packet monitor per channel, frames by kind | done |
 | Probe-request logger (which networks devices remember and search for) | done |
-| EAPOL / WPA handshake sniffer (passive, no deauth) | next |
-| PMKID sniffer (clientless handshake, from the AP's first message) | next |
-| Pwnagotchi beacon detector | planned |
+| EAPOL / WPA handshake sniffer (passive, no deauth) | done |
+| PMKID sniffer (clientless handshake, from the AP's first message) | done |
+| Pwnagotchi beacon detector | done |
 | Espressif / known-device detector (by address) | planned |
 | WPS audit (which access points leave WPS on) | planned |
 | Hidden-SSID revealer (from probes and associations) | planned |
 | Channel / airtime congestion map | planned |
 | Signal history and per-AP timeline | planned |
 | Wardriving: log access points with position, WiGLE CSV | hardware (GPS) |
+| Wardriving points of interest (POI) and exclusion zones | hardware (GPS) |
 
 ## Wi-Fi — audit (transmits, your own networks or written authorization)
 
@@ -35,6 +37,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | 802.11w / PMF protection test | done |
 | Active PMKID request (join your AP to force the PMKID) | planned |
 | WPS PIN audit (reaver-style) on your own access point | planned |
+| LAN host and service scan in station mode (ARP, open ports, SSH/Telnet), authorized networks | planned |
 
 ## Wi-Fi — defence (passive detection)
 
@@ -55,10 +58,12 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Scanner with device makers and kinds | done |
 | Tracker detection (Apple Find My/AirTag, SmartTag, Tile, Chipolo, Google) | done |
 | AirTag monitor: watch one tracker, its last sighting and signal | planned |
-| Tracker-away-from-owner and following-you alert | planned |
+| Tracker-away-from-owner and following-you alert | done |
+| Flipper Zero detector (by its BLE advertised name) | done |
 | BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | planned |
 | GATT explorer (connect to your device, list services) | planned |
 | iBeacon / Eddystone decoder | planned |
+| BLE HID keystroke injection (Bad BT), authorized hosts | planned |
 
 ## 2.4 GHz with the nRF24L01+ (module on hand)
 
@@ -66,6 +71,27 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | 2.4 GHz spectrum analyser (activity on 126 channels, not only Wi-Fi) | hardware |
 | Wireless mouse / keyboard detector (Mousejack-style) | hardware |
+
+## Sub-GHz with a CC1101 (module on hand)
+
+| Tool | Status |
+|------|--------|
+| Sub-GHz receiver and 300-900 MHz activity view | hardware |
+| Record and replay a signal from a device you own (your own remote) | hardware |
+
+## RFID, NFC and contact keys (module on hand)
+
+| Tool | Status |
+|------|--------|
+| 125 kHz RFID: read and clone your own tag (RC522 / RDM6300) | hardware |
+| 13.56 MHz NFC: read and emulate your own card (PN532) | hardware |
+| iButton / 1-Wire key read (contact) | hardware |
+
+## Infrared (module on hand)
+
+| Tool | Status |
+|------|--------|
+| Infrared receive and replay (remote controls) | hardware |
 
 ## Wired network with a W5500 (module on hand) — nobody else on ESP32 does this
 
@@ -88,6 +114,23 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Real-time clock, battery, I2C scan, system info | done |
 | Environment sensors (temperature, pressure, movement) | hardware |
 
+## Host interaction (USB, ESP32-S3 native)
+
+| Tool | Status |
+|------|--------|
+| USB HID keystroke injection (BadUSB), authorized machines | planned |
+| USB mass storage: expose the SD card to a PC | planned |
+| U2F / FIDO2 security key | planned |
+
+## Utilities
+
+| Tool | Status |
+|------|--------|
+| TOTP two-factor codes (uses the real-time clock) | planned |
+| GPIO control and UART bridge | planned |
+| Hex view of a file on the card | planned |
+| QR code on screen (share the honeypot details or a handoff) | planned |
+
 ## Platform
 
 | Item | Status |
@@ -98,6 +141,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | GPS module for wardriving and time | planned, custom PCB |
 | Custom single PCB with everything | planned |
 | Install and update from the SmartiLab cloud (browser flash, OTA) | planned |
+| Automated recon missions (scripted Wi-Fi / BLE scan sequences) | planned |
+| Settings and flash backup / restore to the SD card | planned |
 
 ## Left out on purpose
 
@@ -113,6 +158,8 @@ consent. Mantis **detects** them instead.
 | Evil twin / captive portal that collects credentials | Impersonates a real network and phishes passwords |
 | Broadcast "deauth everything" | Disconnects devices you are not allowed to touch |
 | Jamming | Indiscriminate interference; illegal almost everywhere, even on your own property |
+| Sub-GHz brute force / replay against devices you do not own (gates, car remotes) | Hits other people's property; often illegal |
+| Find My / AirTag beacon spoofing (a covert Apple-network tracker) | Covert tracking of people without consent |
 
 Mantis **detects** every one of these (beacon flood, evil twin, deauth flood, BLE spam detector),
 which is the useful and lawful side of the same knowledge.
