@@ -55,6 +55,7 @@ uint32_t g_windows = 0;
 uint32_t g_startFailures = 0;
 uint32_t g_lastWindow = 0;
 QueueHandle_t g_queue = nullptr;
+RawObserver g_observer = nullptr;
 BLEScan* g_scan = nullptr;
 
 // ---- what an advertisement says ---------------------------------------------------------------
@@ -283,6 +284,7 @@ void merge(const RawAdv& a) {
     d->lastSeen = now;
     ++d->heard;
     if (isNew) g_sortDue = true;
+    if (g_observer != nullptr) g_observer(a.addr, a.addrType, a.rssi, a.data, a.len);
 }
 
 // ---- the radio --------------------------------------------------------------------------------
@@ -392,6 +394,7 @@ int trackers() {
 const Device& at(int index) { return g_devs[g_order[index]]; }
 bool fresh(const Device& d) { return millis() - d.lastSeen < kFreshMs; }
 uint32_t dropped() { return g_dropped; }
+void setRawObserver(RawObserver cb) { g_observer = cb; }
 
 Stats stats() { return {g_received, g_dropped, g_windows, g_startFailures}; }
 

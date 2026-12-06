@@ -108,6 +108,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   devices from the Bluetooth LE name they advertise ("Flipper <name>") and lists the ones in range
   with their signal. Passive. The name recognition is in `lib/MantisCore` (`mantis_flipper`), with
   host tests (`test/test_flipper`).
+- Tool `beacon`, command `beacon`, screen **Beacons** (Bluetooth -> Scan): decodes the iBeacon and
+  Eddystone advertisements around - the iBeacon UUID, major and minor; the Eddystone URL or
+  namespace/instance. It observes the advertisements through the BLE scanner (a new raw-observer
+  hook) and keeps one record per address. Passive. The decoding is in `lib/MantisCore`
+  (`mantis_beacon`), with host tests (`test/test_beacon`).
 - Tool `blespam`, command `blespam`, screen **BLE Spam** (Bluetooth -> Defense): detects floods of
   fake Bluetooth LE advertisements (Apple proximity pairing / Sour Apple, Microsoft Swift Pair,
   Samsung, Google Fast Pair). It counts, per vendor family, the distinct advertisers heard recently;

@@ -11,6 +11,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
 | `loopmax` | Wi-Fi | Wi-Fi (LAN search joins a network) | `loopmax` | [loopmax.md](loopmax.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
+| `beacon` | Bluetooth | Bluetooth LE | `beacon` | [beacon.md](beacon.md) |
 | `tracker` | Defense | Bluetooth LE | `tracker` | [tracker.md](tracker.md) |
 | `flipper` | Defense | Bluetooth LE | `flipper` | [flipper.md](flipper.md) |
 | `blespam` | Defense | Bluetooth LE | `blespam` | [blespam.md](blespam.md) |

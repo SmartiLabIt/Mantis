@@ -49,6 +49,12 @@ const Device& at(int index);
 bool fresh(const Device& d);
 uint32_t dropped();      // advertisements lost because the main loop was busy
 
+// Observe every advertisement as it is handled (in the main loop, not the radio task), raw. One
+// observer; pass nullptr to clear. Used by the beacon decoder so the scanner need not keep the raw
+// bytes of every device.
+using RawObserver = void (*)(const uint8_t* addr, uint8_t addrType, int8_t rssi, const uint8_t* data, uint8_t len);
+void setRawObserver(RawObserver cb);
+
 struct Stats {
     uint32_t received;       // advertisements handed over by the Bluetooth stack
     uint32_t dropped;
