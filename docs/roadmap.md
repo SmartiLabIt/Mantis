@@ -63,7 +63,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Flipper Zero detector (by its BLE advertised name) | done |
 | BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | done |
 | GATT explorer (connect to your device, list services) | planned |
-| iBeacon / Eddystone decoder | planned |
+| iBeacon / Eddystone decoder | done |
 | BLE HID keystroke injection (Bad BT), authorized hosts | planned |
 
 ## 2.4 GHz with the nRF24L01+ (module on hand)
