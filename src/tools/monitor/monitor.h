@@ -44,6 +44,9 @@ struct Rates {
 };
 Rates rates();
 
+// WPA handshake frames (EAPOL) seen since the monitor started. A full four-way handshake is 4.
+uint32_t eapolCount();
+
 // Frames per second on the locked channel, one value a second, oldest first.
 int history(uint16_t* out, int max);
 

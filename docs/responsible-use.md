@@ -1,20 +1,40 @@
 # Responsible use
 
-Mantis listens to radio traffic. That is legal in many situations and a crime in others, and the
-difference does not depend on how easy the device makes it. Read this page before using the
-radio tools.
+Mantis works with radio traffic. Most of what it does is listen; one tool, the deauth tool, also
+transmits. Some of this is legal only on your own networks, or with written permission, and a
+crime otherwise — and the difference does not depend on how easy the device makes it. Read this
+page before using the radio tools.
 
-## What Mantis does, and what it does not
+## What Mantis does
 
-Mantis is a **receive-only** tool. It scans, listens, counts, records and detects. It does **not**:
+**Listening (any network, almost always legal):** the Wi-Fi and Bluetooth scanners, the packet
+monitor, the capture and the attack detection only receive. Seeing that a network or a device
+exists, its name, channel and signal, is what every phone does.
 
-- disconnect devices from networks (deauthentication or disassociation frames);
-- flood the air with fake networks or fake Bluetooth devices;
-- jam a frequency or a channel;
-- crack passwords or break into networks or devices.
+**Transmitting (your own networks, or with written permission):** the **deauth tool** sends
+deauthentication frames to one access point you name, to:
 
-Those functions exist in other projects. They are left out of Mantis on purpose, and changes
-that add them will not be part of this project.
+- test whether a network is protected against them (802.11w / PMF);
+- force a reconnection and capture the WPA handshake, to audit your own password offline.
+
+This is the standard technique of a Wi-Fi security audit. It is aimed at **one** target that you
+have scanned, so you always know what you are pointing at.
+
+## What Mantis does not do
+
+- **Indiscriminate deauth** ("deauth every network in range"): it would disconnect devices you are
+  not allowed to touch.
+- **Jamming** a frequency or a channel: it is not a targeted test, it drowns the band for
+  everyone in range, and it is illegal almost everywhere — including on your own property, because
+  the spectrum is shared.
+- **Beacon or Bluetooth spam**: flooding the air with fake networks or devices hits everyone
+  around. (Mantis *detects* a beacon flood; it does not make one.)
+- **Cracking passwords or breaking in.**
+
+These are left out on purpose, because the line of Mantis is not "receive versus transmit": it is
+**a target you own or are authorized to test, versus the whole band and everyone on it**. The
+first is a security audit; the second is interference with other people. Changes that add the
+second will not be part of this project.
 
 ## Rules of thumb
 

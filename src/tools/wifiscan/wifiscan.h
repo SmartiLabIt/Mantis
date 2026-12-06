@@ -50,6 +50,8 @@ void clear();
 int count();
 // Sorted: networks still heard first, strongest first.
 const Network& at(int index);
+// Finds a network by its BSSID in the table; false if it has not been seen. Gives its channel.
+bool find(const uint8_t* bssid, Network& out);
 bool fresh(const Network& n);
 uint32_t passes();       // complete passes since start()
 

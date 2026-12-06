@@ -38,6 +38,8 @@ public:
     const char* title() const override { return "Bluetooth"; }
     const char* subtitle() const override { return "Devices and trackers nearby"; }
     uint32_t requiredCaps() const override { return hal::CapBle; }
+    const char* group() const override { return "Bluetooth"; }
+    const char* icon() const override { return "bluetooth"; }
     uint16_t order() const override { return 200; }
 
     void enter() override {

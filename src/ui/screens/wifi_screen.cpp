@@ -30,6 +30,8 @@ public:
         return hal::has(hal::CapWifi5) ? "Networks nearby, 2.4 and 5 GHz" : "Networks nearby, 2.4 GHz";
     }
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
+    const char* group() const override { return "Wi-Fi"; }
+    const char* icon() const override { return "wifi"; }
     uint16_t order() const override { return 100; }
 
     void enter() override {

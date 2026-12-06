@@ -15,12 +15,19 @@ display and the stylus of a resistive touch screen; push buttons are optional.
 
 ## Using it
 
-- **Open** a tool: tap its line in the menu.
-- **More tools**: the menu shows five at a time; when there are more, the bottom line shows
-  *Page 1 of 2* with two arrows: tap its right half for the next page, its left half for the
-  previous one.
-- **Go back** to the menu: tap the green arrow at the top left.
+The menu has two levels. The first lists the **categories** — Wi-Fi, Attacks, Bluetooth, System —
+each with an icon and the number of tools in it. Tap a category to see its tools, tap a tool to
+open it.
+
+- **Open**: tap a category, then a tool.
+- **Back**: the green arrow at the top left goes from a tool to its category, and from a category
+  to the list of categories.
+- **More than fits**: the bottom line shows the page and two arrows when a level has more entries
+  than one screen.
 - The **splash screen** lasts 2.5 seconds; a tap skips it.
+
+Every screen uses one row format: a dim label on the left, the value aligned to the right, cut
+with "..." only if it is too long.
 
 ## Status bar
 
@@ -70,8 +77,9 @@ Everything is drawn into a frame buffer of 240 × 320 pixels in PSRAM (150 KB), 
 display in one transfer: no flicker, and the console can return exactly what is on the screen.
 On a board without PSRAM, the interface draws directly on the display.
 
-A screen only shows: the logic stays in the tool under `src/tools/`, which also works on boards
-without a display. To add a screen:
+Each screen names its category (`group()`) and an icon (`icon()`, drawn by `draw::icon`). A screen
+only shows: the logic stays in the tool under `src/tools/`, which also works on boards without a
+display. To add a screen:
 
 ```cpp
 class WifiScreen : public Screen {

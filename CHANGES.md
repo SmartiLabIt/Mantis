@@ -48,6 +48,15 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   (short to GND, open wire, missing battery, resistors too low). Cells in series supported in the
   board profile.
 - `sd cat` shows a text file of the card; the tools save their files in `/mantis`.
+- Tool `deauth`, commands `deauth` and `handshake`, screen **Deauth** (category **Attacks**):
+  targeted deauthentication of one network you own or may test, to check 802.11w / PMF and to
+  capture the WPA handshake of the reconnection to the SD card. One named target, from the scan
+  table; no indiscriminate deauth and no jamming. See [responsible use](docs/responsible-use.md).
+- The monitor counts WPA handshake (EAPOL) frames; the handshake tool reports when one is caught.
+- `sd format`, and an SD card screen that browses the files and erases the card.
+- Menu reorganised into categories (Wi-Fi, Attacks, Bluetooth, System) with icons, two levels.
+  The label/value rows have one readable format on every screen.
+- `sd get` / `tools/sdget.py`: copy a file from the card to the PC over USB.
 - Tool `monitor`, commands `monitor` and `capture`, screen **Monitor**: the Wi-Fi radio in
   promiscuous mode, receive only, hopping over the channels or on one; frames per second per
   channel and by kind; alerts for deauth floods, evil twins, karma access points and beacon

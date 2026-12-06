@@ -43,10 +43,20 @@ constexpr uint32_t kBar24 = 0x141414;   // theme::kBar in 24 bits
 
 Mode g_mode = Mode::Off;
 uint32_t g_splashUntil = 0;
-Screen* g_items[kMaxItems];
+Screen* g_items[kMaxItems];        // every available screen, sorted by category then order()
 int g_itemCount = 0;
-int g_selected = 0;
+int g_selected = 0;                // highlighted entry on the current menu level (within-level index)
 int g_menuPage = 0;
+
+// The main menu has two levels: the categories, then the tools of one category.
+struct MenuGroup {
+    const char* name;
+    int first;   // index in g_items of its first tool
+    int count;
+};
+MenuGroup g_groups[8];
+int g_groupCount = 0;
+int g_menuGroup = -1;  // -1: the category list; otherwise the open category
 Screen* g_screen = nullptr;
 bool g_dirty = true;
 uint32_t g_lastStatus = 0;
@@ -72,14 +82,30 @@ int itemsPerPage() {
     return fit > 0 ? fit : 1;
 }
 
-int menuPages() { return g_itemCount == 0 ? 1 : (g_itemCount + itemsPerPage() - 1) / itemsPerPage(); }
+// Entries on the current menu level: the categories, or the tools of the open category.
+int levelCount() { return g_menuGroup < 0 ? g_groupCount : g_groups[g_menuGroup].count; }
+
+int menuPages() {
+    const int n = levelCount();
+    return n == 0 ? 1 : (n + itemsPerPage() - 1) / itemsPerPage();
+}
 
 int pageFirst() { return g_menuPage * itemsPerPage(); }
 
-// Items on the current page of the menu.
+// Entries on the current page.
 int visibleItems() {
-    const int left = g_itemCount - pageFirst();
+    const int left = levelCount() - pageFirst();
+    if (left < 0) return 0;
     return left < itemsPerPage() ? left : itemsPerPage();
+}
+
+// The order of the categories in the main menu. Unknown ones go last, in the order they appear.
+int groupRank(const char* name) {
+    static const char* const kOrder[] = {"Wi-Fi", "Attacks", "Bluetooth", "System"};
+    for (int i = 0; i < static_cast<int>(sizeof(kOrder) / sizeof(kOrder[0])); ++i) {
+        if (strcmp(kOrder[i], name) == 0) return i;
+    }
+    return 100;
 }
 
 void buildMenu() {
@@ -88,15 +114,28 @@ void buildMenu() {
         Screen* s = screens::at(i);
         if (hal::has(s->requiredCaps())) g_items[g_itemCount++] = s;
     }
-    for (int i = 1; i < g_itemCount; ++i) {  // by order(), stable
+    // Sort by category, then by order() inside each category (insertion sort, stable).
+    for (int i = 1; i < g_itemCount; ++i) {
         Screen* s = g_items[i];
+        const int sr = groupRank(s->group());
         int j = i - 1;
-        while (j >= 0 && g_items[j]->order() > s->order()) {
+        while (j >= 0 && (groupRank(g_items[j]->group()) > sr ||
+                          (groupRank(g_items[j]->group()) == sr && g_items[j]->order() > s->order()))) {
             g_items[j + 1] = g_items[j];
             --j;
         }
         g_items[j + 1] = s;
     }
+    // Group the sorted list into categories.
+    g_groupCount = 0;
+    for (int i = 0; i < g_itemCount; ++i) {
+        if (g_groupCount == 0 || strcmp(g_groups[g_groupCount - 1].name, g_items[i]->group()) != 0) {
+            g_groups[g_groupCount++] = {g_items[i]->group(), i, 1};
+        } else {
+            ++g_groups[g_groupCount - 1].count;
+        }
+    }
+    g_menuGroup = -1;
 }
 
 // ---- drawing ----------------------------------------------------------------------------------
@@ -164,13 +203,16 @@ void drawStatusBar(Gfx& g) {
         leftOfIcons = static_cast<int16_t>(leftOfIcons - g.textWidth(text) - 6);
     }
 
-    // Left side: logo and name in the menu, back arrow and title in a screen.
-    if (g_mode == Mode::Screen && g_screen != nullptr) {
+    // Left side: a back arrow and a title in a screen or inside a category; the logo at the top.
+    const bool inScreen = g_mode == Mode::Screen && g_screen != nullptr;
+    const bool inCategory = g_mode == Mode::Menu && g_menuGroup >= 0;
+    if (inScreen || inCategory) {
         g.fillTriangle(5, 11, 12, 4, 12, 18, theme::kAccent);
         g.setFont(&assets::kHeadingFont);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
-        draw::fitted(g, g_screen->shortTitle(), 19, 11, static_cast<int16_t>(leftOfIcons - 22));
+        const char* title = inScreen ? g_screen->shortTitle() : g_groups[g_menuGroup].name;
+        draw::fitted(g, title, 19, 11, static_cast<int16_t>(leftOfIcons - 22));
     } else {
         draw::alphaMap(g, 4, 3, assets::kLogoSmallWidth, assets::kLogoSmallHeight, assets::kLogoSmall,
                        theme::kAccent24, kBar24);
@@ -179,42 +221,86 @@ void drawStatusBar(Gfx& g) {
     }
 }
 
+// The icon and colour of a category.
+void groupStyle(const char* name, const char*& iconName, uint16_t& colour) {
+    if (strcmp(name, "Wi-Fi") == 0) {
+        iconName = "wifi";
+        colour = theme::kAccent;
+    } else if (strcmp(name, "Attacks") == 0) {
+        iconName = "attack";
+        colour = theme::kError;
+    } else if (strcmp(name, "Bluetooth") == 0) {
+        iconName = "bluetooth";
+        colour = theme::kCyan;
+    } else {
+        iconName = "system";
+        colour = theme::kBlue;
+    }
+}
+
+// One menu row: a coloured icon badge, a title and subtitle, a chevron.
+void drawMenuRow(Gfx& g, const Rect& r, bool selected, const char* iconName, uint16_t iconColour,
+                 const char* title, const char* sub) {
+    if (selected) {
+        g.fillRoundRect(r.x, r.y, r.w, r.h, 7, theme::kPanelSel);
+        g.fillRect(r.x, static_cast<int16_t>(r.y + 5), 3, static_cast<int16_t>(r.h - 10), iconColour);
+    }
+    const int16_t bs = 32;
+    const int16_t bx = static_cast<int16_t>(r.x + 8);
+    const int16_t by = static_cast<int16_t>(r.y + (r.h - bs) / 2);
+    g.fillRoundRect(bx, by, bs, bs, 7, theme::kPanel);
+    draw::icon(g, iconName, static_cast<int16_t>(bx + bs / 2), static_cast<int16_t>(by + bs / 2), 9, iconColour);
+
+    const int16_t tx = static_cast<int16_t>(bx + bs + 10);
+    const bool hasSub = sub != nullptr && sub[0] != '\0';
+    g.setTextDatum(lgfx::textdatum_t::top_left);
+    g.setFont(theme::kFontBold);
+    g.setTextColor(theme::kText);
+    draw::fitted(g, title, tx, static_cast<int16_t>(r.y + (hasSub ? 5 : 12)), static_cast<int16_t>(r.w - (tx - r.x) - 18));
+    if (hasSub) {
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        draw::fitted(g, sub, tx, static_cast<int16_t>(r.y + 23), static_cast<int16_t>(r.w - (tx - r.x) - 18));
+    }
+    const int16_t cx = static_cast<int16_t>(r.x + r.w - 14);
+    const int16_t cy = static_cast<int16_t>(r.y + r.h / 2);
+    g.fillTriangle(cx, static_cast<int16_t>(cy - 5), static_cast<int16_t>(cx + 5), cy, cx, static_cast<int16_t>(cy + 5),
+                   selected ? iconColour : theme::kTextDim);
+}
+
 void drawMenu(Gfx& g) {
     const int16_t w = g.width();
+    const bool categories = g_menuGroup < 0;
     g.setFont(&assets::kHeadingFont);
     g.setTextColor(theme::kTextDim);
     g.setTextDatum(lgfx::textdatum_t::top_left);
-    g.drawString("TOOLS", 10, theme::kStatusBarHeight + 6);
+    g.drawString(categories ? "MANTIS" : g_groups[g_menuGroup].name, 10, theme::kStatusBarHeight + 5);
 
     const int n = visibleItems();
     for (int i = 0; i < n; ++i) {
         const int index = pageFirst() + i;
         const Rect r = itemRect(i);
         const bool selected = (index == g_selected);
-        const Screen* s = g_items[index];
-        if (selected) g.fillRect(r.x, r.y, r.w, r.h, theme::kAccent);
-        const uint16_t fg = selected ? theme::kOnAccent : theme::kText;
-        const bool hasSub = s->subtitle()[0] != '\0';
-        g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.setFont(theme::kFontBold);
-        g.setTextColor(fg);
-        g.drawString(s->title(), r.x + 10, r.y + (hasSub ? 4 : 12));
-        if (hasSub) {
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(selected ? theme::kOnAccentDim : theme::kTextDim);
-            g.drawString(s->subtitle(), r.x + 10, r.y + 22);
-        }
-        const int16_t cx = r.x + r.w - 16;
-        const int16_t cy = r.y + r.h / 2;
-        g.fillTriangle(cx, cy - 5, cx + 6, cy, cx, cy + 5, fg);
-        if (!selected && index + 1 != g_selected) {
-            g.drawFastHLine(r.x + 6, r.y + r.h + 2, r.w - 12, theme::kSeparator);
+        if (categories) {
+            const MenuGroup& gr = g_groups[index];
+            const char* iconName;
+            uint16_t colour;
+            groupStyle(gr.name, iconName, colour);
+            char sub[20];
+            snprintf(sub, sizeof(sub), "%d tool%s", gr.count, gr.count == 1 ? "" : "s");
+            drawMenuRow(g, r, selected, iconName, colour, gr.name, sub);
+        } else {
+            const Screen* s = g_items[g_groups[g_menuGroup].first + index];
+            const char* iconName;
+            uint16_t colour;
+            groupStyle(s->group(), iconName, colour);
+            drawMenuRow(g, r, selected, s->icon(), colour, s->title(), s->subtitle());
         }
     }
     if (g_itemCount == 0) {
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("No tools for this board yet", 10, theme::kStatusBarHeight + 30);
+        g.drawString("No tools for this board yet", 10, theme::kStatusBarHeight + 34);
     }
 
     const int16_t fy = g.height() - theme::kFooterHeight;
@@ -233,7 +319,7 @@ void drawMenu(Gfx& g) {
         snprintf(text, sizeof(text), "Page %d of %d", g_menuPage + 1, menuPages());
         g.drawString(text, w / 2, cy);
     } else {
-        g.drawString(hal::has(hal::CapButtons) ? "UP / DOWN move    OK open" : "Tap an item to open", w / 2, cy);
+        g.drawString(categories ? "Tap a category" : "Back arrow for categories", w / 2, cy);
     }
 }
 
@@ -280,18 +366,37 @@ void showMenu() {
     g_dirty = true;
 }
 
-void open(int index) {
-    if (index < 0 || index >= g_itemCount) return;
-    g_selected = index;
-    g_screen = g_items[index];
+void openScreen(Screen* s) {
+    g_screen = s;
     g_mode = Mode::Screen;
-    MLOGD("ui", "open %s", g_screen->title());
-    g_screen->enter();
-    if (g_screen->finished()) {
+    MLOGD("ui", "open %s", s->title());
+    s->enter();
+    if (s->finished()) {
         showMenu();
         return;
     }
     g_lastUpdate = millis();
+    g_dirty = true;
+}
+
+// A tap on the entry at the within-level index: open a category, or open a tool.
+void openEntry(int index) {
+    if (index < 0 || index >= levelCount()) return;
+    if (g_menuGroup < 0) {  // a category: show its tools
+        g_menuGroup = index;
+        g_menuPage = 0;
+        g_selected = 0;
+        g_dirty = true;
+    } else {  // a tool: open its screen
+        openScreen(g_items[g_groups[g_menuGroup].first + index]);
+    }
+}
+
+// Back from the tool list to the categories.
+void showCategories() {
+    g_menuGroup = -1;
+    g_menuPage = 0;
+    g_selected = 0;
     g_dirty = true;
 }
 
@@ -321,7 +426,11 @@ void onTap(int16_t x, int16_t y) {
             showMenu();
             break;
         case Mode::Menu:
-            if (!menuFooterTap(x, y)) open(itemAt(x, y));
+            if (g_menuGroup >= 0 && y < theme::kStatusBarHeight && x < kBackZoneWidth) {
+                showCategories();
+            } else if (!menuFooterTap(x, y)) {
+                openEntry(itemAt(x, y));
+            }
             break;
         case Mode::Screen: {
             if (y < theme::kStatusBarHeight && x < kBackZoneWidth) {

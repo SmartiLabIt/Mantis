@@ -160,6 +160,16 @@ void clear() {
 
 int count() { return g_count; }
 const Network& at(int index) { return g_nets[g_order[index]]; }
+
+bool find(const uint8_t* bssid, Network& out) {
+    for (int i = 0; i < g_count; ++i) {
+        if (memcmp(g_nets[i].bssid, bssid, 6) == 0) {
+            out = g_nets[i];
+            return true;
+        }
+    }
+    return false;
+}
 bool fresh(const Network& n) { return millis() - n.lastSeen < kFreshMs; }
 uint32_t passes() { return g_passes; }
 

@@ -42,12 +42,27 @@ void alphaMapCentered(Gfx& g, int16_t cx, int16_t y, uint16_t w, uint16_t h, con
 }
 
 void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value) {
-    g.setTextDatum(lgfx::textdatum_t::top_left);
+    // One format on every screen (settings style): a dim label on the left, a bright value aligned
+    // to the right edge. The value is cut with "..." if it would reach the label. `y` is the row top.
+    const int16_t mid = static_cast<int16_t>(y + 8);
+    const int16_t right = static_cast<int16_t>(g.width() - 12);
     g.setFont(theme::kFontSmall);
+    g.setTextDatum(lgfx::textdatum_t::middle_left);
     g.setTextColor(theme::kTextDim);
-    g.drawString(key, x, y);
+    g.drawString(key, x, mid);
+    const int16_t labelEnd = static_cast<int16_t>(x + g.textWidth(key) + 8);
+
+    char buf[48];
+    strncpy(buf, value, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    size_t len = strlen(buf);
+    while (len > 1 && right - g.textWidth(buf) < labelEnd) {
+        buf[--len] = '\0';
+        if (len > 3) memcpy(buf + len - 3, "...", 3);
+    }
+    g.setTextDatum(lgfx::textdatum_t::middle_right);
     g.setTextColor(theme::kText);
-    g.drawString(value, x + 78, y);
+    g.drawString(buf, right, mid);
 }
 
 void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
@@ -78,6 +93,76 @@ void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim) {
         const int16_t h = static_cast<int16_t>(4 + i * 3);
         const uint16_t c = i < level ? (dim ? theme::kTextDim : theme::kAccent) : theme::kSeparator;
         g.fillRect(x + i * 5, y - h, 3, h, c);
+    }
+}
+
+void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t c) {
+    auto line = [&](float x0, float y0, float x1, float y1) {
+        g.drawLine(static_cast<int>(cx + x0), static_cast<int>(cy + y0), static_cast<int>(cx + x1),
+                   static_cast<int>(cy + y1), c);
+    };
+    if (strcmp(name, "wifi") == 0) {
+        const int16_t by = static_cast<int16_t>(cy + r - 2);  // the dot sits low, arcs fan up
+        g.fillCircle(cx, by, 2, c);
+        for (int i = 1; i <= 3; ++i) {
+            const int16_t rr = static_cast<int16_t>(i * r / 2 + 1);
+            g.drawArc(cx, by, rr, static_cast<int16_t>(rr - 1), 215, 325, c);  // 270 = up
+        }
+    } else if (strcmp(name, "bluetooth") == 0) {
+        const float q = r * 0.62f, h = r;
+        line(0, -h, 0, h);           // spine
+        line(0, -h, q, -h / 2);      // top to upper-right
+        line(q, -h / 2, -q, h / 2);  // down-left diagonal
+        line(-q, h / 2, 0, h);       // up to bottom
+        line(0, h, q, h / 2);        // bottom to lower-right
+        line(q, h / 2, -q, -h / 2);  // up-left diagonal
+    } else if (strcmp(name, "attack") == 0) {  // a crosshair on a target
+        g.drawCircle(cx, cy, r - 1, c);
+        g.drawCircle(cx, cy, r / 2, c);
+        g.drawFastHLine(static_cast<int16_t>(cx - r - 2), cy, static_cast<int16_t>(2 * r + 4), c);
+        g.drawFastVLine(cx, static_cast<int16_t>(cy - r - 2), static_cast<int16_t>(2 * r + 4), c);
+        g.fillCircle(cx, cy, 1, c);
+    } else if (strcmp(name, "system") == 0) {  // sliders
+        for (int i = 0; i < 3; ++i) {
+            const int16_t y = static_cast<int16_t>(cy - r + 2 + i * (r - 1));
+            g.drawFastHLine(static_cast<int16_t>(cx - r), y, static_cast<int16_t>(2 * r), c);
+            g.fillCircle(static_cast<int16_t>(cx - r / 2 + i * r / 2), y, 2, c);
+        }
+    } else if (strcmp(name, "clock") == 0) {
+        g.drawCircle(cx, cy, r - 1, c);
+        line(0, 0, 0, -r * 0.6f);   // minute hand, up
+        line(0, 0, r * 0.45f, 0);   // hour hand, right
+    } else if (strcmp(name, "sd") == 0) {  // a memory card with a cut corner
+        const int16_t w = static_cast<int16_t>(r + 3);
+        const int16_t x0 = static_cast<int16_t>(cx - w / 2), y0 = static_cast<int16_t>(cy - r);
+        const int16_t cut = 5;
+        line(0 - w / 2 + cut, -r, w / 2, -r + cut);  // the cut corner
+        line(w / 2, -r + cut, w / 2, r);
+        line(w / 2, r, -w / 2, r);
+        line(-w / 2, r, -w / 2, -r + cut);
+        line(-w / 2, -r + cut, -w / 2 + cut, -r);
+        for (int i = 0; i < 3; ++i) g.drawFastVLine(static_cast<int16_t>(x0 + 3 + i * 3), static_cast<int16_t>(y0 + 2), 3, c);
+    } else if (strcmp(name, "info") == 0) {
+        g.drawCircle(cx, cy, r - 1, c);
+        g.fillCircle(cx, static_cast<int16_t>(cy - r / 2), 1, c);
+        g.drawFastVLine(cx, static_cast<int16_t>(cy - r / 4 + 1), static_cast<int16_t>(r / 2 + 1), c);
+    } else if (strcmp(name, "touch") == 0) {  // a tap ripple
+        g.drawCircle(cx, cy, r - 1, c);
+        g.fillCircle(cx, cy, 2, c);
+        g.drawArc(cx, cy, r, static_cast<int16_t>(r - 1), 300, 60, c);
+    } else if (strcmp(name, "monitor") == 0) {  // a waveform
+        line(-r, 0, -r / 2, 0);
+        line(-r / 2, 0, -r / 4, -r);
+        line(-r / 4, -r, r / 8, r);
+        line(r / 8, r, r / 2, 0);
+        line(r / 2, 0, r, 0);
+    } else if (strcmp(name, "battery") == 0) {
+        g.drawRoundRect(static_cast<int16_t>(cx - r), static_cast<int16_t>(cy - r / 2),
+                        static_cast<int16_t>(2 * r - 2), r, 2, c);
+        g.fillRect(static_cast<int16_t>(cx + r - 2), static_cast<int16_t>(cy - r / 4), 2, static_cast<int16_t>(r / 2), c);
+        g.fillRect(static_cast<int16_t>(cx - r + 2), static_cast<int16_t>(cy - r / 2 + 2), r, static_cast<int16_t>(r - 4), c);
+    } else {
+        g.fillCircle(cx, cy, 2, c);
     }
 }
 

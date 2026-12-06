@@ -19,6 +19,7 @@ public:
         return display::touchCalibrated() ? "Align touch and screen" : "Not calibrated yet";
     }
     uint32_t requiredCaps() const override { return hal::CapTouch; }
+    const char* icon() const override { return "touch"; }
     uint16_t order() const override { return 950; }
 
     void enter() override {

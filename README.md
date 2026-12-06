@@ -44,8 +44,11 @@ builds for an ESP32-S3 and for an ESP32-C5, the latter with **5 GHz Wi-Fi**. Ext
 (display, SD card, battery, real-time clock, radio modules, sensors) are optional and are
 detected from the board profile.
 
-Mantis is a **passive** tool: it does not jam, disconnect or flood other people's networks
-and devices. See [Responsible use](docs/responsible-use.md).
+Mantis mostly **listens**. One tool, the deauth tool, **transmits** deauthentication frames, for
+the standard Wi-Fi audit of networks you own or are authorized to test (802.11w test, handshake
+capture). It never jams, never deauthenticates indiscriminately, and never floods the air: the
+line is a target you are allowed to test, not the whole band. See
+[Responsible use](docs/responsible-use.md).
 
 ## Features
 
@@ -64,6 +67,7 @@ and devices. See [Responsible use](docs/responsible-use.md).
 | 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
 | Packet monitor per channel, capture to SD card in PCAP format with radiotap (Wireshark) | Available |
 | Attack detection: deauth flood, evil twin, karma access point, beacon flood | Available |
+| Deauthentication and WPA-handshake capture, for authorized testing of your own networks | Available |
 | Wired network tools with a W5500 Ethernet module | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
 | GPS logging of networks (wardriving) | Planned |

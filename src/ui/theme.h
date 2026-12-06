@@ -23,9 +23,13 @@ inline constexpr uint16_t kText        = rgb(235, 235, 235);
 inline constexpr uint16_t kTextDim     = rgb(130, 130, 130);
 inline constexpr uint16_t kTextFaint   = rgb(96, 96, 96);
 inline constexpr uint16_t kBar         = rgb(20, 20, 20);
+inline constexpr uint16_t kPanel       = rgb(24, 28, 34);   // icon badge, card background
+inline constexpr uint16_t kPanelSel    = rgb(34, 40, 48);   // the selected menu row
 inline constexpr uint16_t kSeparator   = rgb(42, 42, 42);
 inline constexpr uint16_t kWarning     = rgb(255, 170, 0);
 inline constexpr uint16_t kError       = rgb(255, 72, 72);
+inline constexpr uint16_t kCyan        = rgb(34, 211, 238);   // Bluetooth, info
+inline constexpr uint16_t kBlue        = rgb(80, 150, 255);
 
 // 24-bit versions, for blending the logo.
 inline constexpr uint32_t kBackground24 = 0x000000;
