@@ -555,6 +555,41 @@ void cmdSplash(int, const char* const[], Output& out, void*) {
     out.println("splash screen for 5 seconds (tap to skip)");
 }
 
+// Open a tool's screen straight from the console, by a case-insensitive prefix of its title
+// ("screen deauth", "screen system"); "screen menu" goes back to the menu; "screen" lists them.
+// Handy to drive tools/screenshot.py without tapping through the menu.
+void cmdScreen(int argc, const char* const argv[], Output& out, void*) {
+    if (argc < 2) {
+        out.println("usage: screen <name> | menu   (open a tool's screen by name)");
+        for (int i = 0; i < g_itemCount; ++i) out.printf("  %s\r\n", g_items[i]->title());
+        return;
+    }
+    if (equalsIgnoreCase(argv[1], "menu")) {
+        showMenu();
+        loop();
+        out.println("menu");
+        return;
+    }
+    for (int i = 0; i < g_itemCount; ++i) {
+        const char* t = g_items[i]->title();
+        const char* p = argv[1];
+        bool match = true;
+        for (; *p != '\0'; ++p, ++t) {
+            if (*t == '\0' || (*t | 0x20) != (*p | 0x20)) {
+                match = false;
+                break;
+            }
+        }
+        if (match) {
+            openScreen(g_items[i]);
+            loop();
+            out.printf("screen %s\r\n", g_items[i]->title());
+            return;
+        }
+    }
+    out.printf("no screen matching \"%s\"\r\n", argv[1]);
+}
+
 void cmdBright(int argc, const char* const argv[], Output& out, void*) {
     if (argc > 1) display::setBrightness(static_cast<uint8_t>(atoi(argv[1])));
     out.printf("brightness %u%%\r\n", display::brightness());
@@ -653,6 +688,7 @@ void addCommands(CommandTable& commands) {
     commands.add({"screenshot", "", "Send the screen to the PC (tools/screenshot.py)", cmdScreenshot, nullptr});
     commands.add({"tap", "<x> <y>", "Simulate a tap on the screen", cmdTap, nullptr});
     commands.add({"splash", "", "Show the splash screen again", cmdSplash, nullptr});
+    commands.add({"screen", "<name> | menu", "Open a tool's screen by name (for screenshots)", cmdScreen, nullptr});
     commands.add({"bright", "[0-100]", "Show or set the display brightness, in %", cmdBright, nullptr});
     commands.add({"touchcal", "", "Calibrate the touch screen", cmdTouchcal, nullptr});
     commands.add({"lcd", "[test | id | probe | clock <MHz>]", "Display check: settings, colours, panel ID, wiring, SPI clock",
