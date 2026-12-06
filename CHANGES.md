@@ -108,6 +108,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   devices from the Bluetooth LE name they advertise ("Flipper <name>") and lists the ones in range
   with their signal. Passive. The name recognition is in `lib/MantisCore` (`mantis_flipper`), with
   host tests (`test/test_flipper`).
+- Tool `blespam`, command `blespam`, screen **BLE Spam** (Bluetooth -> Defense): detects floods of
+  fake Bluetooth LE advertisements (Apple proximity pairing / Sour Apple, Microsoft Swift Pair,
+  Samsung, Google Fast Pair). It counts, per vendor family, the distinct advertisers heard recently;
+  a high count is a flood, because a spam tool cycles through many random addresses. Passive. The
+  classification and levels are in `lib/MantisCore` (`mantis_blespam`), with host tests
+  (`test/test_blespam`).
 - Tool `loopmax`, command `loopmax`, screen **LoopMax** (Wi-Fi -> Scan): finds SmartiLab LoopMaxPro
   devices. Passive in access-point mode (the `LoopMax-XXXX` SSID from the scanner); on a network it
   joins one of your Wi-Fi networks and asks mDNS for the `_loopmaxpro._tcp` service, listing each

@@ -61,7 +61,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | AirTag monitor: watch one tracker, its last sighting and signal | planned |
 | Tracker-away-from-owner and following-you alert | done |
 | Flipper Zero detector (by its BLE advertised name) | done |
-| BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | planned |
+| BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | done |
 | GATT explorer (connect to your device, list services) | planned |
 | iBeacon / Eddystone decoder | planned |
 | BLE HID keystroke injection (Bad BT), authorized hosts | planned |
