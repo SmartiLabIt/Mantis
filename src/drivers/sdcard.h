@@ -26,6 +26,10 @@ struct Info {
 // False if no card is mounted.
 bool info(Info& out);
 
+// Deletes every file and folder on the card (the SD library has no true format). False if no card
+// is mounted; entries it cannot delete (such as "System Volume Information") are skipped.
+bool eraseAll();
+
 // Looks for swapped wires: tries the four SD pins of the profile in every order and returns how
 // many orders reach the card; for each one, `found` is called with SCK, MOSI, MISO, CS.
 // Unmounts the card first; mount() again afterwards.

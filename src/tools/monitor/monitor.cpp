@@ -48,6 +48,7 @@ constexpr int kChannelCount = sizeof(kChannels) / sizeof(kChannels[0]);
 std::atomic<uint32_t> g_frames[kChannelCount];
 std::atomic<uint32_t> g_total {0}, g_mgmt {0}, g_ctrl {0}, g_data {0};
 std::atomic<uint32_t> g_beacons {0}, g_probes {0}, g_deauths {0};
+std::atomic<uint32_t> g_eapol {0};  // WPA handshake frames (EAPOL)
 std::atomic<int> g_tuned {0};
 std::atomic<uint32_t> g_eventDrops {0};
 
@@ -80,6 +81,20 @@ void onFrame(void* buf, wifi_promiscuous_pkt_type_t type) {
     // The length counts the 4 bytes of the FCS, but the driver does not deliver a valid FCS there:
     // the capture leaves them out, or Wireshark would mark every frame as damaged.
     if (len > 4) capture::feed(p, static_cast<uint16_t>(len - 4), kChannels[idx]);
+
+    // EAPOL (the WPA handshake): a data frame whose LLC/SNAP carries ethertype 0x888E.
+    if (type == WIFI_PKT_DATA && len >= 34) {
+        const uint8_t* f = p->payload;
+        int hlen = 24;
+        if ((f[0] >> 4) & 0x08) hlen += 2;              // QoS data: a 2-byte QoS control field
+        if ((f[1] & 0x03) == 0x03) hlen += 6;           // four-address frame (WDS)
+        if (len >= hlen + 8) {
+            const uint8_t* llc = f + hlen;
+            if (llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03 && llc[6] == 0x88 && llc[7] == 0x8E) {
+                g_eapol.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+    }
 
     if (type != WIFI_PKT_MGMT || len < 28) return;
     const uint8_t* f = p->payload;
@@ -229,6 +244,7 @@ void start() {
     esp_wifi_set_promiscuous(true);
     g_running = true;
     g_startedAt = millis();
+    g_eapol = 0;
     g_detector.reset(g_startedAt);
     g_secondStart = g_startedAt;
     g_prev[0] = g_total;
@@ -320,6 +336,7 @@ int channelIndex(uint8_t ch) {
 
 uint32_t channelRate(int index) { return g_rate[index]; }
 Rates rates() { return g_rates; }
+uint32_t eapolCount() { return g_eapol.load(); }
 
 int history(uint16_t* out, int max) {
     const int n = g_histCount < max ? g_histCount : max;
@@ -393,6 +410,9 @@ void printStatus(Output& out) {
                    static_cast<unsigned long>(r.ctrl), static_cast<unsigned long>(r.data));
         out.printf("            beacons %lu  probe requests %lu  deauth %lu\r\n", static_cast<unsigned long>(r.beacons),
                    static_cast<unsigned long>(r.probes), static_cast<unsigned long>(r.deauths));
+        if (monitor::eapolCount() > 0) {
+            out.printf("  %lu WPA handshake frames (EAPOL) seen\r\n", static_cast<unsigned long>(monitor::eapolCount()));
+        }
         for (int start = 0; start < monitor::channelCount(); start += 13) {
             out.print("  ch  ");
             for (int i = start; i < start + 13 && i < monitor::channelCount(); ++i) out.printf("%5u", monitor::channelAt(i));

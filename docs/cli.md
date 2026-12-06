@@ -43,9 +43,11 @@ Tools add their own commands; each tool page in [tools/](tools/README.md) lists 
 | `ble [scan [s]\|start\|stop\|save\|clear]` | [blescan](tools/blescan.md) | Bluetooth LE devices and trackers around, passive scan |
 | `monitor [start [ch]\|stop\|hop\|channel <n>\|alerts\|clear]` | [monitor](tools/monitor.md) | Wi-Fi traffic per channel and attack alerts |
 | `capture [start [ch]\|stop\|snap <bytes>]` | [monitor](tools/monitor.md#capture) | Wi-Fi frames to the SD card, PCAP for Wireshark |
+| `deauth <bssid> [client] [seconds]\|stop` | [deauth](tools/deauth.md) | Deauthentication of one network you own or may test |
+| `handshake <bssid> [kick s]` | [deauth](tools/deauth.md) | Kick the clients and capture the WPA handshake |
 | `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime, time, battery and firmware |
 | `board` | [sysinfo](tools/sysinfo.md) | Board profile: capabilities and reserved pins |
-| `sd [mount\|unmount\|ls [folder]\|cat <file>\|get <file>\|probe]` | [storage](tools/storage.md) | SD card: information, mount, unmount, list, show and send files, check the wiring |
+| `sd [mount\|unmount\|ls\|cat <file>\|get <file>\|format yes\|probe]` | [storage](tools/storage.md) | SD card: information, mount, list, show, send, erase files, check the wiring |
 | `time [set ...\|zones\|zone <n\|TZ>]` | [clock](tools/clock.md) | Date and time: show, set, time zone |
 | `battery [test]` | [power](tools/power.md) | Battery voltage and level; `test` checks the wiring of the divider |
 | `i2c` | [i2c](tools/i2c.md) | Devices on the I2C bus |

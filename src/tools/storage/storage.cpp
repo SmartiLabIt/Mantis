@@ -135,6 +135,17 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
         f.close();
     } else if (equalsIgnoreCase(argv[1], "get") && argc > 2) {
         sendFile(out, argv[2]);
+    } else if (equalsIgnoreCase(argv[1], "format")) {
+        if (argc < 3 || !equalsIgnoreCase(argv[2], "yes")) {
+            out.println("  this deletes EVERY file on the card. To confirm: sd format yes");
+            return;
+        }
+        if (sdcard::eraseAll()) {
+            out.println("  card erased");
+            printInfo(out);
+        } else {
+            out.println("  no card mounted");
+        }
     } else if (equalsIgnoreCase(argv[1], "probe")) {
         out.println("  trying the SD pins in every order (24), up to a minute...");
         const int hits = sdcard::probeWiring(
@@ -146,7 +157,7 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
         if (hits == 0) out.println("  no order reaches the card: check the card, the wires and the power");
         if (sdcard::mount()) printInfo(out);
     } else {
-        out.println("usage: sd [mount|unmount|ls [folder]|cat <file>|get <file>|probe]");
+        out.println("usage: sd [mount|unmount|ls [folder]|cat <file>|get <file>|format yes|probe]");
     }
 }
 
@@ -158,8 +169,8 @@ public:
     uint32_t requiredCaps() const override { return hal::CapSdCard; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"sd", "[mount|unmount|ls [folder]|cat <file>|get <file>|probe]",
-                      "SD card: information, mount, list, show and send files, wiring",
+        commands.add({"sd", "[mount|unmount|ls|cat <file>|get <file>|format yes|probe]",
+                      "SD card: information, mount, list, show, send, erase files, wiring",
                       cmdSd, this});
         sdcard::mount();
     }

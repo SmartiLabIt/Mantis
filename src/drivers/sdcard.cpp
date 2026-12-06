@@ -58,6 +58,59 @@ void unmount() {
 
 bool mounted() { return g_mounted; }
 
+namespace {
+
+// Deletes a path and, for a folder, its contents. Collects each folder's children before deleting,
+// so iteration is never disturbed by the deletions. Depth on a Mantis card is 1-2 levels.
+void removeRecursive(const char* path, int depth) {
+    File e = SD.open(path);
+    if (!e) return;
+    if (!e.isDirectory()) {
+        e.close();
+        SD.remove(path);
+        return;
+    }
+    char children[20][96];
+    bool dirs[20];
+    int n = 0;
+    for (File c = e.openNextFile(); c && n < 20; c = e.openNextFile()) {
+        strlcpy(children[n], c.path(), sizeof(children[n]));
+        dirs[n] = c.isDirectory();
+        ++n;
+        c.close();
+    }
+    e.close();
+    for (int i = 0; i < n; ++i) {
+        if (dirs[i] && depth < 6) removeRecursive(children[i], depth + 1);
+        else if (!dirs[i]) SD.remove(children[i]);
+    }
+    SD.rmdir(path);
+}
+
+}  // namespace
+
+bool eraseAll() {
+    if (!g_mounted) return false;
+    File root = SD.open("/");
+    if (!root) return false;
+    char top[24][96];
+    bool dirs[24];
+    int n = 0;
+    for (File c = root.openNextFile(); c && n < 24; c = root.openNextFile()) {
+        strlcpy(top[n], c.path(), sizeof(top[n]));
+        dirs[n] = c.isDirectory();
+        ++n;
+        c.close();
+    }
+    root.close();
+    for (int i = 0; i < n; ++i) {
+        if (dirs[i]) removeRecursive(top[i], 1);
+        else SD.remove(top[i]);
+    }
+    MLOGI("sd", "erased the card (%d top-level entries)", n);
+    return true;
+}
+
 int probeWiring(void (*found)(int sck, int mosi, int miso, int cs, void* ctx), void* ctx) {
     const hal::SdDef& sd = hal::board().sd;
     if (sd.cs == hal::kNoPin) return 0;

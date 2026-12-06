@@ -31,6 +31,10 @@ inline void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled) {
 }
 // Four signal bars for a level in dBm, bottom left at x, y.
 void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim);
+
+// A small vector icon of radius r centred on (cx, cy), in `color`. Known names: "wifi", "attack",
+// "bluetooth", "system", "clock", "sd", "info", "touch", "monitor", "battery"; others: a dot.
+void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t color);
 // Draws `text` from x, cut with "..." if wider than maxWidth (with the current font).
 void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth);
 
