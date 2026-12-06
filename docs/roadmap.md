@@ -1,0 +1,112 @@
+# Roadmap
+
+Where Mantis is going. The aim is the most complete ESP32 Wi-Fi/Bluetooth field tool: more tools
+than the alternatives, two radios, wired-network tools, and a polished interface. Ideas drawn
+from the field (ESP32 Marauder, Spacehuhn, cifertech and others) and from the goals of SmartiLab.
+
+Status: **done** (on the device), **next** (being built), **planned**, **hardware** (needs a
+module on hand), **excluded** (left out on purpose, see the end).
+
+## Wi-Fi — reconnaissance (passive, any network)
+
+| Tool | Status |
+|------|--------|
+| Access-point scanner (signal, channel, security, standards, WPS) | done |
+| Device / station tracker (clients, what they join and look for) | done |
+| Locate an access point by its signal (meter) | done |
+| Packet monitor per channel, frames by kind | done |
+| Probe-request logger (which networks devices remember and search for) | next |
+| EAPOL / WPA handshake sniffer (passive, no deauth) | next |
+| PMKID sniffer (clientless handshake, from the AP's first message) | next |
+| Pwnagotchi / known-tool beacon detector | planned |
+| WPS audit (which access points leave WPS on) | planned |
+| Hidden-SSID revealer (from probes and associations) | planned |
+| Channel / airtime congestion map | planned |
+| Signal history and per-AP timeline | planned |
+| Wardriving: log access points with position, WiGLE CSV | hardware (GPS) |
+
+## Wi-Fi — audit (transmits, your own networks or written authorization)
+
+| Tool | Status |
+|------|--------|
+| Targeted deauthentication of one access point | done |
+| WPA handshake capture via deauth | done |
+| 802.11w / PMF protection test | done |
+| Active PMKID request (join your AP to force the PMKID) | planned |
+| WPS PIN audit (reaver-style) on your own access point | planned |
+
+## Wi-Fi — defence (passive detection)
+
+| Tool | Status |
+|------|--------|
+| Deauth-flood detection | done |
+| Evil-twin detection (same name, open and protected) | done |
+| Karma / rogue access point detection | done |
+| Beacon-flood detection | done |
+| Alert log on the SD card | done |
+
+## Bluetooth LE
+
+| Tool | Status |
+|------|--------|
+| Scanner with device makers and kinds | done |
+| Tracker detection (Apple Find My/AirTag, SmartTag, Tile, Chipolo, Google) | done |
+| Tracker-away-from-owner and following-you alert | planned |
+| BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | planned |
+| GATT explorer (connect to your device, list services) | planned |
+| iBeacon / Eddystone decoder | planned |
+
+## 2.4 GHz with the nRF24L01+ (module on hand)
+
+| Tool | Status |
+|------|--------|
+| 2.4 GHz spectrum analyser (activity on 126 channels, not only Wi-Fi) | hardware |
+| Wireless mouse / keyboard detector (Mousejack-style) | hardware |
+
+## Wired network with a W5500 (module on hand) — nobody else on ESP32 does this
+
+| Tool | Status |
+|------|--------|
+| Link and IP info (DHCP, gateway, DNS) | planned |
+| LLDP / CDP: which switch and which port you are on | planned |
+| Device discovery: ARP, mDNS, SSDP, NetBIOS | planned |
+| Port scan of a host (your network or authorized) | planned |
+| Packet capture of the wire (PCAP) | planned |
+
+## Capture, data and sensors
+
+| Tool | Status |
+|------|--------|
+| PCAP capture with radiotap (channel + signal), for Wireshark | done |
+| File browser and card erase | done |
+| File download to the PC over USB | done |
+| CSV export from every list | done |
+| Real-time clock, battery, I2C scan, system info | done |
+| Environment sensors (temperature, pressure, movement) | hardware |
+
+## Platform
+
+| Item | Status |
+|------|--------|
+| Multi-board HAL (ESP32-S3, ESP32-C5) | done |
+| Categorised interface with icons | done |
+| **Dual radio** (ESP32-S3 brain + ESP32-C5 5 GHz coprocessor) | planned, custom PCB |
+| GPS module for wardriving and time | planned, custom PCB |
+| Custom single PCB with everything | planned |
+| Install and update from the SmartiLab cloud (browser flash, OTA) | planned |
+
+## Left out on purpose
+
+Mantis draws a line: a target you own or are authorized to test, not the whole band and the
+people on it. These are **not** on the list, because they hit devices and people who did not
+consent. Mantis **detects** them instead.
+
+| Not built | Why |
+|-----------|-----|
+| Beacon flood / SSID spam | Fills every nearby device's network list; mass disruption |
+| Bluetooth spam (Sour Apple, SwiftPair, Samsung pop-ups) | Harasses every phone in range |
+| Evil portal / captive-portal credential phishing | Collects passwords by impersonating a network |
+| Broadcast "deauth everything" | Disconnects devices you are not allowed to touch |
+| Jamming | Indiscriminate interference; illegal almost everywhere, even on your own property |
+
+See [Responsible use](responsible-use.md).
