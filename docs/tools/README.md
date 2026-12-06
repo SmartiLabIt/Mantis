@@ -9,6 +9,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `stations` | Wi-Fi | Wi-Fi | `stations` | [stations.md](stations.md) |
 | `locate` | Wi-Fi | Wi-Fi | `locate` | [locate.md](locate.md) |
 | `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
+| `loopmax` | Wi-Fi | Wi-Fi (LAN search joins a network) | `loopmax` | [loopmax.md](loopmax.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `tracker` | Defense | Bluetooth LE | `tracker` | [tracker.md](tracker.md) |
 | `flipper` | Defense | Bluetooth LE | `flipper` | [flipper.md](flipper.md) |

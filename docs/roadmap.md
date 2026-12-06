@@ -21,6 +21,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | PMKID sniffer (clientless handshake, from the AP's first message) | done |
 | Pwnagotchi beacon detector | done |
 | Espressif / known-device detector (by address) | planned |
+| SmartiLab LoopMaxPro device finder (AP-mode SSID, and mDNS on the network) | done |
 | WPS audit (which access points leave WPS on) | planned |
 | Hidden-SSID revealer (from probes and associations) | planned |
 | Channel / airtime congestion map | planned |
