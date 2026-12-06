@@ -121,8 +121,10 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString(wifiscan::running() ? "Listening to the beacons," : "No networks.", r.x + 8, r.y + 8);
-            if (wifiscan::running()) g.drawString("about two seconds a pass.", r.x + 8, r.y + 26);
+            draw::fitted(g, wifiscan::running() ? "Listening to the beacons," : "No networks.", r.x + 8, r.y + 8,
+                         static_cast<int16_t>(r.w - 16));
+            if (wifiscan::running())
+                draw::fitted(g, "about two seconds a pass.", r.x + 8, r.y + 26, static_cast<int16_t>(r.w - 16));
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), wifiscan::at(list_.first() + v));
@@ -131,7 +133,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 4), wifiscan::running() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 4), wifiscan::running() ? "Stop" : "Scan");
         draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && n > 0);
     }
 

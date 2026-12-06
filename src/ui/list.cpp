@@ -46,7 +46,7 @@ int ListLayout::hit(int16_t x, int16_t y, int total) const {
 }
 
 Rect ListLayout::button(int i, int n) const {
-    const int16_t gap = 6;
+    const int16_t gap = 4;
     const int16_t w = static_cast<int16_t>((footer_.w - gap * (n + 1)) / n);
     return {static_cast<int16_t>(footer_.x + gap + i * (w + gap)), static_cast<int16_t>(footer_.y + 5), w,
             static_cast<int16_t>(footer_.h - 9)};

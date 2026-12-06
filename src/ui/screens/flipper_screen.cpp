@@ -91,9 +91,11 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString(flipper::running() ? "No Flipper nearby. Watching..." : "No Flipper nearby.", r.x + 8,
-                         r.y + 8);
-            g.drawString("Seen only while its Bluetooth is on.", r.x + 8, r.y + 26);
+            draw::wrapped(g,
+                          flipper::running()
+                              ? "No Flipper nearby. A Flipper is seen only while its Bluetooth is on."
+                              : "No Flipper nearby.",
+                          r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), flipper::unit(list_.first() + v));
@@ -102,7 +104,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), flipper::running() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 3), flipper::running() ? "Stop" : "Scan");
     }
 
     void drawRow(Gfx& g, const Rect& r, const flipper::Unit& u) {

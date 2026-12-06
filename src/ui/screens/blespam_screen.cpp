@@ -94,7 +94,7 @@ public:
 
         button_ = Rect{static_cast<int16_t>(area.x + area.w / 2 - 55), static_cast<int16_t>(area.y + area.h - 44), 110,
                        36};
-        draw::button(g, button_, blespam::running() ? "Pause" : "Scan");
+        draw::button(g, button_, blespam::running() ? "Stop" : "Scan");
     }
 
     bool tap(int16_t x, int16_t y, const Rect&) override {

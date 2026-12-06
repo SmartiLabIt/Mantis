@@ -115,7 +115,8 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString(beacon::running() ? "No beacons yet. Scanning..." : "No beacons.", r.x + 8, r.y + 8);
+            draw::fitted(g, beacon::running() ? "No beacons yet. Scanning..." : "No beacons.", r.x + 8, r.y + 8,
+                         static_cast<int16_t>(r.w - 16));
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), beacon::at(list_.first() + v));
@@ -124,7 +125,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), beacon::running() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 3), beacon::running() ? "Stop" : "Scan");
     }
 
     void drawRow(Gfx& g, const Rect& r, const beacon::Sighting& s) {

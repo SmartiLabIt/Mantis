@@ -38,7 +38,7 @@ constexpr uint32_t kReleaseMs = 100;    // a resistive screen pressed lightly dr
                                         // the stylus is up only after this long without contact
 constexpr int16_t kTapSlop = 24;        // a finger moving less than this is a tap
 constexpr int16_t kBackZoneWidth = 120; // left part of the status bar: back
-constexpr int kMaxItems = 16;
+constexpr int kMaxItems = 48;
 constexpr uint32_t kBar24 = 0x141414;   // theme::kBar in 24 bits
 
 Mode g_mode = Mode::Off;
@@ -58,10 +58,10 @@ struct Section {
 struct Interface {
     const char* name;
     int count;   // tools in all its sections
-    Section sections[6];
+    Section sections[8];
     int sectionCount;
 };
-Interface g_ifaces[6];
+Interface g_ifaces[8];
 int g_ifaceCount = 0;
 int g_level = 0;             // 0 interfaces, 1 sections, 2 tools
 int g_iface = 0;
@@ -164,16 +164,20 @@ void buildMenu() {
     for (int i = 0; i < g_itemCount; ++i) {
         const char* in = g_items[i]->group();
         if (g_ifaceCount == 0 || strcmp(g_ifaces[g_ifaceCount - 1].name, in) != 0) {
+            if (g_ifaceCount >= static_cast<int>(sizeof(g_ifaces) / sizeof(g_ifaces[0]))) break;  // no room
             g_ifaces[g_ifaceCount] = {in, 0, {}, 0};
             ++g_ifaceCount;
         }
         Interface& iface = g_ifaces[g_ifaceCount - 1];
         ++iface.count;
         const char* sec = g_items[i]->section();
-        if (iface.sectionCount == 0 || strcmp(iface.sections[iface.sectionCount - 1].name, sec) != 0) {
+        const int maxSections = static_cast<int>(sizeof(iface.sections) / sizeof(iface.sections[0]));
+        if (iface.sectionCount > 0 && strcmp(iface.sections[iface.sectionCount - 1].name, sec) == 0) {
+            ++iface.sections[iface.sectionCount - 1].count;
+        } else if (iface.sectionCount < maxSections) {
             iface.sections[iface.sectionCount++] = {sec, i, 1};
         } else {
-            ++iface.sections[iface.sectionCount - 1].count;
+            ++iface.sections[iface.sectionCount - 1].count;  // no room: fold into the last section
         }
     }
     g_level = 0;

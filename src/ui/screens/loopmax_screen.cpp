@@ -41,6 +41,15 @@ public:
     void leave() override { loopmax::stopAp(); }
 
     bool update() override {
+        // Run the (blocking) LAN search only after "Searching..." has been drawn.
+        if (busy_ && busyDrawn_) {
+            char status[48];
+            loopmax::browseSaved(status, sizeof(status));
+            snprintf(message_, sizeof(message_), "%s", status);
+            messageAt_ = millis();
+            busy_ = false;
+            return true;
+        }
         const uint32_t now = millis();
         if (now - lastDraw_ < 1000) return false;
         lastDraw_ = now;
@@ -50,8 +59,23 @@ public:
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
+        if (busy_) {
+            drawBusy(g, area);
+            busyDrawn_ = true;
+            return;
+        }
         if (detail_) drawDetail(g, area);
         else drawList(g);
+    }
+
+    void drawBusy(Gfx& g, const Rect& area) {
+        g.setFont(theme::kFontText);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::middle_center);
+        g.drawString("Searching the network...", area.x + area.w / 2, area.y + area.h / 2 - 10);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.drawString("the screen pauses a moment", area.x + area.w / 2, area.y + area.h / 2 + 14);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -70,14 +94,12 @@ public:
         }
         if (list_.button(3, 4).contains(x, y)) {
             if (loopmax::hasCreds()) {
-                snprintf(message_, sizeof(message_), "Joining %s...", loopmax::savedSsid());
-                char status[48];
-                loopmax::browseSaved(status, sizeof(status));
-                snprintf(message_, sizeof(message_), "%s", status);
+                busy_ = true;  // the search runs from update(), after "Searching..." is drawn
+                busyDrawn_ = false;
             } else {
                 snprintf(message_, sizeof(message_), "Set network: console 'loopmax net'");
+                messageAt_ = millis();
             }
-            messageAt_ = millis();
             return true;
         }
         const int i = list_.hit(x, y, n);
@@ -110,8 +132,9 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString("No LoopMaxPro devices yet.", r.x + 8, r.y + 8);
-            g.drawString("AP mode here; LAN with the LAN button.", r.x + 8, r.y + 26);
+            draw::wrapped(g,
+                          "No LoopMaxPro devices yet. Devices in AP mode show here; tap LAN to search your network.",
+                          r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), loopmax::device(list_.first() + v));
@@ -120,7 +143,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 4), loopmax::apRunning() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 4), loopmax::apRunning() ? "Stop" : "Scan");
         draw::button(g, list_.button(3, 4), "LAN", loopmax::hasCreds());
     }
 
@@ -189,6 +212,8 @@ private:
 
     ListLayout list_;
     bool detail_ = false;
+    bool busy_ = false;
+    bool busyDrawn_ = false;
     int selected_ = -1;
     uint32_t lastDraw_ = 0;
     char message_[80] = "";

@@ -110,8 +110,11 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString(eviltwin::running() ? "No evil twins. Scanning..." : "No evil twins.", r.x + 8, r.y + 8);
-            g.drawString("Same name, different security = a copy.", r.x + 8, r.y + 26);
+            draw::wrapped(g,
+                          eviltwin::running()
+                              ? "No evil twins. The same name with weaker or open security is a copy."
+                              : "No evil twins.",
+                          r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), eviltwin::finding(list_.first() + v));
@@ -120,7 +123,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), eviltwin::running() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 3), eviltwin::running() ? "Stop" : "Scan");
     }
 
     void drawRow(Gfx& g, const Rect& r, const eviltwin::Finding& f) {

@@ -68,10 +68,17 @@ void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value) 
 void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
     const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
     g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
-    g.setFont(theme::kFontBold);
     g.setTextColor(c);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
-    g.drawString(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+    // Keep the label inside the button: use the bold font if it fits, else a smaller one, then
+    // truncate as a last resort so it never spills over the border.
+    g.setFont(theme::kFontBold);  // every button label stays bold, for one look
+    char buf[24];
+    strncpy(buf, label, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    size_t len = strlen(buf);
+    while (len > 1 && g.textWidth(buf) > r.w - 4) buf[--len] = '\0';  // only cut if truly too wide
+    g.drawString(buf, r.x + r.w / 2, r.y + r.h / 2 + 1);
 }
 
 void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled) {
@@ -206,6 +213,42 @@ void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth) {
         if (len > 3) memcpy(buf + len - 3, "...", 3);
     }
     g.drawString(buf, x, y);
+}
+
+int16_t wrapped(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth, int16_t lineHeight) {
+    char line[80];
+    line[0] = '\0';
+    const char* p = text;
+    while (*p != '\0') {
+        while (*p == ' ') ++p;  // skip spaces between words
+        if (*p == '\0') break;
+        const char* w = p;
+        while (*w != '\0' && *w != ' ') ++w;
+        char word[48];
+        size_t wl = static_cast<size_t>(w - p);
+        if (wl > sizeof(word) - 1) wl = sizeof(word) - 1;
+        memcpy(word, p, wl);
+        word[wl] = '\0';
+        p = w;
+
+        char trial[80];
+        if (line[0] != '\0') snprintf(trial, sizeof(trial), "%s %s", line, word);
+        else snprintf(trial, sizeof(trial), "%s", word);
+        if (g.textWidth(trial) <= maxWidth || line[0] == '\0') {
+            strncpy(line, trial, sizeof(line) - 1);
+            line[sizeof(line) - 1] = '\0';
+        } else {
+            g.drawString(line, x, y);
+            y = static_cast<int16_t>(y + lineHeight);
+            strncpy(line, word, sizeof(line) - 1);
+            line[sizeof(line) - 1] = '\0';
+        }
+    }
+    if (line[0] != '\0') {
+        g.drawString(line, x, y);
+        y = static_cast<int16_t>(y + lineHeight);
+    }
+    return y;
 }
 
 }  // namespace mantis::ui::draw

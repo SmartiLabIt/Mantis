@@ -110,9 +110,11 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            g.drawString(pwnagotchi::running() ? "Listening for Pwnagotchi beacons..." : "None heard.", r.x + 8,
-                         r.y + 8);
-            g.drawString("A unit here is capturing handshakes.", r.x + 8, r.y + 26);
+            draw::wrapped(g,
+                          pwnagotchi::running()
+                              ? "Listening for Pwnagotchi beacons. A unit here is capturing WPA handshakes."
+                              : "None heard yet.",
+                          r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), pwnagotchi::peer(list_.first() + v));
@@ -121,7 +123,7 @@ private:
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), pwnagotchi::running() ? "Pause" : "Scan");
+        draw::button(g, list_.button(2, 3), pwnagotchi::running() ? "Stop" : "Scan");
     }
 
     void drawRow(Gfx& g, const Rect& r, const pwnagotchi::Peers::Peer& p) {
