@@ -8,8 +8,10 @@ input (capability `battery`); wiring in [hardware/battery.md](../hardware/batter
 ## How the level is measured
 
 Two equal resistors halve the voltage of the cell, so that the ESP32 can read it on an analog
-pin. Mantis averages 16 readings once a second, multiplies by two, and smooths the result so that
-the level does not jump. The level comes from the voltage of a Li-ion cell at rest:
+pin. Once a second Mantis takes 24 readings, leaves out the 4 highest and the 4 lowest (the analog
+input is noisier while the radio works), averages the rest, multiplies by two, and smooths the
+result over about ten seconds. The level shown moves by 3 points or more, so that it does not
+flicker. The level comes from the voltage of a Li-ion cell at rest:
 
 | Voltage | 4.20 | 4.10 | 4.00 | 3.92 | 3.85 | 3.80 | 3.75 | 3.70 | 3.65 | 3.55 | 3.40 | 3.20 |
 |---------|------|------|------|------|------|------|------|------|------|------|------|------|

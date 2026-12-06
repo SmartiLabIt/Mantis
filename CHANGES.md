@@ -48,3 +48,13 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   (short to GND, open wire, missing battery, resistors too low). Cells in series supported in the
   board profile.
 - `sd cat` shows a text file of the card; the tools save their files in `/mantis`.
+- Tool `monitor`, commands `monitor` and `capture`, screen **Monitor**: the Wi-Fi radio in
+  promiscuous mode, receive only, hopping over the channels or on one; frames per second per
+  channel and by kind; alerts for deauth floods, evil twins, karma access points and beacon
+  floods, on screen, in the log and in `/mantis/alerts.csv`; capture to the SD card in PCAP with
+  radiotap (channel and signal of each frame), through a PSRAM buffer and a writer task.
+- Attack detection in `lib/MantisCore`, with host tests that simulate each attack and the normal
+  traffic that must not raise an alert (`test/test_detect`).
+- `sd get` and `tools/sdget.py`: copy a file from the SD card to the PC through USB, CRC checked.
+- The Wi-Fi scanner and the monitor share the radio: opening one stops the other.
+- Battery level steadier while the radio works: trimmed average, slower smoothing, 3-point steps.

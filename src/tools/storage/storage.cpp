@@ -5,6 +5,7 @@
 // Copyright (C) 2026 SmartiLab
 #include <Arduino.h>
 #include <SD.h>
+#include <esp_rom_crc.h>
 
 #include "core/tool.h"
 #include "drivers/sdcard.h"
@@ -42,6 +43,44 @@ void list(Output& out, const char* path) {
         ++n;
     }
     out.printf("  %d item%s\r\n", n, n == 1 ? "" : "s");
+}
+
+// Sends a file to the PC as base64 lines between two markers, with its CRC-32 at the end:
+// tools/sdget.py reads it and saves the file. The card stays in the device.
+void sendFile(Output& out, const char* path) {
+    if (!sdcard::mounted()) {
+        out.println("error: no card mounted");
+        return;
+    }
+    File f = SD.open(path);
+    if (!f || f.isDirectory()) {
+        out.printf("error: not a file: %s\r\n", path);
+        return;
+    }
+    static const char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    out.printf("MANTIS-FILE %lu %s\r\n", static_cast<unsigned long>(f.size()), path);
+    uint8_t in[57];  // 57 bytes make one line of 76 base64 characters
+    char line[80];
+    uint32_t crc = 0;
+    for (;;) {
+        const int n = f.read(in, sizeof(in));
+        if (n <= 0) break;
+        crc = esp_rom_crc32_le(crc, in, static_cast<uint32_t>(n));
+        size_t o = 0;
+        for (int i = 0; i < n; i += 3) {
+            const uint32_t v = (in[i] << 16) | ((i + 1 < n ? in[i + 1] : 0) << 8) | (i + 2 < n ? in[i + 2] : 0);
+            line[o++] = kAlphabet[(v >> 18) & 63];
+            line[o++] = kAlphabet[(v >> 12) & 63];
+            line[o++] = i + 1 < n ? kAlphabet[(v >> 6) & 63] : '=';
+            line[o++] = i + 2 < n ? kAlphabet[v & 63] : '=';
+        }
+        line[o++] = '\r';
+        line[o++] = '\n';
+        line[o] = '\0';
+        out.write(line);
+    }
+    f.close();
+    out.printf("MANTIS-FILE-END %08lX\r\n", static_cast<unsigned long>(crc));
 }
 
 void cmdSd(int argc, const char* const argv[], Output& out, void*) {
@@ -94,6 +133,8 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
         }
         if (f.available()) out.printf("  ... (first %u bytes shown)\r\n", static_cast<unsigned>(kMaxBytes));
         f.close();
+    } else if (equalsIgnoreCase(argv[1], "get") && argc > 2) {
+        sendFile(out, argv[2]);
     } else if (equalsIgnoreCase(argv[1], "probe")) {
         out.println("  trying the SD pins in every order (24), up to a minute...");
         const int hits = sdcard::probeWiring(
@@ -105,7 +146,7 @@ void cmdSd(int argc, const char* const argv[], Output& out, void*) {
         if (hits == 0) out.println("  no order reaches the card: check the card, the wires and the power");
         if (sdcard::mount()) printInfo(out);
     } else {
-        out.println("usage: sd [mount|unmount|ls [folder]|cat <file>|probe]");
+        out.println("usage: sd [mount|unmount|ls [folder]|cat <file>|get <file>|probe]");
     }
 }
 
@@ -117,8 +158,8 @@ public:
     uint32_t requiredCaps() const override { return hal::CapSdCard; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"sd", "[mount|unmount|ls [folder]|cat <file>|probe]",
-                      "SD card: information, mount, list and show files, wiring",
+        commands.add({"sd", "[mount|unmount|ls [folder]|cat <file>|get <file>|probe]",
+                      "SD card: information, mount, list, show and send files, wiring",
                       cmdSd, this});
         sdcard::mount();
     }
