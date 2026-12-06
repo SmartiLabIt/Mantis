@@ -34,7 +34,7 @@ constexpr uint8_t kChannels[] = {
 #endif
 };
 constexpr int kChannelCount = sizeof(kChannels) / sizeof(kChannels[0]);
-constexpr uint32_t kDwellMs = 300;
+constexpr uint32_t kDwellMs = 1500;  // a Pwnagotchi beacons only now and then: dwell long enough to catch it
 
 // ---- handoff from the Wi-Fi task --------------------------------------------------------------
 

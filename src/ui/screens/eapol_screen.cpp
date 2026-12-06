@@ -1,6 +1,8 @@
-// Mantis - screen "Handshakes": the WPA handshakes and PMKIDs the sniffer has captured.
+// Mantis - screen "Handshakes": pick a network, lock on its channel, capture the WPA handshake.
 //
-// Receive only; for auditing networks you own or are authorized to test. See docs/tools/eapol.md.
+// A handshake is caught only while the radio sits on the access point's channel when a device joins,
+// so this screen does not hop: you pick the target network and it locks on its channel. Receive
+// only; for auditing networks you own or are authorized to test. See docs/tools/eapol.md.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -14,6 +16,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "tools/eapol/eapol.h"
+#include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
 #include "ui/screen.h"
@@ -48,10 +51,17 @@ public:
 
     void enter() override {
         detail_ = false;
+        // Resume capture if the sniffer is already locked on a channel; otherwise pick a network.
+        capturing_ = eapol::running() && !eapol::hopping();
+        if (!capturing_) {
+            wifiscan::start();
+        }
         list_.reset();
-        eapol::start();
     }
-    void leave() override { eapol::stop(); }
+    void leave() override {
+        wifiscan::stop();
+        eapol::stop();
+    }
 
     bool update() override {
         const uint32_t now = millis();
@@ -63,7 +73,8 @@ public:
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
         if (detail_) drawDetail(g, area);
-        else drawList(g);
+        else if (capturing_) drawCapture(g);
+        else drawPick(g);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -72,15 +83,121 @@ public:
             detail_ = false;
             return true;
         }
+        return capturing_ ? tapCapture(x, y) : tapPick(x, y);
+    }
+
+private:
+    // ---- pick a network ----------------------------------------------------------------------
+
+    void drawPick(Gfx& g) {
+        const int n = wifiscan::count();
+        list_.clamp(n);
+        const Rect& h = list_.header();
+        g.setFont(theme::kFontSmall);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        g.setTextColor(theme::kText);
+        draw::fitted(g, "Pick the network to capture", h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
+        if (n == 0) {
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            draw::wrapped(g, "Scanning for networks. Pick yours; it locks on its channel to catch the handshake.",
+                          list_.row(0).x + 8, list_.row(0).y + 8, static_cast<int16_t>(list_.row(0).w - 16), 18);
+        }
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            const wifiscan::Network& net = wifiscan::at(list_.first() + v);
+            const Rect r = list_.row(v);
+            g.setFont(theme::kFontBold);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            g.setTextColor(theme::kText);
+            draw::fitted(g, net.ssid[0] ? net.ssid : "(hidden)", r.x + 8, r.y + 3, static_cast<int16_t>(r.w - 60));
+            char t[24];
+            snprintf(t, sizeof(t), "ch %u  %s", net.channel, wifiscan::authName(net.auth));
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            draw::fitted(g, t, r.x + 8, r.y + 20, static_cast<int16_t>(r.w - 60));
+            snprintf(t, sizeof(t), "%d", net.rssi);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.setTextColor(theme::kText);
+            g.drawString(t, r.x + r.w - 4, r.y + 20);
+            draw::signalBars(g, static_cast<int16_t>(r.x + r.w - 24), static_cast<int16_t>(r.y + 17), net.rssi, false);
+            g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
+        }
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 3), "Rescan");
+    }
+
+    bool tapPick(int16_t x, int16_t y) {
+        const int n = wifiscan::count();
+        if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
+        if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (list_.button(2, 3).contains(x, y)) {
+            wifiscan::clear();
+            wifiscan::start();
+            return true;
+        }
+        const int i = list_.hit(x, y, n);
+        if (i < 0) return false;
+        const wifiscan::Network& net = wifiscan::at(i);
+        strncpy(target_, net.ssid[0] ? net.ssid : "(hidden)", sizeof(target_) - 1);
+        target_[sizeof(target_) - 1] = '\0';
+        wifiscan::stop();
+        eapol::startOn(net.channel);  // lock on the access point's channel - the whole point
+        capturing_ = true;
+        list_.reset();
+        return true;
+    }
+
+    // ---- capture (locked on the channel) -----------------------------------------------------
+
+    void drawCapture(Gfx& g) {
+        const int n = eapol::captureCount();
+        list_.clamp(n);
+        const Rect& h = list_.header();
+        g.setFont(theme::kFontSmall);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        char text[72];
+        if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
+            g.setTextColor(theme::kAccent);
+            draw::fitted(g, message_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
+        } else {
+            const int ready = eapol::crackableCount();
+            snprintf(text, sizeof(text), "Locked ch %u: %s  %d/%d ready", eapol::channel(), target_, ready, n);
+            g.setTextColor(ready > 0 ? theme::kAccent : theme::kText);
+            draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
+        }
+
+        if (n == 0) {
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            draw::wrapped(g, "Locked on the channel. Reconnect a device to this network to force the handshake.",
+                          list_.row(0).x + 8, list_.row(0).y + 8, static_cast<int16_t>(list_.row(0).w - 16), 18);
+        }
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            drawRow(g, list_.row(v), eapol::capture(list_.first() + v));
+        }
+
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 4), "Back");
+        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && eapol::crackableCount() > 0);
+    }
+
+    bool tapCapture(int16_t x, int16_t y) {
         const int n = eapol::captureCount();
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
-        if (list_.button(2, 4).contains(x, y)) {
-            if (eapol::running()) eapol::stop();
-            else eapol::start();
+        if (list_.button(2, 4).contains(x, y)) {  // Back to the network list
+            eapol::stop();
+            capturing_ = false;
+            list_.reset();
+            wifiscan::start();
             return true;
         }
-        if (list_.button(3, 4).contains(x, y)) {
+        if (list_.button(3, 4).contains(x, y)) {  // Save
             char path[64];
             if (eapol::save(path, sizeof(path))) {
                 const char* name = strrchr(path, '/');
@@ -88,7 +205,7 @@ public:
             } else if (!sdcard::mounted()) {
                 snprintf(message_, sizeof(message_), "No SD card");
             } else {
-                snprintf(message_, sizeof(message_), "Nothing ready (scan for the name)");
+                snprintf(message_, sizeof(message_), "Nothing ready yet");
             }
             messageAt_ = millis();
             return true;
@@ -98,47 +215,6 @@ public:
         selected_ = i;
         detail_ = true;
         return true;
-    }
-
-private:
-    void drawHeader(Gfx& g, const char* text, uint16_t colour) {
-        const Rect& h = list_.header();
-        g.setFont(theme::kFontSmall);
-        g.setTextDatum(lgfx::textdatum_t::middle_left);
-        g.setTextColor(colour);
-        draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
-    }
-
-    void drawList(Gfx& g) {
-        const int n = eapol::captureCount();
-        list_.clamp(n);
-        char text[72];
-        if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
-            drawHeader(g, message_, theme::kAccent);
-        } else {
-            const int ready = eapol::crackableCount();
-            snprintf(text, sizeof(text), "%s  ch %u  %d found, %d ready",
-                     eapol::running() ? "Listening..." : "Paused", eapol::channel(), n, ready);
-            drawHeader(g, text, ready > 0 ? theme::kAccent : (eapol::running() ? theme::kText : theme::kTextDim));
-        }
-
-        if (n == 0) {
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            const Rect r = list_.row(0);
-            draw::fitted(g, eapol::running() ? "Waiting for a handshake..." : "Nothing captured.", r.x + 8, r.y + 8,
-                         static_cast<int16_t>(r.w - 16));
-        }
-        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
-            drawRow(g, list_.row(v), eapol::capture(list_.first() + v));
-        }
-
-        list_.drawFrame(g, n);
-        draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
-        draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 4), eapol::running() ? "Stop" : "Scan");
-        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && eapol::crackableCount() > 0);
     }
 
     void drawRow(Gfx& g, const Rect& r, const eapol::Handshakes::Record& d) {
@@ -163,7 +239,7 @@ private:
     void drawDetail(Gfx& g, const Rect& area) {
         if (selected_ < 0 || selected_ >= eapol::captureCount()) {
             detail_ = false;
-            drawList(g);
+            drawCapture(g);
             return;
         }
         const eapol::Handshakes::Record& d = eapol::capture(selected_);
@@ -190,9 +266,13 @@ private:
         y += kStep;
         draw::keyValue(g, x, y, "PMKID", d.hasPmkid ? "yes" : "no");
         y += kStep;
-        draw::keyValue(g, x, y, "Handshake", (d.hasAnonce && d.hasM2) ? "M1 + M2" : d.hasAnonce ? "M1" : d.hasM2 ? "M2" : "no");
+        draw::keyValue(g, x, y, "Handshake",
+                       (d.hasAnonce && d.hasM2) ? "M1 + M2" : d.hasAnonce ? "M1" : d.hasM2 ? "M2" : "no");
         y += kStep;
-        const char* key = d.keyVersion == 1 ? "WPA (TKIP)" : d.keyVersion == 2 ? "WPA2 (CCMP)" : d.keyVersion == 3 ? "AES-CMAC" : "?";
+        const char* key = d.keyVersion == 1   ? "WPA (TKIP)"
+                          : d.keyVersion == 2 ? "WPA2 (CCMP)"
+                          : d.keyVersion == 3 ? "AES-CMAC"
+                                              : "?";
         draw::keyValue(g, x, y, "Key type", key);
 
         g.setFont(theme::kFontSmall);
@@ -202,8 +282,10 @@ private:
     }
 
     ListLayout list_;
+    bool capturing_ = false;
     bool detail_ = false;
     int selected_ = -1;
+    char target_[33] = "";
     uint32_t lastDraw_ = 0;
     char message_[72] = "";
     uint32_t messageAt_ = 0;
