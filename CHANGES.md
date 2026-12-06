@@ -161,3 +161,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   signal over time. It locks on the access point's channel and samples the RSSI into a ring buffer
   (120 points, ~30 s), drawn as a line with the lowest, highest and average. Passive. The buffer and
   its statistics are in `lib/MantisCore` (`mantis_signal`), with host tests (`test/test_signal`).
+- Tool `netscan`, command `netscan`, screen **Network** (Wi-Fi -> Scan): joins a network you own or
+  are authorized to test (station mode), shows the link info it was given (address, gateway, subnet,
+  DNS) and port-scans one host - the gateway by default - for a short list of common services (SSH,
+  HTTP, HTTPS, SMB, printer and others), reporting the open ports by name. It scans one host, not the
+  whole subnet, and connects only to check which ports answer: it does not log in or send data. The
+  screen shows a "working" indicator before the join and scan, which block for a few seconds. The
+  port list and the service names are in `lib/MantisCore` (`mantis_ports`), with host tests
+  (`test/test_ports`).
