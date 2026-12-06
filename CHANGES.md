@@ -94,3 +94,8 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   open copy of a protected network, a weaker-security twin, or several access points sharing a name
   (a mesh). The detection is in `lib/MantisCore` (`mantis_eviltwin`), with host tests
   (`test/test_eviltwin`).
+- Tool `pwnagotchi`, command `pwnagotchi`, screen **Pwnagotchi** (Wi-Fi -> Defense): a passive
+  detector for Pwnagotchi units. It reads the beacon frames the units broadcast to announce
+  themselves (a custom element, ID 222, with a JSON of name, version and handshakes captured) and
+  lists the units nearby with their signal and totals. Receive only. The parsing is in
+  `lib/MantisCore` (`mantis_pwnagotchi`), with host tests (`test/test_pwnagotchi`).

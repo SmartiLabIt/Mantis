@@ -13,6 +13,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `monitor` | Wi-Fi | Wi-Fi (capture: SD card) | `monitor`, `capture` | [monitor.md](monitor.md) |
 | `honeypot` | Defense | Wi-Fi | `honeypot` | [honeypot.md](honeypot.md) |
 | `eviltwin` | Defense | Wi-Fi | `eviltwin` | [eviltwin.md](eviltwin.md) |
+| `pwnagotchi` | Defense | Wi-Fi | `pwnagotchi` | [pwnagotchi.md](pwnagotchi.md) |
 | `deauth` | Attacks | Wi-Fi (**transmits**) | `deauth`, `handshake` | [deauth.md](deauth.md) |
 | `eapol` | Attacks | Wi-Fi (save: SD card) | `eapol` | [eapol.md](eapol.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
