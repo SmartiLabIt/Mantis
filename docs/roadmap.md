@@ -15,10 +15,11 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Device / station tracker (clients, what they join and look for) | done |
 | Locate an access point by its signal (meter) | done |
 | Packet monitor per channel, frames by kind | done |
-| Probe-request logger (which networks devices remember and search for) | next |
+| Probe-request logger (which networks devices remember and search for) | done |
 | EAPOL / WPA handshake sniffer (passive, no deauth) | next |
 | PMKID sniffer (clientless handshake, from the AP's first message) | next |
-| Pwnagotchi / known-tool beacon detector | planned |
+| Pwnagotchi beacon detector | planned |
+| Espressif / known-device detector (by address) | planned |
 | WPS audit (which access points leave WPS on) | planned |
 | Hidden-SSID revealer (from probes and associations) | planned |
 | Channel / airtime congestion map | planned |
@@ -51,6 +52,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | Scanner with device makers and kinds | done |
 | Tracker detection (Apple Find My/AirTag, SmartTag, Tile, Chipolo, Google) | done |
+| AirTag monitor: watch one tracker, its last sighting and signal | planned |
 | Tracker-away-from-owner and following-you alert | planned |
 | BLE spam / flood detector (Flipper, Sour Apple, SwiftPair) | planned |
 | GATT explorer (connect to your device, list services) | planned |
@@ -103,10 +105,14 @@ consent. Mantis **detects** them instead.
 
 | Not built | Why |
 |-----------|-----|
-| Beacon flood / SSID spam | Fills every nearby device's network list; mass disruption |
-| Bluetooth spam (Sour Apple, SwiftPair, Samsung pop-ups) | Harasses every phone in range |
-| Evil portal / captive-portal credential phishing | Collects passwords by impersonating a network |
+| Beacon flood / SSID spam, incl. "Rickroll" fake-network spam | Fills every nearby device's network list; mass disruption of people who did not consent |
+| Probe-request flood | Pollutes the air for everyone around |
+| Bluetooth spam (Sour Apple, SwiftPair/Microsoft, Samsung, Flipper pop-ups) | Harasses every phone and watch in range |
+| Evil twin / captive portal that collects credentials | Impersonates a real network and phishes passwords |
 | Broadcast "deauth everything" | Disconnects devices you are not allowed to touch |
 | Jamming | Indiscriminate interference; illegal almost everywhere, even on your own property |
+
+Mantis **detects** every one of these (beacon flood, evil twin, deauth flood, BLE spam detector),
+which is the useful and lawful side of the same knowledge.
 
 See [Responsible use](responsible-use.md).

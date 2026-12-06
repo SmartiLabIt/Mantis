@@ -7,6 +7,8 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 |------|-------|-------|----------|------|
 | `wifiscan` | Wi-Fi | Wi-Fi | `wifi` | [wifiscan.md](wifiscan.md) |
 | `stations` | Wi-Fi | Wi-Fi | `stations` | [stations.md](stations.md) |
+| `locate` | Wi-Fi | Wi-Fi | `locate` | [locate.md](locate.md) |
+| `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `monitor` | Wi-Fi | Wi-Fi (capture: SD card) | `monitor`, `capture` | [monitor.md](monitor.md) |
 | `deauth` | Attacks | Wi-Fi (**transmits**) | `deauth`, `handshake` | [deauth.md](deauth.md) |

@@ -60,6 +60,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Tool `stations`, command `stations`, screen **Devices**: the Wi-Fi client devices around
   (phones, laptops), their signal, the network each is joined to and the networks each probes for;
   random (privacy) MACs are marked; CSV export. Passive.
+- Tool `locate`, command `locate`, screen **Locate**: lock on one access point's channel and show
+  its signal on a large meter, to walk toward it. Passive.
+- Tool `probes`, command `probes`, screen **Probes**: the networks the devices around are looking
+  for (their probe requests), with how many devices ask for each; CSV export. Passive.
+- `docs/roadmap.md`: the full backlog of tools, and the indiscriminate attacks left out on purpose.
+- `docs/architecture-dual-radio.md`: the planned two-radio device (ESP32-S3 + ESP32-C5).
 - Tool `monitor`, commands `monitor` and `capture`, screen **Monitor**: the Wi-Fi radio in
   promiscuous mode, receive only, hopping over the channels or on one; frames per second per
   channel and by kind; alerts for deauth floods, evil twins, karma access points and beacon

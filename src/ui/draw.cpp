@@ -161,6 +161,10 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
         line(-r / 4, -r, r / 8, r);
         line(r / 8, r, r / 2, 0);
         line(r / 2, 0, r, 0);
+    } else if (strcmp(name, "search") == 0) {  // a magnifier
+        g.drawCircle(static_cast<int16_t>(cx - r / 3), static_cast<int16_t>(cy - r / 3), static_cast<int16_t>(r * 0.6f),
+                     c);
+        line(r / 4, r / 4, r * 0.9f, r * 0.9f);
     } else if (strcmp(name, "device") == 0) {  // a phone
         g.drawRoundRect(static_cast<int16_t>(cx - r / 2 - 1), static_cast<int16_t>(cy - r),
                         static_cast<int16_t>(r + 2), static_cast<int16_t>(2 * r), 3, c);
