@@ -156,6 +156,12 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
         line(-r / 4, -r, r / 8, r);
         line(r / 8, r, r / 2, 0);
         line(r / 2, 0, r, 0);
+    } else if (strcmp(name, "device") == 0) {  // a phone
+        g.drawRoundRect(static_cast<int16_t>(cx - r / 2 - 1), static_cast<int16_t>(cy - r),
+                        static_cast<int16_t>(r + 2), static_cast<int16_t>(2 * r), 3, c);
+        g.drawFastHLine(static_cast<int16_t>(cx - r / 2 - 1), static_cast<int16_t>(cy + r - 4),
+                        static_cast<int16_t>(r + 2), c);
+        g.fillCircle(cx, static_cast<int16_t>(cy + r - 2), 1, c);
     } else if (strcmp(name, "battery") == 0) {
         g.drawRoundRect(static_cast<int16_t>(cx - r), static_cast<int16_t>(cy - r / 2),
                         static_cast<int16_t>(2 * r - 2), r, 2, c);

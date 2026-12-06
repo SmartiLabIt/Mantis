@@ -40,6 +40,7 @@ Tools add their own commands; each tool page in [tools/](tools/README.md) lists 
 | Command | Tool | What it does |
 |---------|------|--------------|
 | `wifi [scan\|start\|stop\|save\|clear\|dwell [ms]]` | [wifiscan](tools/wifiscan.md) | Wi-Fi networks around, passive scan |
+| `stations [scan\|start\|stop\|save\|clear]` | [stations](tools/stations.md) | Wi-Fi client devices around, what they join and look for |
 | `ble [scan [s]\|start\|stop\|save\|clear]` | [blescan](tools/blescan.md) | Bluetooth LE devices and trackers around, passive scan |
 | `monitor [start [ch]\|stop\|hop\|channel <n>\|alerts\|clear]` | [monitor](tools/monitor.md) | Wi-Fi traffic per channel and attack alerts |
 | `capture [start [ch]\|stop\|snap <bytes>]` | [monitor](tools/monitor.md#capture) | Wi-Fi frames to the SD card, PCAP for Wireshark |
