@@ -157,3 +157,7 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   the channels meant the sniffer was almost never where the handshake happened. The Handshakes screen
   picks the network from the scan and locks on its channel, so a device reconnecting yields the
   handshake (proven end-to-end against a real reconnection, saved as a valid hc22000 file).
+- Tool `signal`, command `signal`, screen **Signal** (Wi-Fi -> Scan): watches one access point's
+  signal over time. It locks on the access point's channel and samples the RSSI into a ring buffer
+  (120 points, ~30 s), drawn as a line with the lowest, highest and average. Passive. The buffer and
+  its statistics are in `lib/MantisCore` (`mantis_signal`), with host tests (`test/test_signal`).

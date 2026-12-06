@@ -8,6 +8,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `wifiscan` | Wi-Fi | Wi-Fi | `wifi` | [wifiscan.md](wifiscan.md) |
 | `stations` | Wi-Fi | Wi-Fi | `stations` | [stations.md](stations.md) |
 | `locate` | Wi-Fi | Wi-Fi | `locate` | [locate.md](locate.md) |
+| `signal` | Wi-Fi | Wi-Fi | `signal` | [signal.md](signal.md) |
 | `probes` | Wi-Fi | Wi-Fi | `probes` | [probes.md](probes.md) |
 | `loopmax` | Wi-Fi | Wi-Fi (LAN search joins a network) | `loopmax` | [loopmax.md](loopmax.md) |
 | `wps` | Wi-Fi | Wi-Fi | `wps` | [wps.md](wps.md) |
