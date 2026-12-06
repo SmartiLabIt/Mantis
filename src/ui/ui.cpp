@@ -12,6 +12,7 @@
 
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/worker.h"
 #include "drivers/battery.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
@@ -75,6 +76,12 @@ uint32_t g_lastTouchPoll = 0;
 bool g_touchDown = false;
 uint32_t g_lastContact = 0;
 int16_t g_downX = 0, g_downY = 0, g_lastX = 0, g_lastY = 0;
+
+// A background job locks taps while it runs. No job legitimately runs longer than this; if one
+// somehow sticks, the lock lifts anyway, so the interface can never be frozen until a reboot.
+constexpr uint32_t kBusyGuardMs = 25000;
+uint32_t g_busySince = 0;
+bool g_wasBusy = false;
 
 Rect contentArea() {
     return {0, theme::kStatusBarHeight, display::width(),
@@ -490,6 +497,10 @@ void onPress(int16_t x, int16_t y) {
 }
 
 void onTap(int16_t x, int16_t y) {
+    // While a background job runs, the screen shows a "working" animation: ignore taps, so a second
+    // job cannot start and the user cannot navigate away in the middle of one. The guard lifts after
+    // kBusyGuardMs, so a stuck job can never lock the interface until a reboot (the freeze we hit).
+    if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
     MLOGD("ui", "tap %d,%d", x, y);
     switch (g_mode) {
         case Mode::Off:
@@ -702,6 +713,9 @@ void addCommands(CommandTable& commands) {
 void loop() {
     if (g_mode == Mode::Off) return;
     const uint32_t now = millis();
+    const bool busy = worker::busy();
+    if (busy && !g_wasBusy) g_busySince = now;  // mark when a job started, for the tap-guard timeout
+    g_wasBusy = busy;
     if (now - g_lastTouchPoll >= kTouchPollMs) {
         g_lastTouchPoll = now;
         pollTouch(now);

@@ -24,6 +24,7 @@ inline constexpr BoardDef kEsp32c5 = {
     {Panel::None, 0, 0, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, kNoPin, 0},
     {TouchController::None, kNoPin, kNoPin, 0},
     {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, 0},
+    {EthPhy::None, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, 0},
     nullptr,
     0,
 };

@@ -32,8 +32,13 @@ inline void arrowButton(Gfx& g, const Rect& r, bool up, bool enabled) {
 // Four signal bars for a level in dBm, bottom left at x, y.
 void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim);
 
+// A spinning ring of dots centred on (cx, cy), radius r, in `color`. Animates from millis(): call it
+// every frame (the screen's update() returning true) to show a slow or blocking job is working.
+void spinner(Gfx& g, int16_t cx, int16_t cy, int16_t r, uint16_t color);
+
 // A small vector icon of radius r centred on (cx, cy), in `color`. Known names: "wifi", "attack",
-// "bluetooth", "system", "clock", "sd", "info", "touch", "monitor", "battery"; others: a dot.
+// "bluetooth", "system", "clock", "sd", "info", "touch", "monitor", "battery", "ethernet"; others:
+// a dot.
 void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t color);
 // Draws `text` from x, cut with "..." if wider than maxWidth (with the current font).
 void fitted(Gfx& g, const char* text, int16_t x, int16_t y, int16_t maxWidth);

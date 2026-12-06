@@ -17,7 +17,7 @@
 
 namespace mantis {
 
-enum class ToolCategory : uint8_t { System, WiFi, Bluetooth, Radio, Sensors, Storage };
+enum class ToolCategory : uint8_t { System, WiFi, Bluetooth, Radio, Wired, Sensors, Storage };
 
 const char* categoryName(ToolCategory category);
 

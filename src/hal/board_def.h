@@ -34,6 +34,7 @@ enum Cap : uint32_t {
     CapNrf24      = 1u << 14,
     CapStatusLed  = 1u << 15,
     CapI2c        = 1u << 16,  // I2C bus wired (RTC, sensors)
+    CapEthernet   = 1u << 17,  // wired Ethernet controller (W5500) on an SPI bus
 };
 
 constexpr int8_t kNoPin = -1;
@@ -101,6 +102,19 @@ struct SdDef {
     uint32_t spiHz;
 };
 
+enum class EthPhy : uint8_t { None, W5500 };
+
+// A wired Ethernet controller (W5500) on an SPI bus, usually the same bus as the SD card with its
+// own chip-select. INT and RST are optional (kNoPin: poll for frames, reset in software).
+struct EthernetDef {
+    EthPhy phy;
+    SpiBus bus;
+    int8_t cs;
+    int8_t irq;
+    int8_t rst;
+    uint32_t spiHz;
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
@@ -113,6 +127,7 @@ struct BoardDef {
     DisplayDef display;
     TouchDef touch;
     SdDef sd;
+    EthernetDef ethernet;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };

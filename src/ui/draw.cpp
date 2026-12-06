@@ -103,6 +103,19 @@ void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim) {
     }
 }
 
+void spinner(Gfx& g, int16_t cx, int16_t cy, int16_t r, uint16_t color) {
+    constexpr int n = 8;
+    const int lead = static_cast<int>(millis() / 90) % n;
+    for (int i = 0; i < n; ++i) {
+        const float a = i * 2.0f * PI / n - PI / 2.0f;
+        const int16_t x = static_cast<int16_t>(cx + cosf(a) * r);
+        const int16_t y = static_cast<int16_t>(cy + sinf(a) * r);
+        const int d = (lead - i + n) % n;  // 0 at the leading dot, growing behind it
+        const uint16_t c = d == 0 ? color : d <= 2 ? theme::kTextDim : theme::kSeparator;
+        g.fillCircle(x, y, 2, c);
+    }
+}
+
 void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t c) {
     auto line = [&](float x0, float y0, float x1, float y1) {
         g.drawLine(static_cast<int>(cx + x0), static_cast<int>(cy + y0), static_cast<int>(cx + x1),
@@ -198,6 +211,16 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
                         static_cast<int16_t>(2 * r - 2), r, 2, c);
         g.fillRect(static_cast<int16_t>(cx + r - 2), static_cast<int16_t>(cy - r / 4), 2, static_cast<int16_t>(r / 2), c);
         g.fillRect(static_cast<int16_t>(cx - r + 2), static_cast<int16_t>(cy - r / 2 + 2), r, static_cast<int16_t>(r - 4), c);
+    } else if (strcmp(name, "ethernet") == 0) {  // an RJ45 plug
+        const int16_t w = static_cast<int16_t>(2 * r - 2);
+        const int16_t h = static_cast<int16_t>(2 * r - 4);
+        const int16_t x0 = static_cast<int16_t>(cx - w / 2), y0 = static_cast<int16_t>(cy - h / 2);
+        g.drawRect(x0, y0, w, h, c);
+        g.fillRect(static_cast<int16_t>(cx - 2), static_cast<int16_t>(y0 - 2), 4, 2, c);  // latch tab
+        for (int i = 0; i < 4; ++i) {  // contact pins
+            g.drawFastVLine(static_cast<int16_t>(x0 + 3 + i * (w - 6) / 3),
+                            static_cast<int16_t>(y0 + h - 4), 3, c);
+        }
     } else {
         g.fillCircle(cx, cy, 2, c);
     }

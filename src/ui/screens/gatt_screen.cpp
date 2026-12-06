@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "mantis_gatt.h"
 #include "tools/blescan/blescan.h"
@@ -21,6 +22,13 @@
 namespace mantis::ui {
 
 namespace {
+
+// The background job: connect to the picked device and read its services. BLEClient::connect is
+// synchronous and can take seconds, so it runs on the worker task, not the UI loop.
+uint8_t g_jobAddr[6] = {};
+uint8_t g_jobType = 0;
+char g_jobStatus[48] = "";
+void gattJob() { gatt::explore(g_jobAddr, g_jobType, g_jobStatus, sizeof(g_jobStatus)); }
 
 int freshAt(int want, const blescan::Device** out) {
     int seen = 0;
@@ -64,14 +72,14 @@ public:
     void leave() override { blescan::stop(); }
 
     bool update() override {
-        // Run the (blocking) connection only after the "Connecting..." screen has been drawn, so
-        // the user sees the device is working while the touch does not respond.
-        if (busy_ && busyDrawn_) {
-            gatt::explore(pendAddr_, pendType_, status_, sizeof(status_));
-            busy_ = false;
-            results_ = true;
-            list_.reset();
-            return true;
+        if (connecting_) {
+            if (worker::consumeDone()) {  // the background connect finished
+                connecting_ = false;
+                snprintf(status_, sizeof(status_), "%s", g_jobStatus);
+                results_ = true;
+                list_.reset();
+            }
+            return true;  // keep the spinner animating, and redraw on completion
         }
         const uint32_t now = millis();
         if (now - lastDraw_ < 1000) return false;
@@ -81,9 +89,8 @@ public:
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
-        if (busy_) {
+        if (connecting_) {
             drawBusy(g, area);
-            busyDrawn_ = true;
             return;
         }
         if (results_) drawResults(g);
@@ -150,21 +157,21 @@ private:
         if (i < 0) return false;
         const blescan::Device* d = nullptr;
         if (!freshAt(i, &d)) return false;
-        memcpy(pendAddr_, d->addr, 6);  // the connection runs from update(), after "Connecting..."
-        pendType_ = d->addrType;
-        busy_ = true;
-        busyDrawn_ = false;
+        memcpy(g_jobAddr, d->addr, 6);  // the connect runs on the background task
+        g_jobType = d->addrType;
+        if (worker::start(&gattJob)) connecting_ = true;
         return true;
     }
 
     void drawBusy(Gfx& g, const Rect& area) {
+        draw::spinner(g, area.x + area.w / 2, area.y + area.h / 2 - 24, 14, theme::kAccent);
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString("Connecting...", area.x + area.w / 2, area.y + area.h / 2 - 10);
+        g.drawString("Connecting...", area.x + area.w / 2, area.y + area.h / 2 + 18);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("the screen pauses a moment", area.x + area.w / 2, area.y + area.h / 2 + 14);
+        g.drawString("working - just a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
     void drawResults(Gfx& g) {
@@ -240,10 +247,7 @@ private:
 
     ListLayout list_;
     bool results_ = false;
-    bool busy_ = false;
-    bool busyDrawn_ = false;
-    uint8_t pendAddr_[6] = {};
-    uint8_t pendType_ = 0;
+    bool connecting_ = false;
     uint32_t lastDraw_ = 0;
     char status_[48] = "";
 };
