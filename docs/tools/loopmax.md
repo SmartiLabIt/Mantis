@@ -10,7 +10,10 @@ LoopMaxPro firmware. Needs Wi-Fi. It only lists; it never attacks. Source:
 
 - **Access-point mode (passive).** A LoopMaxPro board that is not on a network yet runs as an access
   point named `LoopMax-XXXX` (XXXX is the last two bytes of its MAC, in hex). The
-  [Wi-Fi scanner](wifiscan.md) sees it, and this tool flags it: no connection, receive only.
+  [Wi-Fi scanner](wifiscan.md) sees it, and this tool flags it: no connection, receive only. This
+  name can be changed by the owner, so the match finds the boards that still use the default name
+  (usually the ones not set up yet); a renamed access point is not recognised by its SSID. The
+  reliable signature is the mDNS service below, which does not depend on the name.
 - **On the network (mDNS).** A LoopMaxPro device on a Wi-Fi network announces the DNS-SD service
   `_loopmaxpro._tcp` with its name, product and version. To read that, Mantis **joins one of your
   Wi-Fi networks** (station mode) and asks mDNS, then lists every device that answered, with its
