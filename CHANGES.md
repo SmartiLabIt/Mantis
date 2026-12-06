@@ -99,3 +99,8 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   themselves (a custom element, ID 222, with a JSON of name, version and handshakes captured) and
   lists the units nearby with their signal and totals. Receive only. The parsing is in
   `lib/MantisCore` (`mantis_pwnagotchi`), with host tests (`test/test_pwnagotchi`).
+- Tool `tracker`, command `tracker`, screen **Trackers** (Bluetooth -> Defense): watches the
+  Bluetooth trackers the BLE scanner finds (AirTag and Apple Find My, Samsung SmartTag, Tile,
+  Chipolo, Google Find My) and rates each one - nearby, lingering, or possibly following when it is
+  away from its owner and has been around a long time. Passive. The rating is in `lib/MantisCore`
+  (`mantis_tracker`), with host tests (`test/test_tracker`).
