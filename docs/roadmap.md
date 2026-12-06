@@ -23,7 +23,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Espressif / known-device detector (by address) | planned |
 | SmartiLab LoopMaxPro device finder (AP-mode SSID, and mDNS on the network) | done |
 | WPS audit (which access points leave WPS on) | done |
-| Hidden-SSID revealer (from probes and associations) | planned |
+| Hidden-SSID revealer (from probes and associations) | done |
 | Channel / airtime congestion map | done |
 | Signal history and per-AP timeline | planned |
 | Wardriving: log access points with position, WiGLE CSV | hardware (GPS) |
