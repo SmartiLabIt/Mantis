@@ -22,7 +22,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Pwnagotchi beacon detector | done |
 | Espressif / known-device detector (by address) | planned |
 | SmartiLab LoopMaxPro device finder (AP-mode SSID, and mDNS on the network) | done |
-| WPS audit (which access points leave WPS on) | planned |
+| WPS audit (which access points leave WPS on) | done |
 | Hidden-SSID revealer (from probes and associations) | planned |
 | Channel / airtime congestion map | planned |
 | Signal history and per-AP timeline | planned |

@@ -135,3 +135,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   device with its name, product, version and IP. Lists only, never attacks; the network name and
   password are saved on the device. The recognition and the device store are in `lib/MantisCore`
   (`mantis_loopmax`), with host tests (`test/test_loopmax`).
+- Tool `wps`, command `wps`, screen **WPS** (Wi-Fi -> Scan): lists the access points that leave Wi-Fi
+  Protected Setup on, a filtered view of the Wi-Fi scanner (which already reads the WPS flag from the
+  beacons). Passive; it reports which access points advertise WPS, it does not test the PIN.
+- User interface: a working indicator ("Connecting..." / "Searching...") is shown before a blocking
+  operation runs from a screen (the GATT connect, the LoopMax LAN search), so a touch that does not
+  respond reads as the device working, not a frozen screen. The main-menu capacity was raised so
+  every tool shows. Hint and info text now wraps instead of being cut; button labels keep the bold
+  font and fit; no content runs off the right edge.
