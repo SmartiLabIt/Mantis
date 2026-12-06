@@ -89,3 +89,8 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   may test. See [responsible use](docs/responsible-use.md).
 - Console command `screen <name>`: opens a tool's screen straight from the console, by a prefix of
   its name, to drive `tools/screenshot.py` without tapping through the menu.
+- Tool `eviltwin`, command `eviltwin`, screen **Evil Twin** (Wi-Fi -> Defense): a passive evil-twin
+  detector. It groups the access points the scanner has seen by name and flags the mismatches - an
+  open copy of a protected network, a weaker-security twin, or several access points sharing a name
+  (a mesh). The detection is in `lib/MantisCore` (`mantis_eviltwin`), with host tests
+  (`test/test_eviltwin`).
