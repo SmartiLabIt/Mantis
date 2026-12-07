@@ -259,6 +259,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   six-digit code with a countdown bar, using the real-time clock for the time. SHA-1, HMAC-SHA1, base32
   and the RFC 6238 truncation are in `lib/MantisCore` (`mantis_totp`), checked against the RFC 6238
   vectors (`test/test_totp`); verified on the device against a reference code computed on a PC.
+- The splash screen now shows the two-tone logo too: the large logo is generated in three parts (body,
+  left signal, right signal) so the two radio signals get the brand green and cyan, matching the README
+  banner. `tools/assets/make_assets.py` splits the logo; the small status-bar logo stays one colour.
 - Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
   the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
   on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo

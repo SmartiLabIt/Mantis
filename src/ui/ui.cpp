@@ -225,8 +225,15 @@ void drawSplash(Gfx& g) {
     g.fillScreen(theme::kBackground);
     draw::alphaMapCentered(g, cx, 34, assets::kWordMantisWidth, assets::kWordMantisHeight,
                            assets::kWordMantis, theme::kAccent24, theme::kBackground24);
-    draw::alphaMapCentered(g, cx, 84, assets::kLogoLargeWidth, assets::kLogoLargeHeight,
-                           assets::kLogoLarge, theme::kAccent24, theme::kBackground24);
+    // The logo in three parts: a light body, the two radio signals in the two radio colours (the
+    // two-board design). The parts are full-size maps, drawn at the same place so they overlay.
+    constexpr uint32_t kLogoBody24 = 0xE6EDF5, kCyan24 = 0x22D3EE;
+    draw::alphaMapCentered(g, cx, 84, assets::kLogoLargeBodyWidth, assets::kLogoLargeBodyHeight,
+                           assets::kLogoLargeBody, kLogoBody24, theme::kBackground24);
+    draw::alphaMapCentered(g, cx, 84, assets::kLogoLargeSignalLWidth, assets::kLogoLargeSignalLHeight,
+                           assets::kLogoLargeSignalL, theme::kAccent24, theme::kBackground24);
+    draw::alphaMapCentered(g, cx, 84, assets::kLogoLargeSignalRWidth, assets::kLogoLargeSignalRHeight,
+                           assets::kLogoLargeSignalR, kCyan24, theme::kBackground24);
     draw::alphaMapCentered(g, cx, 218, assets::kWordBySmartiLabWidth, assets::kWordBySmartiLabHeight,
                            assets::kWordBySmartiLab, 0xC8C8C8, theme::kBackground24);
     char version[24];
