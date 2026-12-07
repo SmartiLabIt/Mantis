@@ -263,8 +263,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   left signal, right signal) so the two radio signals get the brand green and cyan, matching the README
   banner. `tools/assets/make_assets.py` splits the logo; the small status-bar logo stays one colour.
 - Screen **Power** (System -> Settings): **Restart** reboots the device, and **Power off** puts it in
-  deep sleep to save the battery (press RESET to wake). Useful on battery. Restart verified from the
-  screen.
+  deep sleep to save the battery - wake it by touching the screen (the touch controller's PEN interrupt)
+  or the RESET button. Deep sleep is not a true power-off (a small µA draw remains); a hardware
+  battery-cut switch is for that. Restart verified from the screen.
 - Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
   the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
   on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo
