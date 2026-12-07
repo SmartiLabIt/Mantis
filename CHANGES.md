@@ -229,5 +229,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   (`test/test_lldp`). An unmanaged switch sends nothing, so it stays on "listening" with a frame
   counter that confirms the link is live. Verified on the ESP32-S3 Nano: promiscuous capture brings
   the frames in (the counter climbs); the parser passes its tests.
+- Tool `services`, command `services`, screen **Services** (Ethernet -> Scan): discovers the devices on
+  the wired network by the services they announce over mDNS (web UI, printer, file share, AirPlay,
+  Chromecast, SSH, HomeKit and more). It queries the common service types over the wired interface with
+  the Arduino mDNS client and lists the device name, the service, its IP and port - one row per
+  endpoint. Verified on the ESP32-S3 Nano: it found the printers, cameras and other devices on a real
+  LAN by name. SSDP/UPnP and NetBIOS can join this view later.
 - Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
   and healed on stop; the watch learned the bindings with no false alert.

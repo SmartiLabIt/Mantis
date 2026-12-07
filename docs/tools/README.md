@@ -18,6 +18,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `ethernet` | Wired | W5500 Ethernet (SPI) | `eth` | [ethernet.md](ethernet.md) |
 | `ethhosts` | Wired | W5500 Ethernet (SPI) | `ethhosts` | [ethhosts.md](ethhosts.md) |
 | `lldp` | Wired | W5500 Ethernet (SPI) | `lldp` | [lldp.md](lldp.md) |
+| `services` | Wired | W5500 Ethernet (SPI) | `services` | [services.md](services.md) |
 | `ethscan` | Wired | W5500 Ethernet (SPI) | `ethscan` | [ethscan.md](ethscan.md) |
 | `arpmitm` | Wired | W5500 Ethernet (**transmits**) | `mitm` | [arpmitm.md](arpmitm.md) |
 | `arpwatch` | Wired | W5500 Ethernet (SPI) | `arpwatch` | [arpwatch.md](arpwatch.md) |
