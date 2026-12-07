@@ -21,8 +21,9 @@ namespace mantis::ethl2 {
 
 enum class Action { Pass, Consume };  // Pass: the stack still gets the frame. Consume: we took it.
 
-// Called for every received frame. Returns Pass or Consume. Runs on the Ethernet driver task.
-using TapFn = Action (*)(const uint8_t* frame, uint32_t len, void* ctx);
+// Called for every received frame. Returns Pass or Consume. Runs on the Ethernet driver task. The
+// frame buffer is writable: a tool that forwards may rewrite it in place before send() and Consume.
+using TapFn = Action (*)(uint8_t* frame, uint32_t len, void* ctx);
 
 // Install the input hook (once; idempotent). The link must be up. Returns false if the driver is not
 // ready. After this, frames flow normally (pass-through) until a tap is set.

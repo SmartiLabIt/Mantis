@@ -208,3 +208,18 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   transmit, both over the esp_eth driver. The ARP frame builder/parser is in `lib/MantisCore`
   (`mantis_arp`), with host tests (`test/test_arp`). It is the host picker for the targeted ARP
   man-in-the-middle to come; only a network you own or are authorized to test.
+- Tool `arpmitm`, command `mitm`, screen **ARP MITM** (Ethernet -> Attack): a targeted ARP
+  man-in-the-middle of one host on the wired network. It poisons the host's and the gateway's ARP
+  caches so their traffic flows through Mantis, then relays the frames between them (the host keeps
+  working) and counts them each way; on stop it heals the caches. It targets one host you pick from
+  the Hosts scan, not the segment - no broadcast poisoning, and the relay does not cut the host off.
+  Capturing the relayed traffic to the SD card is left for the two-board build (the W5500 and the SD
+  share the SPI bus). The raw layer-2 tap gained writable frames so the relay can rewrite them.
+- Tool `arpwatch`, command `arpwatch`, screen **ARP watch** (Ethernet -> Defense): the detection side.
+  Passive: it reads the ARP on the wire, learns the IP -> MAC bindings and alerts on a known IP that
+  changes MAC or one MAC that claims several IPs - the signatures of the ARP poisoning above. Run it
+  on a second device to catch a man-in-the-middle. The decision is in `lib/MantisCore`
+  (`mantis_arpwatch`), with host tests (`test/test_arpwatch`).
+- The tool registry held 32 tools; raised to 48 so the new wired tools register (there are now 33).
+- Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
+  and healed on stop; the watch learned the bindings with no false alert.
