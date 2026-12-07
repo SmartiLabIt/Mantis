@@ -1,20 +1,25 @@
-# services - devices on the wired network, by mDNS service
+# services - devices on the wired network (mDNS, SSDP, NetBIOS)
 
-Discovers the devices on the wired network by the services they announce over **mDNS** (Bonjour /
-zeroconf): a web UI, a printer, a file share, an AirPlay or Chromecast target, a HomeKit accessory. It
-asks for a short list of the common service types and lists what answers - the device name, the kind
-of service, its IP and port. A "what is on this network" view, over the wire. Needs the W5500
-(capability `Ethernet`). Source: [`src/tools/services/`](../../src/tools/services/).
+Discovers the devices on the wired network by what they announce, three ways: **mDNS** (Bonjour /
+zeroconf - a web UI, a printer, a file share, AirPlay, Chromecast, HomeKit), **SSDP/UPnP** (smart TVs,
+media servers, the router's IGD) and **NetBIOS** (the computer name of a Windows host). It lists what
+answers - the device name, the kind, its IP and port. A "what is on this network" view, over the wire.
+Needs the W5500 (capability `Ethernet`). Source: [`src/tools/services/`](../../src/tools/services/).
 
 For a network you own or are authorized to test.
 
 ## How it works
 
-With the link up, the tool uses the Arduino mDNS client (ESPmDNS) over the wired interface to query
-each of a set of common service types (`_http`, `_ipp` and `_printer`, `_smb`, `_airplay`,
-`_googlecast`, `_ssh`, `_hap` and others). For each answer it records the instance name, the IP and
-the port, and labels it with a friendly service name. One row per endpoint (a device that answers for
-several services shows once per IP and port).
+With the link up, the tool runs three passes over the wired interface:
+
+- **mDNS**: the Arduino client (ESPmDNS) queries a set of common service types (`_http`, `_ipp` and
+  `_printer`, `_smb`, `_airplay`, `_googlecast`, `_ssh`, `_hap` and others).
+- **SSDP**: a multicast `M-SEARCH` to 239.255.255.250, reading the `SERVER` line of each reply (UPnP).
+- **NetBIOS**: a node-status query to each host on the subnet, reading the unique workstation name out
+  of the reply (the builder and parser are in `lib/MantisCore`, `mantis_netbios`, with host tests).
+
+It records one row per endpoint - the name, a friendly kind label, the IP and the port. The whole scan
+takes about twenty seconds.
 
 The link is brought up through the [ethernet](ethernet.md) tool - the W5500 shares the SD card's SPI
 bus, so **the card must be unmounted first**.
@@ -28,11 +33,13 @@ bus, so **the card must be unmounted first**.
 
 ```
 mantis> services scan
-  asking mDNS for the common services (about ten seconds)...
-  12 services on the wire
-  Web          192.168.1.90:80   Xerox(R) C235 Color MFP
-  Printer      192.168.1.90:631  Xerox(R) C235 Color MFP
-  Web          192.168.1.202:80  HIKVISION DS-2CD2047G2-L
+  discovering over mDNS, SSDP and NetBIOS (about twenty seconds)...
+  16 services on the wire
+  Web          192.168.1.90:80    Xerox(R) C235 Color MFP
+  Printer      192.168.1.90:631   Xerox(R) C235 Color MFP
+  Web          192.168.1.202:80   HIKVISION DS-2CD2047G2-L
+  UPnP         192.168.1.1:1900   POSIX UPnP/1.0 UPnP Stack/...
+  PC           192.168.1.50:137   DESKTOP-ABC
   ...
 ```
 
@@ -44,6 +51,5 @@ console.
 
 ## Notes
 
-It queries mDNS and reads the answers - it does not connect to the services. Only a network you own or
-are authorized to test. SSDP/UPnP and NetBIOS discovery can join this view later. See
-[responsible use](../responsible-use.md).
+It queries the discovery protocols and reads the answers - it does not connect to the services. Only a
+network you own or are authorized to test. See [responsible use](../responsible-use.md).

@@ -1,12 +1,14 @@
 // Mantis - tool "services": discover the devices on the wired network by the services they announce.
 //
-// Many devices announce their services over mDNS (Bonjour / zeroconf): a web UI, a printer, a file
-// share, an AirPlay or Chromecast target, a HomeKit accessory. This asks for a set of the common
-// service types and lists what answers - the device name, the kind of service, its IP and port. A
-// friendly "what is on this network" view, over the wire. For a network you own or may test.
+// Discovers the devices on the wired network three ways: mDNS (Bonjour/zeroconf - a web UI, a printer,
+// a file share, an AirPlay or Chromecast target, a HomeKit accessory), SSDP/UPnP (smart TVs, media
+// servers, the router's IGD), and NetBIOS (the computer name of a Windows host). It lists what answers
+// - the device name, the kind, its IP and port. A "what is on this network" view, over the wire. For a
+// network you own or may test.
 //
-// It uses the Arduino mDNS client (ESPmDNS) over the wired interface. The link is brought up through
-// the ethernet tool (unmount the SD card first).
+// mDNS uses the Arduino client (ESPmDNS); SSDP and NetBIOS use UDP sockets and the builders/parsers in
+// lib/MantisCore (mantis_netbios). The link is brought up through the ethernet tool (unmount the SD
+// card first).
 // Guide: docs/tools/services.md
 //
 // SPDX-License-Identifier: GPL-3.0-only

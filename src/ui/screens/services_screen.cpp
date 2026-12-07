@@ -79,10 +79,10 @@ private:
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString("Asking mDNS...", area.x + area.w / 2, area.y + area.h / 2 + 18);
+        g.drawString("Scanning the LAN...", area.x + area.w / 2, area.y + area.h / 2 + 18);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("about ten seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
+        g.drawString("mDNS, SSDP, NetBIOS", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
     void drawHeader(Gfx& g) {
@@ -116,9 +116,9 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             draw::wrapped(g,
-                          "Tap Scan to find the devices on the wired network by the services they "
-                          "announce (mDNS): web UIs, printers, file shares, AirPlay, Chromecast. "
-                          "Unmount the SD card first.",
+                          "Tap Scan to find the devices on the wired network by what they announce: "
+                          "mDNS (web, printers, AirPlay, Chromecast), SSDP/UPnP (TVs, routers) and "
+                          "NetBIOS (Windows names). Unmount the SD card first.",
                           x, y, static_cast<int16_t>(area.w - 2 * x), 18);
             return;
         }
