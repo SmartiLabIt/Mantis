@@ -250,6 +250,10 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Screen **Hex view** (System -> Storage): browse the SD card and read a file in hexadecimal and ASCII,
   eight bytes a row with the offset and an ASCII gutter, page by page. Verified reading a captured WPA
   handshake (the "WPA*02" of the hashcat 22000 format shows in the ASCII column).
+- Tool `qr`, command `qr`, screen **QR code** (System -> Utilities): shows a QR code on the display for
+  any text - a URL, a Wi-Fi join string, a handoff note. The text is set on the console; the screen
+  draws it with the display library's built-in QR renderer (it picks the version to fit and draws the
+  quiet zone), so no extra dependency. Opens the Utilities section of the System menu.
 - Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
   the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
   on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo
