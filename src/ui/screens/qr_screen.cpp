@@ -23,7 +23,7 @@ class QrScreen : public Screen {
 public:
     const char* title() const override { return "QR code"; }
     const char* subtitle() const override { return "Share a link or Wi-Fi"; }
-    const char* section() const override { return "Utilities"; }
+    const char* group() const override { return "Utilities"; }
     const char* icon() const override { return "device"; }
     uint16_t order() const override { return 10; }
 

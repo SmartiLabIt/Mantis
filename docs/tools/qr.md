@@ -30,9 +30,8 @@ mantis> qr WIFI:T:WPA;S:MyNetwork;P:mypassword;;
 
 ## Screen
 
-**QR code**, in the **System** interface, section **Utilities**. It shows the current QR with the
-text as a caption; scan it with a phone. It starts on a default (the SmartiLab link) until a text is
-set.
+**QR code**, in the **Utilities** interface. It shows the current QR with the text as a caption; scan
+it with a phone. It starts on a default (the SmartiLab link) until a text is set.
 
 ## Notes
 

@@ -243,17 +243,22 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
   and healed on stop; the watch learned the bindings with no false alert.
 - The System menu is split into sections like the Wi-Fi one: **Settings** (Display, Clock, Touch
-  calibration), **Diagnostics** (System info, Battery, I2C bus) and **Storage** (SD card), with a
-  Utilities section to come. New screens: **Display** (backlight brightness with a bar, resolution,
-  SPI clock, touch state), **Battery** (voltage, charge and a cell bar) and **I2C bus** (the devices
-  that answer, with a Scan button) - the console `battery` and `i2c` tools gained a screen.
+  calibration), **Diagnostics** (System info, Battery, I2C bus) and **Storage** (SD card). New screens:
+  **Display** (backlight brightness with a bar, resolution, SPI clock, touch state), **Battery**
+  (voltage, charge and a cell bar) and **I2C bus** (the devices that answer, with a Scan button) - the
+  console `battery` and `i2c` tools gained a screen.
 - Screen **Hex view** (System -> Storage): browse the SD card and read a file in hexadecimal and ASCII,
   eight bytes a row with the offset and an ASCII gutter, page by page. Verified reading a captured WPA
   handshake (the "WPA*02" of the hashcat 22000 format shows in the ASCII column).
-- Tool `qr`, command `qr`, screen **QR code** (System -> Utilities): shows a QR code on the display for
-  any text - a URL, a Wi-Fi join string, a handoff note. The text is set on the console; the screen
-  draws it with the display library's built-in QR renderer (it picks the version to fit and draws the
-  quiet zone), so no extra dependency. Opens the Utilities section of the System menu.
+- New **Utilities** interface in the main menu (before System) for tools that are not system settings:
+  tool `qr`, command `qr`, screen **QR code** shows a QR for any text - a URL, a Wi-Fi join string, a
+  handoff note - set on the console and drawn with the display library's built-in QR renderer (it picks
+  the version to fit and draws the quiet zone), so no extra dependency.
+- Tool `totp`, command `totp`, screen **TOTP** (Utilities): two-factor codes like Google Authenticator.
+  It keeps a few accounts (a name and a base32 secret, saved on the device) and shows each one's current
+  six-digit code with a countdown bar, using the real-time clock for the time. SHA-1, HMAC-SHA1, base32
+  and the RFC 6238 truncation are in `lib/MantisCore` (`mantis_totp`), checked against the RFC 6238
+  vectors (`test/test_totp`); verified on the device against a reference code computed on a PC.
 - Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
   the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
   on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo
