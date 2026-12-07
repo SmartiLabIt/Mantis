@@ -200,3 +200,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   It brings the link up if needed (unmount the SD card first, shared bus) and scans one host, not the
   subnet, connecting only to see which ports answer. The TCP probe is now shared code (`net/portscan`)
   used by both the Wi-Fi and the wired scanner; the port list stays in `lib/MantisCore` (`mantis_ports`).
+- Tool `ethhosts`, command `ethhosts`, screen **Hosts** (Ethernet -> Scan): wired host discovery by
+  ARP sweep. With the link up it sends an ARP request to every address in the local subnet and lists
+  the hosts that answer, with their IP and MAC - ARP is answered even by hosts that drop pings, so the
+  sweep is quick and reliable. New raw layer-2 access to the W5500 (`net/ethl2`): a transparent tap on
+  the receive path (frames still reach the normal stack, so networking keeps working) and raw frame
+  transmit, both over the esp_eth driver. The ARP frame builder/parser is in `lib/MantisCore`
+  (`mantis_arp`), with host tests (`test/test_arp`). It is the host picker for the targeted ARP
+  man-in-the-middle to come; only a network you own or are authorized to test.
