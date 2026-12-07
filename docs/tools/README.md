@@ -40,6 +40,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
 | `power` | System | Battery input | `battery` | [power.md](power.md) |
 | `i2c` | System | I2C bus | `i2c` | [i2c.md](i2c.md) |
+| `qr` | System | Nothing (needs a display to show) | `qr` | [qr.md](qr.md) |
 
 On boards with a display, each tool can also have a screen in the menu: see [ui.md](../ui.md).
 
