@@ -17,6 +17,7 @@ namespace {
 
 constexpr const char* kPrefs = "mantis";
 constexpr uint8_t kDefaultBrightness = 80;
+constexpr uint8_t kMinBrightness = 10;  // the lowest the saved brightness may boot at (never dark)
 constexpr uint32_t kMinClock = 1000000;
 constexpr uint32_t kMaxClock = 80000000;
 
@@ -134,6 +135,7 @@ void loadSettings() {
     Preferences p;
     p.begin(kPrefs, false);
     g_brightness = p.getUChar("bright", kDefaultBrightness);
+    if (g_brightness < kMinBrightness) g_brightness = kDefaultBrightness;  // never boot invisibly dark
     uint16_t cal[8];
     if (p.isKey("tcal") && p.getBytesLength("tcal") == sizeof(cal) &&
         p.getBytes("tcal", cal, sizeof(cal)) == sizeof(cal)) {
@@ -259,6 +261,12 @@ void setBrightness(uint8_t percent) {
 }
 
 uint8_t brightness() { return g_brightness; }
+
+void setBacklight(bool on) {
+    // Turn the backlight on or off without saving: for deep sleep, so the saved brightness is kept and
+    // the screen comes back as it was on wake.
+    if (g_dev) g_dev->setBrightness(on ? pwmLevel(g_brightness) : 0);
+}
 
 uint32_t clock() { return g_clock != 0 ? g_clock : savedClock(); }
 

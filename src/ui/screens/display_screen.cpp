@@ -72,8 +72,8 @@ public:
         list_.place(area);
         int b = display::brightness();
         if (list_.button(0, 2).contains(x, y)) {
-            b = b > 10 ? b - 10 : 5;
-            display::setBrightness(static_cast<uint8_t>(b < 5 ? 5 : b));
+            b = b - 10 < 10 ? 10 : b - 10;  // never below 10% (the screen must stay visible)
+            display::setBrightness(static_cast<uint8_t>(b));
             return true;
         }
         if (list_.button(1, 2).contains(x, y)) {

@@ -262,10 +262,17 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - The splash screen now shows the two-tone logo too: the large logo is generated in three parts (body,
   left signal, right signal) so the two radio signals get the brand green and cyan, matching the README
   banner. `tools/assets/make_assets.py` splits the logo; the small status-bar logo stays one colour.
-- Screen **Power** (System -> Settings): **Restart** reboots the device, and **Power off** puts it in
-  deep sleep to save the battery - wake it by touching the screen (the touch controller's PEN interrupt)
-  or the RESET button. Deep sleep is not a true power-off (a small µA draw remains); a hardware
-  battery-cut switch is for that. Restart verified from the screen.
+- **Power** is now its own entry in the main menu (last, one tap away, not buried under System):
+  **Restart** reboots, **Power off** goes to deep sleep to save the battery (wake by a screen touch -
+  the touch PEN interrupt - or RESET), and **Auto power off** sleeps after inactivity. The auto-off
+  timeout is configurable (Never, 5, 15, 30, 60 min) and only fires when **idle on the menu** - any
+  open tool, or a running job, keeps the device awake, so it never interrupts an operation. The six
+  interfaces fit one menu page (slightly shorter rows). Deep sleep is not a true power-off (a small µA
+  draw remains); a hardware battery-cut switch is for that; and when the C5 is attached these commands
+  must act on both boards.
+- Fixed a brightness bug that made the device look dead: Power off saved brightness 0, so it booted
+  back to a black screen. Sleep now turns the backlight off without saving it (`display::setBacklight`),
+  and the saved brightness is clamped to at least 10 % at boot, so the screen can never come up dark.
 - Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
   the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
   on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo

@@ -5,6 +5,8 @@
 #include "ui/ui.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
+#include <esp_sleep.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -129,8 +131,9 @@ int rankIn(const char* const* order, int n, const char* name) {
     return 100;
 }
 int interfaceRank(const char* n) {
-    static const char* const kOrder[] = {"Wi-Fi", "Bluetooth", "Ethernet", "Utilities", "System"};
-    return rankIn(kOrder, 5, n);
+    static const char* const kOrder[] = {"Wi-Fi",     "Bluetooth", "Ethernet",
+                                         "Utilities", "System",    "Power"};
+    return rankIn(kOrder, 6, n);
 }
 int sectionRank(const char* n) {
     static const char* const kOrder[] = {"Scan",     "Attack",      "Defense",
@@ -206,6 +209,7 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Diagnostics") == 0) { iconName = "info"; colour = theme::kCyan; }
     else if (strcmp(name, "Storage") == 0) { iconName = "sd"; colour = theme::kWarning; }
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
+    else if (strcmp(name, "Power") == 0) { iconName = "battery"; colour = theme::kError; }
     else { iconName = "system"; colour = theme::kTextDim; }  // System and the rest
 }
 
@@ -699,10 +703,60 @@ void cmdLcd(int argc, const char* const argv[], Output& out, void*) {
     out.println("usage: lcd [test | id | probe | clock <MHz>]   (clock 0: back to the board profile)");
 }
 
+// ---- power save: auto deep sleep after inactivity -----------------------------------------------
+
+struct SleepPreset {
+    const char* label;
+    uint32_t seconds;
+};
+constexpr SleepPreset kSleepPresets[] = {
+    {"Never", 0}, {"5 min", 300}, {"15 min", 900}, {"30 min", 1800}, {"60 min", 3600},
+};
+constexpr int kSleepPresetCount = static_cast<int>(sizeof(kSleepPresets) / sizeof(kSleepPresets[0]));
+constexpr const char* kPowerPrefs = "power";
+int g_sleepPreset = 0;  // "Never" until loaded
+
+void loadSleep() {
+    Preferences p;
+    if (p.begin(kPowerPrefs, true)) {
+        g_sleepPreset = p.getInt("sleep", 0);
+        p.end();
+    }
+    if (g_sleepPreset < 0 || g_sleepPreset >= kSleepPresetCount) g_sleepPreset = 0;
+}
+
+void saveSleep() {
+    Preferences p;
+    if (p.begin(kPowerPrefs, false)) {
+        p.putInt("sleep", g_sleepPreset);
+        p.end();
+    }
+}
+
 }  // namespace
+
+void sleepNow() {
+    const int8_t irq = hal::board().touch.irq;
+    if (irq >= 0) esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(irq), 0);  // wake on a touch
+    display::setBacklight(false);  // backlight off WITHOUT saving the brightness (so it is kept on wake)
+    delay(400);                    // let the finger lift so it does not wake straight away
+    esp_deep_sleep_start();         // also wakes on the RESET button
+}
+
+int sleepPresetCount() { return kSleepPresetCount; }
+int sleepPreset() { return g_sleepPreset; }
+const char* sleepPresetLabel(int i) {
+    return (i >= 0 && i < kSleepPresetCount) ? kSleepPresets[i].label : "";
+}
+void cycleSleepPreset() {
+    g_sleepPreset = (g_sleepPreset + 1) % kSleepPresetCount;
+    saveSleep();
+    g_lastContact = millis();  // start the new timer fresh
+}
 
 bool begin() {
     if (!display::begin()) return false;
+    loadSleep();
     buildMenu();
     g_mode = Mode::Splash;
     g_splashUntil = millis() + kSplashMs;
@@ -731,6 +785,15 @@ void loop() {
     if (now - g_lastTouchPoll >= kTouchPollMs) {
         g_lastTouchPoll = now;
         pollTouch(now);
+    }
+    // Auto deep sleep after inactivity (power save), unless set to "Never". Inactivity means: on the
+    // menu (no tool open) and no touch for the timeout. An open tool screen, or a running job, keeps it
+    // awake - it never interrupts an operation. A touch resets the timer.
+    if (g_mode != Mode::Menu || busy) g_lastContact = now;
+    const uint32_t sleepSecs = kSleepPresets[g_sleepPreset].seconds;
+    if (sleepSecs > 0 && g_mode == Mode::Menu && !busy &&
+        static_cast<uint32_t>(now - g_lastContact) >= sleepSecs * 1000) {
+        sleepNow();
     }
     if (g_mode == Mode::Splash && static_cast<int32_t>(now - g_splashUntil) >= 0) showMenu();
     if (g_mode == Mode::Screen && g_screen != nullptr) {
