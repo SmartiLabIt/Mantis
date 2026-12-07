@@ -24,7 +24,7 @@ namespace tools {
 
 namespace {
 
-constexpr int kMaxTools = 32;
+constexpr int kMaxTools = 48;
 
 struct Entry {
     Tool* tool;

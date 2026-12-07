@@ -18,6 +18,8 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `ethernet` | Wired | W5500 Ethernet (SPI) | `eth` | [ethernet.md](ethernet.md) |
 | `ethhosts` | Wired | W5500 Ethernet (SPI) | `ethhosts` | [ethhosts.md](ethhosts.md) |
 | `ethscan` | Wired | W5500 Ethernet (SPI) | `ethscan` | [ethscan.md](ethscan.md) |
+| `arpmitm` | Wired | W5500 Ethernet (**transmits**) | `mitm` | [arpmitm.md](arpmitm.md) |
+| `arpwatch` | Wired | W5500 Ethernet (SPI) | `arpwatch` | [arpwatch.md](arpwatch.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `beacon` | Bluetooth | Bluetooth LE | `beacon` | [beacon.md](beacon.md) |
 | `gatt` | Bluetooth | Bluetooth LE (**connects**) | `gatt` | [gatt.md](gatt.md) |
@@ -39,8 +41,8 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 
 On boards with a display, each tool can also have a screen in the menu: see [ui.md](../ui.md).
 
-Most tools only **listen**; the `deauth` tool **transmits**, for authorized testing of your own
-networks. See [responsible use](../responsible-use.md).
+Most tools only **listen**; the `deauth` tool (Wi-Fi) and `arpmitm` tool (wired) **transmit**, for
+targeted, authorized testing of your own networks. See [responsible use](../responsible-use.md).
 
 Tools planned for the next steps: wired network tools with a W5500 Ethernet module, 2.4 GHz
 spectrum view with the nRF24L01+. Each one gets its page here when it is published.

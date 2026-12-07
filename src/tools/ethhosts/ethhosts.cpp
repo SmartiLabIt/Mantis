@@ -68,7 +68,7 @@ void record(const uint8_t ip[4], const uint8_t mac[6]) {
     }
 }
 
-ethl2::Action tap(const uint8_t* frame, uint32_t len, void*) {
+ethl2::Action tap(uint8_t* frame, uint32_t len, void*) {
     if (g_capturing) {
         arp::View v;
         if (arp::parse(frame, len, v)) record(v.senderIp, v.senderMac);

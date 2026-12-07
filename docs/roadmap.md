@@ -102,7 +102,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | LLDP / CDP: which switch and which port you are on | planned |
 | Host discovery: ARP sweep (IP + MAC of the hosts up) | done |
 | Service discovery: mDNS, SSDP, NetBIOS | planned |
-| Targeted ARP man-in-the-middle of one host (your network), with its detection | next |
+| Targeted ARP man-in-the-middle of one host (your network), relay and heal | done |
+| ARP man-in-the-middle detection (a known IP's MAC changes, one MAC many IPs) | done |
 | Port scan of a host (your network or authorized) | done |
 | Packet capture of the wire (PCAP) | planned |
 
