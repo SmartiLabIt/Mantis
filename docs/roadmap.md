@@ -101,7 +101,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Link and IP info (DHCP, gateway, DNS) | done |
 | LLDP / CDP: which switch and which port you are on | done |
 | Host discovery: ARP sweep (IP + MAC of the hosts up) | done |
-| Service discovery: mDNS, SSDP, NetBIOS | planned |
+| Service discovery: mDNS (devices by the services they announce) | done |
+| Service discovery: SSDP / UPnP, NetBIOS names | planned |
 | Targeted ARP man-in-the-middle of one host (your network), relay and heal | done |
 | ARP man-in-the-middle detection (a known IP's MAC changes, one MAC many IPs) | done |
 | Port scan of a host (your network or authorized) | done |
