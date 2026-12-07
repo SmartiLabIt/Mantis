@@ -28,10 +28,27 @@ WIDTH, HEIGHT = 420, 326
 LETTER_SPACING = 0.02  # of the font size, as on smartilab.it
 
 THEMES = {
-    # Mantis green; text and accent of smartilab.it (dark / light theme)
-    "dark": {"mantis": "#BBFA15", "text": "#E6EDF5", "accent": "#22D3EE"},
-    "light": {"mantis": "#557A00", "text": "#0F1A2A", "accent": "#0891B2"},
+    # Text and accent of smartilab.it; the logo body light/dark with the two radio signals in the
+    # brand green and cyan - the two radios of the two-board design (dark / light theme).
+    "dark": {"mantis": "#BBFA15", "text": "#E6EDF5", "accent": "#22D3EE",
+             "logoBody": "#E6EDF5", "sigL": "#BBFA15", "sigR": "#22D3EE"},
+    "light": {"mantis": "#557A00", "text": "#0F1A2A", "accent": "#0891B2",
+              "logoBody": "#0F1A2A", "sigL": "#557A00", "sigR": "#0891B2"},
 }
+
+
+def split_logo(d):
+    """Split the logo path into (body, left-signal, right-signal): the two radio-wave arcs at the top
+    of the mark, left and right, and the mantis body below."""
+    body, left, right = [], [], []
+    for p in re.findall(r"M[^Z]*Z", d):
+        m = re.match(r"M(-?\d+\.?\d*) (-?\d+\.?\d*)", p)
+        x0, y0 = float(m.group(1)), float(m.group(2))
+        if y0 < 400:  # the radio-wave arcs sit at the top
+            (left if x0 < 566 else right).append(p)
+        else:
+            body.append(p)
+    return "".join(body), "".join(left), "".join(right)
 
 
 class TextPaths:
@@ -71,6 +88,7 @@ def main():
     name_w = text.width("SmartiLab", by_size)
     by_x = (WIDTH - (by_w + name_w)) / 2
     logo_scale = logo_size / logo_box[2]
+    body_d, left_d, right_d = split_logo(logo_d)
 
     OUT.mkdir(parents=True, exist_ok=True)
     for theme, colors in THEMES.items():
@@ -79,8 +97,11 @@ def main():
             f'width="{WIDTH}" height="{HEIGHT}" role="img" aria-label="Mantis by SmartiLab">',
             "  <title>Mantis by SmartiLab</title>",
             f'  <path fill="{colors["mantis"]}" d="{text.path("MANTIS", title_size, (WIDTH - title_w) / 2, 66)}"/>',
-            f'  <path fill="{colors["mantis"]}" fill-rule="evenodd" '
-            f'transform="translate({(WIDTH - logo_size) / 2:.1f} 92) scale({logo_scale:.6f})" d="{logo_d}"/>',
+            f'  <g transform="translate({(WIDTH - logo_size) / 2:.1f} 92) scale({logo_scale:.6f})">',
+            f'    <path fill="{colors["logoBody"]}" fill-rule="evenodd" d="{body_d}"/>',
+            f'    <path fill="{colors["sigL"]}" fill-rule="evenodd" d="{left_d}"/>',
+            f'    <path fill="{colors["sigR"]}" fill-rule="evenodd" d="{right_d}"/>',
+            f'  </g>',
             f'  <path fill="{colors["text"]}" d="{text.path("by ", by_size, by_x, 312)}"/>',
             f'  <path fill="{colors["accent"]}" d="{text.path("SmartiLab", by_size, by_x + by_w + LETTER_SPACING * by_size, 312)}"/>',
             "</svg>",

@@ -242,3 +242,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   Verified on the ESP32-S3 Nano: SSDP found the UPnP devices including the router.
 - Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
   and healed on stop; the watch learned the bindings with no false alert.
+- Branding: the two radio signals above the mantis in the logo are now drawn in the two radio colours -
+  the brand green and cyan - for the two-board design (one 2.4 GHz radio on the ESP32-S3, a 5 GHz radio
+  on the ESP32-C5). The README banners carry it, with a new standalone two-tone logo
+  (`assets/logo/mantis-signal.svg`) and a "Two boards, two radios" section. The device splash is
+  unchanged (its logo is a single-colour alpha map). `tools/assets/make_banner.py` splits the logo for
+  it.
