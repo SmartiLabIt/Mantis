@@ -101,7 +101,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Link and IP info (DHCP, gateway, DNS) | done |
 | LLDP / CDP: which switch and which port you are on | planned |
 | Device discovery: ARP, mDNS, SSDP, NetBIOS | planned |
-| Port scan of a host (your network or authorized) | planned |
+| Port scan of a host (your network or authorized) | done |
 | Packet capture of the wire (PCAP) | planned |
 
 ## Capture, data and sensors

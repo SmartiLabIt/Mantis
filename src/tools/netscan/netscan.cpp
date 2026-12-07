@@ -7,9 +7,6 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <lwip/sockets.h>
 
 #include <cstdio>
 #include <cstring>
@@ -19,6 +16,7 @@
 #include "core/wifi_radio.h"
 #include "hal/hal.h"
 #include "mantis_ports.h"
+#include "net/portscan.h"
 
 namespace mantis {
 
@@ -71,45 +69,6 @@ void netStop() {
 
 bool isZero(const uint8_t ip[4]) {
     return (ip[0] | ip[1] | ip[2] | ip[3]) == 0;
-}
-
-// A raw non-blocking TCP connect to one port, so we control the timeout and do not trip the
-// Arduino client's error logging on every closed port. Returns true if the port is open.
-//   - connect succeeds          -> open
-//   - connection refused (RST)  -> closed (host up), not open
-//   - nothing within the timeout -> filtered or host down, not open
-bool probePort(const uint8_t ip[4], uint16_t port, int timeoutMs) {
-    const int s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s < 0) return false;
-    ::fcntl(s, F_SETFL, ::fcntl(s, F_GETFL, 0) | O_NONBLOCK);
-
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    addr.sin_addr.s_addr =
-        htonl(((uint32_t)ip[0] << 24) | ((uint32_t)ip[1] << 16) | ((uint32_t)ip[2] << 8) | ip[3]);
-
-    bool open = false;
-    const int r = ::connect(s, (struct sockaddr*)&addr, sizeof(addr));
-    if (r == 0) {
-        open = true;  // connected straight away
-    } else if (errno == EINPROGRESS) {
-        fd_set wset;
-        FD_ZERO(&wset);
-        FD_SET(s, &wset);
-        struct timeval tv;
-        tv.tv_sec = timeoutMs / 1000;
-        tv.tv_usec = (timeoutMs % 1000) * 1000;
-        if (::select(s + 1, nullptr, &wset, nullptr, &tv) > 0) {
-            int err = 0;
-            socklen_t len = sizeof(err);
-            ::getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
-            open = (err == 0);
-        }
-    }
-    ::close(s);
-    return open;
 }
 
 }  // namespace
@@ -209,13 +168,7 @@ int scanHost(const uint8_t ip[4], char* status, size_t statusSize) {
         return -1;
     }
     for (int i = 0; i < 4; ++i) g_target[i] = ip[i];
-    g_openCount = 0;
-    const int n = ports::commonCount();
-    for (int i = 0; i < n && g_openCount < (int)(sizeof(g_open) / sizeof(g_open[0])); ++i) {
-        const uint16_t port = ports::kCommon[i];
-        if (probePort(ip, port, kProbeMs)) g_open[g_openCount++] = port;
-        delay(1);
-    }
+    g_openCount = portscan::scanCommon(ip, g_open, (int)(sizeof(g_open) / sizeof(g_open[0])), kProbeMs);
     char msg[48];
     snprintf(msg, sizeof(msg), "%d open port%s on %u.%u.%u.%u", g_openCount,
              g_openCount == 1 ? "" : "s", ip[0], ip[1], ip[2], ip[3]);
