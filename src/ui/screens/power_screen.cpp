@@ -8,6 +8,7 @@
 #include <esp_sleep.h>
 
 #include "core/log.h"
+#include "hal/hal.h"
 #include "ui/display.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
@@ -32,13 +33,13 @@ public:
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
         draw::wrapped(g, "Restart reboots the device. Power off puts it in deep sleep to save the "
-                         "battery - press the RESET button to wake it.",
+                         "battery - tap the screen or press RESET to wake it.",
                       x, y, static_cast<int16_t>(area.w - 2 * x), 18);
 
         draw::button(g, restartBtn(area), "Restart");
         drawCaption(g, restartBtn(area), "Reboot now");
         draw::button(g, powerBtn(area), "Power off");
-        drawCaption(g, powerBtn(area), "Deep sleep - RESET to wake");
+        drawCaption(g, powerBtn(area), "Deep sleep - tap or RESET to wake");
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -50,10 +51,14 @@ public:
         }
         if (powerBtn(area).contains(x, y)) {
             MLOGI("power", "power off (deep sleep) from the screen");
+            // Wake when the screen is touched (the touch controller's PEN interrupt pulls it low), or
+            // on the RESET button.
+            const int8_t irq = hal::board().touch.irq;
+            if (irq >= 0) esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(irq), 0);
             display::setBrightness(0);  // backlight off
-            delay(60);
-            esp_deep_sleep_start();  // wakes on the RESET button
-            return true;             // not reached
+            delay(400);                 // let the finger lift so it does not wake straight away
+            esp_deep_sleep_start();      // wakes on a touch, or RESET
+            return true;                 // not reached
         }
         return false;
     }
