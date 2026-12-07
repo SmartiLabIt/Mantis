@@ -6,11 +6,15 @@
 </p>
 
 <p align="center">
-  An open-source Wi-Fi, Bluetooth and wired-network security tool for ESP32 boards.<br>
-  It scans and monitors Wi-Fi (2.4 and 5 GHz) and Bluetooth, captures traffic to PCAP for
-  Wireshark, runs authorized deauthentication and WPA-handshake tests, tracks devices and BLE
-  tags, detects common attacks, runs a honeypot, maps networks by GPS, connects to wired
-  networks over Ethernet, and reads RFID and NFC tags.
+  An open-source Wi-Fi, Bluetooth and wired-network security tool for ESP32 boards.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-A0D65A?style=for-the-badge" alt="GPL-3.0">
+  <img src="https://img.shields.io/badge/ESP32--S3%20%7C%20ESP32--C5-1A1A1A?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-S3 and ESP32-C5">
+  <img src="https://img.shields.io/badge/Wi--Fi-2.4%20%2B%205%20GHz-2EA44F?style=for-the-badge" alt="Wi-Fi 2.4 and 5 GHz">
+  <img src="https://img.shields.io/badge/Bluetooth-LE-0A7BD6?style=for-the-badge&logo=bluetooth&logoColor=white" alt="Bluetooth LE">
+  <img src="https://img.shields.io/badge/PlatformIO-build-F5822A?style=for-the-badge&logo=platformio&logoColor=white" alt="PlatformIO">
 </p>
 
 <p align="center">
@@ -20,13 +24,21 @@
   <a href="https://smartilab.it">SmartiLab</a>
 </p>
 
+<p align="center">
+  <img src="assets/demo.gif" width="300" alt="Mantis menus: Wi-Fi, Bluetooth and wired-network tools on an ESP32-S3">
+</p>
+
+<p align="center">
+  <sub><i>The on-device menus, captured over USB from an ESP32-S3 Nano.</i></sub>
+</p>
+
 ---
 
-> **Status: early development.** The core is in place: hardware abstraction layer, board
-> profiles, serial console, colour touch display, SD card, clock and battery, and the radio
-> tools: Wi-Fi and Bluetooth scanners, packet monitor with attack detection and capture. More
-> arrive step by step, each one tested on real hardware before it is published.
-> See [CHANGES.md](CHANGES.md).
+> **Status: early development.** The core is in place — hardware abstraction layer, board
+> profiles, serial console, colour touch display, SD card, clock and battery — along with the
+> radio tools: Wi-Fi and Bluetooth scanners, packet monitor with attack detection and capture,
+> and the first wired-network tools over Ethernet. More arrive step by step, each one tested on
+> real hardware before it is published. See [CHANGES.md](CHANGES.md).
 
 ## What Mantis is
 
@@ -37,16 +49,86 @@ unexpected access points or trackers.
 
 It runs on several ESP32 boards through a hardware abstraction layer: the same firmware
 builds for an ESP32-S3 and for an ESP32-C5, the latter with **5 GHz Wi-Fi**. External parts
-(display, SD card, battery, real-time clock, radio modules, sensors) are optional and are
-detected from the board profile.
+(display, SD card, battery, real-time clock, radio modules, Ethernet, sensors) are optional and
+are detected from the board profile.
 
-Mantis mostly **listens**. One tool, the deauth tool, **transmits** deauthentication frames, for
+Mantis mostly **listens**. One tool, the deauth tool, **transmits** deauthentication frames for
 the standard Wi-Fi audit of networks you own or are authorized to test (802.11w test, handshake
 capture). It never jams, never deauthenticates indiscriminately, and never floods the air: the
 line is a target you are allowed to test, not the whole band. See
 [Responsible use](docs/responsible-use.md).
 
-## Features
+## Highlights
+
+<table>
+<tr>
+<td width="33%" valign="top">
+🟩 <strong>Wi-Fi scanner</strong><br>
+<sub>SSID, channel, encryption and signal — 2.4 and 5 GHz (5 GHz on the ESP32-C5).</sub>
+</td>
+<td width="33%" valign="top">
+🟩 <strong>Channel &amp; signal</strong><br>
+<sub>2.4 GHz congestion, and one access point's signal watched over time.</sub>
+</td>
+<td width="33%" valign="top">
+🟥 <strong>Packet monitor</strong><br>
+<sub>Per-channel traffic, capture to SD in PCAP format for Wireshark.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+🟥 <strong>Deauth &amp; handshake</strong><br>
+<sub>Authorized WPA-handshake / PMKID capture on your own networks.</sub>
+</td>
+<td valign="top">
+🟪 <strong>Attack detection</strong><br>
+<sub>Deauth flood, evil twin, karma access point, beacon flood.</sub>
+</td>
+<td valign="top">
+🟪 <strong>Honeypot</strong><br>
+<sub>A decoy access point that logs who tries to connect.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+🟦 <strong>Bluetooth LE scanner</strong><br>
+<sub>Devices nearby, and their services over a GATT connection.</sub>
+</td>
+<td valign="top">
+🟦 <strong>Tracker detection</strong><br>
+<sub>AirTag, SmartTag, Tile, Chipolo and Google Find My tags.</sub>
+</td>
+<td valign="top">
+🟦 <strong>Flipper spotting</strong><br>
+<sub>Finds Flipper Zero units advertising nearby.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+🟧 <strong>Wired Ethernet</strong><br>
+<sub>A W5500 module brings up the link and gets an address by DHCP.</sub>
+</td>
+<td valign="top">
+🟧 <strong>Network scan</strong><br>
+<sub>Join a network, read the link, scan a host's open ports.</sub>
+</td>
+<td valign="top">
+🟨 <strong>Touch UI · SD · clock</strong><br>
+<sub>2.8" colour touch display, SD card, real-time clock and battery.</sub>
+</td>
+</tr>
+</table>
+
+## Supported boards
+
+| Board | Chip | Radios | Status | Guide |
+|-------|------|--------|--------|-------|
+| **ESP32-S3 Nano N16R8** | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Reference board | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
+| **ESP32-C5 mini boards** | ESP32-C5, 1 core | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Builds; pin map in progress | [esp32c5](docs/boards/esp32c5.md) |
+
+Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
+
+## Full feature list
 
 | Feature | Status |
 |---------|--------|
@@ -59,28 +141,26 @@ line is a target you are allowed to test, not the whole band. See
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |
 | Wi-Fi device tracker: client devices, what they join and the networks they look for | Available |
 | Find an access point by its signal (locate); probe-request logger | Available |
+| Channel congestion and one access point's signal over time | Available |
+| Hidden-SSID reveal from the frames that carry the name | Available |
 | Bluetooth LE scanner with tracker detection (AirTag and Find My, SmartTag, Tile, Chipolo, Google Find My) | Available |
+| Bluetooth GATT: connect to a device and list its services | Available |
+| Flipper Zero and SmartiLab-device spotting | Available |
 | Battery level in the status bar, check of the divider wiring | Available |
 | Real-time clock (DS3231), date, time and time zone set from the touch screen | Available |
-| 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
 | Packet monitor per channel, capture to SD card in PCAP format with radiotap (Wireshark) | Available |
 | Attack detection: deauth flood, evil twin, karma access point, beacon flood | Available |
-| Deauthentication and WPA-handshake capture, for authorized testing of your own networks | Available |
-| Wired network tools with a W5500 Ethernet module | Planned |
+| Deauthentication and WPA-handshake / PMKID capture, for authorized testing of your own networks | Available |
+| Honeypot: decoy access point that logs connection attempts | Available |
+| Wired Ethernet with a W5500 module: link state and DHCP address | Available |
+| Network scan: join a network, read the link, scan a host's open ports | Available |
+| More wired tools: device discovery, port scan over the wire, PCAP of the wire | Planned |
+| 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
 | RFID: read and identify tags | Planned |
 | NFC: read and identify tags | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
 | GPS logging of networks (wardriving) | Planned |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
-
-## Supported boards
-
-| Board | Chip | Radios | Status | Guide |
-|-------|------|--------|--------|-------|
-| ESP32-S3 Nano N16R8 | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Reference board | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
-| ESP32-C5 mini boards | ESP32-C5, 1 core | Wi-Fi 6 2.4 + 5 GHz, BLE 5 | Builds; pin map in progress | [esp32c5](docs/boards/esp32c5.md) |
-
-Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 
 ## Quick start
 
