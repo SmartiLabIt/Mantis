@@ -133,7 +133,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | TOTP two-factor codes (uses the real-time clock) | planned |
 | GPIO control and UART bridge | planned |
-| Hex view of a file on the card | planned |
+| Hex view of a file on the card | done |
 | QR code on screen (share the honeypot details or a handoff) | planned |
 
 ## Platform
