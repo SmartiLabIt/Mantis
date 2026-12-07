@@ -38,6 +38,9 @@ void calibrateTouch();
 // Backlight 0..100 %, kept across restarts.
 void setBrightness(uint8_t percent);
 uint8_t brightness();
+// Turn the backlight on or off without saving the level (for deep sleep): the screen comes back as it
+// was on wake, and a sleep never leaves the saved brightness at 0.
+void setBacklight(bool on);
 
 // SPI clock of the panel in use, in Hz: the one of the board profile, unless another one was saved.
 uint32_t clock();

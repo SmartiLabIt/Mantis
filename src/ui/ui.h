@@ -18,4 +18,12 @@ void addCommands(CommandTable& commands);
 // Touch, refresh, screens. Never blocks.
 void loop();
 
+// Power: deep sleep now (wakes on a touch or RESET), and the auto-sleep-after-inactivity setting (a
+// list of presets, "Never" first), used by the Power screen. The loop() sleeps on its own when idle.
+void sleepNow();
+int sleepPresetCount();
+int sleepPreset();
+const char* sleepPresetLabel(int i);
+void cycleSleepPreset();
+
 }  // namespace mantis::ui
