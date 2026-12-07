@@ -94,10 +94,22 @@ def subpaths(data):
     return polygons
 
 
-def render_logo(width):
-    """The logo `width` pixels wide, as a Pillow 'L' image: 255 = logo, 0 = empty."""
+def logo_group(polygon):
+    """Which part of the mark a subpath belongs to, by its start point: the radio-wave arcs sit at the
+    top (y < 400), left or right; everything else is the body."""
+    x0, y0 = polygon[0]
+    if y0 < 400:
+        return "left" if x0 < 566 else "right"
+    return "body"
+
+
+def render_logo(width, group=None):
+    """The logo `width` pixels wide, as a Pillow 'L' image: 255 = logo, 0 = empty. With `group` one of
+    "body", "left", "right", only that part is drawn, on the full-size canvas so the parts overlay."""
     view_box, data = read_svg()
     polygons = subpaths(data)
+    if group is not None:
+        polygons = [p for p in polygons if logo_group(p) == group]
     height = round(width * view_box[3] / view_box[2])
     big_w, big_h = width * SUPERSAMPLE, height * SUPERSAMPLE
     sx, sy = big_w / view_box[2], big_h / view_box[3]
@@ -206,8 +218,13 @@ def main():
         "",
         "namespace mantis::ui::assets {",
     ]
-    for name, width in LOGO_SIZES.items():
-        lines += alpha_block(f"Logo{name}", render_logo(width), f"Logo, {width} px")
+    # The large logo (splash) in three parts, so the two radio signals get the two radio colours; the
+    # small logo (status bar) stays one piece, coloured at run time.
+    big = LOGO_SIZES["Large"]
+    lines += alpha_block("LogoLargeBody", render_logo(big, "body"), f"Logo body, {big} px")
+    lines += alpha_block("LogoLargeSignalL", render_logo(big, "left"), f"Logo left signal, {big} px")
+    lines += alpha_block("LogoLargeSignalR", render_logo(big, "right"), f"Logo right signal, {big} px")
+    lines += alpha_block("LogoSmall", render_logo(LOGO_SIZES["Small"]), f"Logo, {LOGO_SIZES['Small']} px")
     write("logo.h", lines + ["", "}  // namespace mantis::ui::assets"])
 
     lines = HEADER + [
