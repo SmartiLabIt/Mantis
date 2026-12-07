@@ -58,6 +58,16 @@ capture). It never jams, never deauthenticates indiscriminately, and never flood
 line is a target you are allowed to test, not the whole band. See
 [Responsible use](docs/responsible-use.md).
 
+## Two boards, two radios
+
+Mantis is built to run across two boards: the **ESP32-S3** drives the display, the SD card and the
+interface and holds one 2.4 GHz Wi-Fi / Bluetooth radio, while the **ESP32-C5** adds a second radio
+with **5 GHz** Wi-Fi, linked to the S3 over SPI and UART. Two radios working at the same time reach
+what one radio cannot: watch one band while acting on another, follow a target on one channel while
+scanning on the other, or cover 2.4 and 5 GHz together. The two radio signals above the mantis in
+the logo stand for this. Each board also runs the firmware on its own. See
+[the dual-radio plan](docs/architecture-dual-radio.md).
+
 ## Highlights
 
 <table>
