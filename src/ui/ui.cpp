@@ -133,9 +133,10 @@ int interfaceRank(const char* n) {
     return rankIn(kOrder, 4, n);
 }
 int sectionRank(const char* n) {
-    static const char* const kOrder[] = {"Scan", "Attack", "Defense"};
+    static const char* const kOrder[] = {"Scan",     "Attack",      "Defense",
+                                          "Settings", "Diagnostics", "Storage", "Utilities"};
     if (n[0] == '\0') return 50;  // tools with no function go between the named ones and the unknown
-    return rankIn(kOrder, 3, n);
+    return rankIn(kOrder, 7, n);
 }
 
 void buildMenu() {
@@ -201,6 +202,10 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Scan") == 0) { iconName = "search"; colour = theme::kAccent; }
     else if (strcmp(name, "Attack") == 0) { iconName = "attack"; colour = theme::kError; }
     else if (strcmp(name, "Defense") == 0) { iconName = "shield"; colour = theme::kCyan; }
+    else if (strcmp(name, "Settings") == 0) { iconName = "system"; colour = theme::kBlue; }
+    else if (strcmp(name, "Diagnostics") == 0) { iconName = "info"; colour = theme::kCyan; }
+    else if (strcmp(name, "Storage") == 0) { iconName = "sd"; colour = theme::kWarning; }
+    else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
     else { iconName = "system"; colour = theme::kTextDim; }  // System and the rest
 }
 

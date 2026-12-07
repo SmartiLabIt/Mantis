@@ -24,7 +24,8 @@ public:
     const char* subtitle() const override { return "Chip, memory, firmware"; }
     const char* shortTitle() const override { return "System"; }
     const char* icon() const override { return "info"; }
-    uint16_t order() const override { return 900; }
+    const char* section() const override { return "Diagnostics"; }
+    uint16_t order() const override { return 10; }
 
     void enter() override { last_ = 0; }
 
