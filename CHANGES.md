@@ -194,3 +194,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   to be unmounted first, frees the host, and `eth down` hands it back so the card can mount again. A
   failed bring-up cleans up instead of leaving the bus half-initialised. Tested end to end: link up
   at 100 Mbps with a DHCP address, and the card mounts again after the link is brought down.
+- Tool `ethscan`, command `ethscan`, screen **Port scan** (Ethernet -> Scan): the wired counterpart
+  of the Wi-Fi network scan. Once the link is up it port-scans one host - the gateway by default, or
+  an address given on the console - for the common service ports and reports the open ones by name.
+  It brings the link up if needed (unmount the SD card first, shared bus) and scans one host, not the
+  subnet, connecting only to see which ports answer. The TCP probe is now shared code (`net/portscan`)
+  used by both the Wi-Fi and the wired scanner; the port list stays in `lib/MantisCore` (`mantis_ports`).
