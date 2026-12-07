@@ -100,7 +100,9 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | Link and IP info (DHCP, gateway, DNS) | done |
 | LLDP / CDP: which switch and which port you are on | planned |
-| Device discovery: ARP, mDNS, SSDP, NetBIOS | planned |
+| Host discovery: ARP sweep (IP + MAC of the hosts up) | done |
+| Service discovery: mDNS, SSDP, NetBIOS | planned |
+| Targeted ARP man-in-the-middle of one host (your network), with its detection | next |
 | Port scan of a host (your network or authorized) | done |
 | Packet capture of the wire (PCAP) | planned |
 

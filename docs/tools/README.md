@@ -16,6 +16,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `hidden` | Wi-Fi | Wi-Fi | `hidden` | [hidden.md](hidden.md) |
 | `netscan` | Wi-Fi | Wi-Fi (joins a network) | `netscan` | [netscan.md](netscan.md) |
 | `ethernet` | Wired | W5500 Ethernet (SPI) | `eth` | [ethernet.md](ethernet.md) |
+| `ethhosts` | Wired | W5500 Ethernet (SPI) | `ethhosts` | [ethhosts.md](ethhosts.md) |
 | `ethscan` | Wired | W5500 Ethernet (SPI) | `ethscan` | [ethscan.md](ethscan.md) |
 | `blescan` | Bluetooth | Bluetooth LE | `ble` | [blescan.md](blescan.md) |
 | `beacon` | Bluetooth | Bluetooth LE | `beacon` | [beacon.md](beacon.md) |
