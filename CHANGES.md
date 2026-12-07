@@ -221,5 +221,13 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   on a second device to catch a man-in-the-middle. The decision is in `lib/MantisCore`
   (`mantis_arpwatch`), with host tests (`test/test_arpwatch`).
 - The tool registry held 32 tools; raised to 48 so the new wired tools register (there are now 33).
+- Tool `lldp`, command `lldp`, screen **Neighbor** (Ethernet -> Scan): which switch and port you are
+  plugged into, from the LLDP (802.1AB) or CDP frame a managed switch announces itself with - the
+  switch name, the port, the VLAN and the management address. Passive. The W5500 is switched to
+  receive-all-frames mode while listening so the multicast reaches it (`net/ethl2` gained a
+  promiscuous control), and the frames are parsed in `lib/MantisCore` (`mantis_lldp`) with host tests
+  (`test/test_lldp`). An unmanaged switch sends nothing, so it stays on "listening" with a frame
+  counter that confirms the link is live. Verified on the ESP32-S3 Nano: promiscuous capture brings
+  the frames in (the counter climbs); the parser passes its tests.
 - Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
   and healed on stop; the watch learned the bindings with no false alert.

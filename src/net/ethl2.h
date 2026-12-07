@@ -35,4 +35,8 @@ void setTap(TapFn cb, void* ctx);
 // Put a raw Ethernet frame on the wire. Returns false if the driver is not ready or transmit failed.
 bool send(const uint8_t* frame, size_t len);
 
+// Receive all frames, not only our own and broadcast (for multicast capture - LLDP, CDP). Turn it off
+// again when done. Returns false if the driver is not ready.
+bool setPromiscuous(bool on);
+
 }  // namespace mantis::ethl2
