@@ -129,14 +129,14 @@ int rankIn(const char* const* order, int n, const char* name) {
     return 100;
 }
 int interfaceRank(const char* n) {
-    static const char* const kOrder[] = {"Wi-Fi", "Bluetooth", "Ethernet", "System"};
-    return rankIn(kOrder, 4, n);
+    static const char* const kOrder[] = {"Wi-Fi", "Bluetooth", "Ethernet", "Utilities", "System"};
+    return rankIn(kOrder, 5, n);
 }
 int sectionRank(const char* n) {
     static const char* const kOrder[] = {"Scan",     "Attack",      "Defense",
-                                          "Settings", "Diagnostics", "Storage", "Utilities"};
+                                          "Settings", "Diagnostics", "Storage"};
     if (n[0] == '\0') return 50;  // tools with no function go between the named ones and the unknown
-    return rankIn(kOrder, 7, n);
+    return rankIn(kOrder, 6, n);
 }
 
 void buildMenu() {
