@@ -54,4 +54,10 @@ bool send(const uint8_t* frame, size_t len) {
     return esp_eth_transmit(ETH.handle(), const_cast<uint8_t*>(frame), len) == ESP_OK;
 }
 
+bool setPromiscuous(bool on) {
+    if (ETH.handle() == nullptr) return false;
+    bool v = on;
+    return esp_eth_ioctl(ETH.handle(), ETH_CMD_S_PROMISCUOUS, &v) == ESP_OK;
+}
+
 }  // namespace mantis::ethl2

@@ -17,6 +17,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `netscan` | Wi-Fi | Wi-Fi (joins a network) | `netscan` | [netscan.md](netscan.md) |
 | `ethernet` | Wired | W5500 Ethernet (SPI) | `eth` | [ethernet.md](ethernet.md) |
 | `ethhosts` | Wired | W5500 Ethernet (SPI) | `ethhosts` | [ethhosts.md](ethhosts.md) |
+| `lldp` | Wired | W5500 Ethernet (SPI) | `lldp` | [lldp.md](lldp.md) |
 | `ethscan` | Wired | W5500 Ethernet (SPI) | `ethscan` | [ethscan.md](ethscan.md) |
 | `arpmitm` | Wired | W5500 Ethernet (**transmits**) | `mitm` | [arpmitm.md](arpmitm.md) |
 | `arpwatch` | Wired | W5500 Ethernet (SPI) | `arpwatch` | [arpwatch.md](arpwatch.md) |

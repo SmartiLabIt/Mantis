@@ -99,7 +99,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Tool | Status |
 |------|--------|
 | Link and IP info (DHCP, gateway, DNS) | done |
-| LLDP / CDP: which switch and which port you are on | planned |
+| LLDP / CDP: which switch and which port you are on | done |
 | Host discovery: ARP sweep (IP + MAC of the hosts up) | done |
 | Service discovery: mDNS, SSDP, NetBIOS | planned |
 | Targeted ARP man-in-the-middle of one host (your network), relay and heal | done |
