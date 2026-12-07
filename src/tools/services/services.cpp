@@ -6,6 +6,9 @@
 
 #include <Arduino.h>
 #include <ESPmDNS.h>
+#include <errno.h>
+#include <lwip/sockets.h>
+#include <strings.h>
 
 #include <cstdio>
 #include <cstring>
@@ -13,6 +16,7 @@
 #include "core/log.h"
 #include "core/tool.h"
 #include "hal/hal.h"
+#include "mantis_netbios.h"
 #include "tools/ethernet/ethernet.h"
 
 namespace mantis {
@@ -65,6 +69,111 @@ bool add(const char* name, const char* label, const IPAddress& ip, uint16_t port
     return true;
 }
 
+uint32_t ip32(const uint8_t ip[4]) {
+    return ((uint32_t)ip[0] << 24) | ((uint32_t)ip[1] << 16) | ((uint32_t)ip[2] << 8) | ip[3];
+}
+
+int udpSocket(int timeoutMs) {
+    const int s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s < 0) return -1;
+    struct timeval tv;
+    tv.tv_sec = timeoutMs / 1000;
+    tv.tv_usec = (timeoutMs % 1000) * 1000;
+    ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    return s;
+}
+
+IPAddress fromNet(uint32_t netOrderAddr) {
+    const uint32_t a = ntohl(netOrderAddr);
+    return IPAddress((a >> 24) & 0xFF, (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF);
+}
+
+// Copy the value of an HTTP-style header line (case-insensitive key) from an SSDP response.
+void header(const char* resp, const char* key, char* out, size_t cap) {
+    out[0] = '\0';
+    const size_t klen = strlen(key);
+    for (const char* line = resp; line && *line;) {
+        if (strncasecmp(line, key, klen) == 0) {
+            const char* p = line + klen;
+            while (*p == ' ' || *p == ':') ++p;
+            size_t n = 0;
+            while (p[n] && p[n] != '\r' && p[n] != '\n' && n + 1 < cap) ++n;
+            memcpy(out, p, n);
+            out[n] = '\0';
+            return;
+        }
+        const char* nl = strchr(line, '\n');
+        line = nl ? nl + 1 : nullptr;
+    }
+}
+
+// SSDP (UPnP): a multicast M-SEARCH, then collect the SERVER line from each reply.
+void scanSsdp() {
+    const int s = udpSocket(300);
+    if (s < 0) return;
+    struct sockaddr_in dst;
+    memset(&dst, 0, sizeof(dst));
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(1900);
+    dst.sin_addr.s_addr = htonl(0xEFFFFFFA);  // 239.255.255.250
+    static const char kMsearch[] =
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        "MAN: \"ssdp:discover\"\r\n"
+        "MX: 2\r\n"
+        "ST: ssdp:all\r\n\r\n";
+    for (int i = 0; i < 2; ++i)
+        ::sendto(s, kMsearch, sizeof(kMsearch) - 1, 0, (struct sockaddr*)&dst, sizeof(dst));
+
+    const uint32_t deadline = millis() + 2500;
+    char buf[600];
+    while ((int32_t)(deadline - millis()) > 0) {
+        struct sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        const int n = ::recvfrom(s, buf, sizeof(buf) - 1, 0, (struct sockaddr*)&from, &fl);
+        if (n <= 0) continue;
+        buf[n] = '\0';
+        char server[48];
+        header(buf, "SERVER", server, sizeof(server));
+        add(server[0] ? server : "UPnP device", "UPnP", fromNet(from.sin_addr.s_addr), 1900);
+    }
+    ::close(s);
+}
+
+// NetBIOS: a node-status query to each host, then read the computer name out of the replies.
+void scanNetbios() {
+    const ethernet::Link& l = ethernet::link();
+    const int s = udpSocket(300);
+    if (s < 0) return;
+    uint8_t q[netbios::kQueryLen];
+    netbios::buildQuery(q, sizeof(q));
+    const uint32_t mask = ip32(l.mask), me = ip32(l.ip);
+    const uint32_t net = me & mask, bcast = net | ~mask;
+    struct sockaddr_in dst;
+    memset(&dst, 0, sizeof(dst));
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(netbios::kPort);
+    uint32_t sent = 0;
+    for (uint32_t h = net + 1; h < bcast && sent < 1024; ++h) {
+        if (h == me) continue;
+        dst.sin_addr.s_addr = htonl(h);
+        ::sendto(s, q, sizeof(q), 0, (struct sockaddr*)&dst, sizeof(dst));
+        if ((++sent & 0x0F) == 0) delay(2);  // let the TX queue breathe
+    }
+    const uint32_t deadline = millis() + 2500;
+    uint8_t buf[256];
+    while ((int32_t)(deadline - millis()) > 0) {
+        struct sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        const int n = ::recvfrom(s, buf, sizeof(buf), 0, (struct sockaddr*)&from, &fl);
+        if (n <= 0) continue;
+        char name[18];
+        if (netbios::parseName(buf, (size_t)n, name, sizeof(name)))
+            add(name, "PC", fromNet(from.sin_addr.s_addr), netbios::kPort);
+    }
+    ::close(s);
+}
+
 }  // namespace
 
 int count() { return g_count; }
@@ -91,6 +200,9 @@ int scan(char* status, size_t statusSize) {
         }
     }
     MDNS.end();
+
+    scanSsdp();     // UPnP devices (TVs, routers, media servers)
+    scanNetbios();  // Windows computer names
 
     char msg[48];
     snprintf(msg, sizeof(msg), "%d service%s on the wire", g_count, g_count == 1 ? "" : "s");
@@ -122,7 +234,7 @@ void cmdServices(int argc, const char* const argv[], Output& out, void*) {
             return;
         }
         char status[48];
-        out.println("  asking mDNS for the common services (about ten seconds)...");
+        out.println("  discovering over mDNS, SSDP and NetBIOS (about twenty seconds)...");
         services::scan(status, sizeof(status));
         out.printf("  %s\r\n", status);
         printServices(out);
@@ -145,8 +257,9 @@ public:
     uint32_t requiredCaps() const override { return hal::CapEthernet; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"services", "[scan]", "Discover devices on the wired network by mDNS service",
-                      cmdServices, this});
+        commands.add({"services", "[scan]",
+                      "Discover devices on the wired network (mDNS, SSDP/UPnP, NetBIOS)", cmdServices,
+                      this});
     }
 };
 

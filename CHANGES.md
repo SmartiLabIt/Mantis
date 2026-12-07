@@ -234,6 +234,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   Chromecast, SSH, HomeKit and more). It queries the common service types over the wired interface with
   the Arduino mDNS client and lists the device name, the service, its IP and port - one row per
   endpoint. Verified on the ESP32-S3 Nano: it found the printers, cameras and other devices on a real
-  LAN by name. SSDP/UPnP and NetBIOS can join this view later.
+  LAN by name.
+- The `services` tool now also discovers over SSDP/UPnP and NetBIOS, not only mDNS: a multicast SSDP
+  M-SEARCH lists the UPnP devices (smart TVs, media servers, the router's IGD) from their SERVER line,
+  and a NetBIOS node-status query to each host reads the Windows computer name. The NetBIOS query and
+  reply parser are in `lib/MantisCore` (`mantis_netbios`), with host tests (`test/test_netbios`).
+  Verified on the ESP32-S3 Nano: SSDP found the UPnP devices including the router.
 - Verified on the ESP32-S3 Nano: the MITM relayed a host's traffic both ways (the host stayed online)
   and healed on stop; the watch learned the bindings with no false alert.
