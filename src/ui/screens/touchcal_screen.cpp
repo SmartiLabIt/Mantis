@@ -20,7 +20,8 @@ public:
     }
     uint32_t requiredCaps() const override { return hal::CapTouch; }
     const char* icon() const override { return "touch"; }
-    uint16_t order() const override { return 950; }
+    const char* section() const override { return "Settings"; }
+    uint16_t order() const override { return 30; }
 
     void enter() override {
         display::calibrateTouch();  // blocks until the four corners are touched

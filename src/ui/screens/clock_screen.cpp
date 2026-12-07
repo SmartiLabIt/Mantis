@@ -42,7 +42,8 @@ public:
         return clock::valid() ? "Date, time and time zone" : "Time not set: tap to set it";
     }
     const char* icon() const override { return "clock"; }
-    uint16_t order() const override { return 850; }
+    const char* section() const override { return "Settings"; }
+    uint16_t order() const override { return 20; }
 
     void enter() override { mode_ = Mode::View; }
     void leave() override { mode_ = Mode::View; }

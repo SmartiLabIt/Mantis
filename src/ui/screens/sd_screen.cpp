@@ -41,7 +41,8 @@ public:
     const char* subtitle() const override { return sdcard::mounted() ? "Browse and erase" : "No card"; }
     uint32_t requiredCaps() const override { return hal::CapSdCard; }
     const char* icon() const override { return "sd"; }
-    uint16_t order() const override { return 800; }
+    const char* section() const override { return "Storage"; }
+    uint16_t order() const override { return 10; }
 
     void enter() override {
         view_ = View::Browse;
