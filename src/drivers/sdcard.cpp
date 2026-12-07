@@ -58,6 +58,20 @@ void unmount() {
 
 bool mounted() { return g_mounted; }
 
+void releaseBus() {
+    // SD.end() unmounts and removes the sdspi device, but does not free the SPI host, so another
+    // driver on the same bus still sees it as "already initialized". Tear the SD SPI driver down
+    // here; the Ethernet tool frees the IDF host before it brings the W5500 up.
+    SD.end();  // safe to call even with no card: clears the boot mount attempt too
+    g_mounted = false;
+    if (g_spi != nullptr) {
+        g_spi->end();
+        delete g_spi;
+        g_spi = nullptr;
+    }
+    MLOGI("sd", "released the SPI bus");
+}
+
 namespace {
 
 // Deletes a path and, for a folder, its contents. Collects each folder's children before deleting,

@@ -7,12 +7,14 @@
 #include <Arduino.h>
 #include <ETH.h>
 #include <SPI.h>
+#include <driver/spi_common.h>
 
 #include <cstdio>
 #include <cstring>
 
 #include "core/log.h"
 #include "core/tool.h"
+#include "drivers/sdcard.h"
 #include "hal/hal.h"
 
 namespace mantis {
@@ -35,13 +37,17 @@ void copyIp(uint8_t out[4], const IPAddress& ip) {
     for (int i = 0; i < 4; ++i) out[i] = ip[i];
 }
 
-// The ESP-IDF SPI host for a board SPI bus. The W5500 shares the SD card's secondary bus.
+// The ESP-IDF SPI host for a board SPI bus, mapped exactly as the display driver maps it (see
+// ui/display.cpp hostOf). The Arduino FSPI/HSPI bus indices are NOT the ESP-IDF spi_host_device_t
+// values: on the ESP32-S3 HSPI == 1 while the SPI3 peripheral is SPI3_HOST == 2, so casting the
+// index gave SPI2_HOST - the display's host - and the W5500 ran on the display's pins. Map to the
+// host enum directly. The W5500 shares the SD card's secondary bus.
 spi_host_device_t spiHostOf(hal::SpiHost host) {
-#if defined(HSPI)
-    return host == hal::SpiHost::Secondary ? (spi_host_device_t)HSPI : (spi_host_device_t)FSPI;
+#if SOC_SPI_PERIPH_NUM > 2
+    return host == hal::SpiHost::Secondary ? SPI3_HOST : SPI2_HOST;
 #else
     (void)host;
-    return (spi_host_device_t)FSPI;
+    return SPI2_HOST;
 #endif
 }
 
@@ -76,10 +82,27 @@ bool up(char* status, size_t statusSize) {
         return true;
     }
 
+    // The W5500 shares the SD card's SPI host on this board, and only one driver can own it. A
+    // mounted card is actively using the bus; bringing Ethernet up over it would make the two
+    // drivers fight on the SPI hardware and panic. Ask the user to free it first.
+    if (sdcard::mounted()) {
+        say(status, statusSize, "unmount the SD card first (shared SPI bus)");
+        return false;
+    }
+    // Even with no card, the boot mount attempt leaves the SPI host initialised. Hand the bus over
+    // and free the IDF host, so ETH.begin starts from a clean bus it alone owns.
+    sdcard::releaseBus();
+    spi_bus_free(spiHostOf(e.bus.host));
+
     const uint8_t freqMhz = e.spiHz ? (uint8_t)(e.spiHz / 1000000) : ETH_PHY_SPI_FREQ_MHZ;
     const bool ok = ETH.begin(ETH_PHY_W5500, 1, e.cs, e.irq, e.rst, spiHostOf(e.bus.host),
                               e.bus.sck, e.bus.miso, e.bus.mosi, freqMhz);
     if (!ok) {
+        // ETH.begin leaves the SPI host and a half-set-up W5500 behind, and ETH.end() does not
+        // free the host, so a second attempt would collide on the SPI hardware and panic. Tear it
+        // all down so the next try (or the SD card) starts from a clean bus.
+        ETH.end();
+        spi_bus_free(spiHostOf(e.bus.host));
         say(status, statusSize, "W5500 not found (check wiring)");
         MLOGW("eth", "ETH.begin failed: cs=%d irq=%d rst=%d", e.cs, e.irq, e.rst);
         return false;
@@ -111,7 +134,12 @@ bool up(char* status, size_t statusSize) {
 }
 
 void down() {
-    if (g_link.started) ETH.end();
+    if (g_link.started) {
+        ETH.end();
+        // ETH.end() does not release the SPI host; free it so the SD card can take the shared bus
+        // again (it re-initialises the host when it is mounted next).
+        spi_bus_free(spiHostOf(hal::board().ethernet.bus.host));
+    }
     g_link = Link{};
 }
 

@@ -185,3 +185,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   navigating away mid-job). The Network, Ethernet, LoopMax and GATT screens use it. A new tool,
   `tools/navcheck.py`, checks over USB that the interface stays live - in particular that a blocking
   job does not stall the loop (the spinner must animate) - to run after changes to the interface.
+- Fixed: bringing the wired link up rebooted the device, and the W5500 never answered. The Ethernet
+  tool had mapped the SPI host by casting the Arduino bus index to the ESP-IDF host enum, which on
+  the ESP32-S3 lands on the display's host (`SPI2_HOST`) instead of the W5500's (`SPI3_HOST`): the
+  controller ran on the display's pins and its transactions collided with the interface drawing, so
+  the device reset. The host is now mapped as the display driver maps it. Because the W5500 and the
+  SD card share the bus with different drivers, Connect now hands the bus over: it asks for the card
+  to be unmounted first, frees the host, and `eth down` hands it back so the card can mount again. A
+  failed bring-up cleans up instead of leaving the bus half-initialised. Tested end to end: link up
+  at 100 Mbps with a DHCP address, and the card mounts again after the link is brought down.

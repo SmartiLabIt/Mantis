@@ -1,7 +1,11 @@
-// Mantis - SD card on its own SPI bus.
+// Mantis - SD card on an SPI bus (shared with the W5500 Ethernet on boards that have both).
 //
 // The card is mounted at "/sd" (FAT32 or exFAT). Mantis has no card-detect pin: the card is
 // mounted at start and again on request (console "sd mount", SD card screen).
+//
+// On boards where the card shares its SPI bus with another SPI device (the W5500 Ethernet uses
+// the same host on the ESP32-S3 Nano), only one driver can own the bus at a time: call
+// releaseBus() to hand it over.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -15,6 +19,10 @@ namespace mantis::sdcard {
 bool mount();
 void unmount();
 bool mounted();
+
+// Gives up the SPI bus so another driver on the same host (the W5500 Ethernet) can own it:
+// unmounts the card and tears the SD SPI driver down. Mount() again afterwards to get it back.
+void releaseBus();
 
 struct Info {
     const char* type;     // "SDHC", "SD", "MMC"
