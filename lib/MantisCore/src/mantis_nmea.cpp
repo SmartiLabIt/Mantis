@@ -164,7 +164,9 @@ bool Parser::handle(const char* type, char* const* f, int n) {
 
     if (strncmp(type, "GSV", 3) == 0) {
         // GSV: satellites in view (field 3) and, per 4-field satellite block, the C/N0 (SNR). A GSV
-        // burst is several messages (message 1..N); keep the best SNR across the burst.
+        // burst is several messages (message 1..N); keep the best SNR across the burst. On a
+        // multi-GNSS receiver (GP/GL/GA bursts) inView/bestSnr reflect the last constellation seen;
+        // the NEO-6M is GPS-only (GPGSV only), so this is exact for it.
         if (n < 4) return false;
         const int msgNum = atoi(f[2]);
         fix_.inView = static_cast<uint8_t>(atoi(f[3]));
