@@ -7,7 +7,8 @@
 namespace mantis::subghz {
 
 int ookEncode(uint32_t code, int bits, uint16_t pulseUs, uint16_t* out, int cap) {
-    if (out == nullptr || bits < 1 || bits > 32 || pulseUs == 0) return -1;
+    // pulseUs must leave room for the 31*Te sync gap in a uint16_t duration (31*2000 = 62000).
+    if (out == nullptr || bits < 1 || bits > 32 || pulseUs == 0 || pulseUs > 2000) return -1;
     const int need = bits * 2 + 2;  // data pairs + the sync pair
     if (cap < need) return -1;
     const uint16_t shortP = pulseUs;

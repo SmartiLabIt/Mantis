@@ -178,7 +178,7 @@ void clearZones() {
 
 bool markPoi(const char* label) {
     const nmea::Fix& f = gps::fix();
-    if (!f.valid) return false;
+    if (!f.valid || !f.hasDate || !f.hasTime) return false;  // need a position with a real timestamp
     if (!sdcard::mount()) return false;
     SD.mkdir(files::kFolder);
     const char* poiPath = "/mantis/poi.csv";
@@ -204,7 +204,9 @@ void poll() {
 
     const nmea::Fix& fix = gps::fix();
     g_inExclusion = fix.valid && inAnyZone(fix.lat, fix.lon);
-    if (!fix.valid || g_inExclusion) return;  // need a position, and do not log inside an exclusion zone
+    // Need a usable position with a date/time (WiGLE rejects a "0000-00-00" timestamp) and not inside
+    // an exclusion zone.
+    if (!fix.valid || !fix.hasDate || !fix.hasTime || g_inExclusion) return;
 
     char ts[24];
     snprintf(ts, sizeof(ts), "%04u-%02u-%02u %02u:%02u:%02u", static_cast<unsigned>(fix.year),
@@ -221,7 +223,7 @@ void poll() {
         if (alreadyLogged(net.bssid)) continue;
         char caps[48];
         wigle::capabilities(net.auth, net.wps, caps, sizeof(caps));
-        char rowbuf[200];
+        char rowbuf[256];  // worst case: 32-char SSID with quotes doubled + enterprise caps + coords
         const int rw = wigle::row(rowbuf, sizeof(rowbuf), net.bssid, net.ssid, caps, ts, net.channel,
                                   net.rssi, fix.lat, fix.lon, alt, accuracy);
         if (rw > 0 && g_fileOpen) {

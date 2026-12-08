@@ -21,8 +21,9 @@ void test_encode_shape() {
     TEST_ASSERT_EQUAL_UINT16(1050, buf[1]);    // then long low
     TEST_ASSERT_EQUAL_UINT16(350, buf[24]);    // sync high
     TEST_ASSERT_EQUAL_UINT16(10850, buf[25]);  // sync low = 31*350
-    TEST_ASSERT_EQUAL_INT(-1, ookEncode(0, 12, buf, 10));  // does not fit
-    TEST_ASSERT_EQUAL_INT(-1, ookEncode(0, 0, buf, 80));   // bits out of range
+    TEST_ASSERT_EQUAL_INT(-1, ookEncode(0, 12, buf, 10));         // does not fit
+    TEST_ASSERT_EQUAL_INT(-1, ookEncode(0, 0, buf, 80));          // bits out of range
+    TEST_ASSERT_EQUAL_INT(-1, ookEncode(0, 8, 3000, buf, 80));    // pulse too large (31*Te overflows)
 }
 
 void test_round_trip() {
