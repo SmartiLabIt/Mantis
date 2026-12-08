@@ -80,6 +80,16 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Sub-GHz receiver and 300-900 MHz activity view | hardware |
 | Record and replay a signal from a device you own (your own remote) | hardware |
 
+## LoRa (868 MHz, SX1262)
+
+| Tool | Status |
+|------|--------|
+| 868 MHz activity monitor (passive) | hardware |
+| LoRa packet sniffer and Meshtastic-node detector | hardware |
+| Off-grid messaging between Mantis devices | hardware |
+| LoRa range test (RSSI / SNR over distance) | hardware |
+| Meshtastic interoperability (join your own channel, send and receive) | planned |
+
 ## RFID, NFC and contact keys (module on hand)
 
 | Tool | Status |
