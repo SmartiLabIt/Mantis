@@ -26,4 +26,8 @@ uint32_t sentences();              // NMEA sentences understood since start
 
 const nmea::Fix& fix();            // the latest fix (check fix().valid)
 
+// Sets the system clock and the real-time clock from the current fix's UTC time. The time zone is
+// applied by core/clock when shown, so the status bar stays local. False if there is no valid fix.
+bool syncClock();
+
 }  // namespace mantis::gps

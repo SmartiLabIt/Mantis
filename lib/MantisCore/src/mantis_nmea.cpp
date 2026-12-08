@@ -182,4 +182,24 @@ bool Parser::handle(const char* type, char* const* f, int n) {
     return false;
 }
 
+namespace {
+
+// Days from 1970-01-01 to a proleptic-Gregorian y/m/d (Howard Hinnant's algorithm). Valid for 1970+.
+long daysFromCivil(int y, unsigned m, unsigned d) {
+    y -= (m <= 2);
+    const long era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153u * (m + (m > 2 ? -3u : 9u)) + 2u) / 5u + d - 1u;
+    const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    return era * 146097L + static_cast<long>(doe) - 719468L;
+}
+
+}  // namespace
+
+time_t toUnixUtc(const Fix& f) {
+    if (!f.hasDate || !f.hasTime) return static_cast<time_t>(-1);
+    const long days = daysFromCivil(f.year, f.month, f.day);
+    return static_cast<time_t>(days * 86400L + f.hour * 3600L + f.minute * 60L + f.second);
+}
+
 }  // namespace mantis::nmea

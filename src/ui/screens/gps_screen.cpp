@@ -123,7 +123,18 @@ public:
             row("UTC date", v);
         }
 
-        if (gps::receiving() && !f.valid) {
+        if (f.valid) {
+            const Rect btn = clockButton(a);
+            if (msgAt_ != 0 && millis() - msgAt_ < 3000) {
+                g.setFont(theme::kFontSmall);
+                g.setTextColor(theme::kAccent);
+                g.setTextDatum(lgfx::textdatum_t::middle_center);
+                g.drawString("Clock set from GPS", static_cast<int16_t>(btn.x + btn.w / 2),
+                             static_cast<int16_t>(btn.y + btn.h / 2));
+            } else {
+                draw::button(g, btn, "Set clock from GPS");
+            }
+        } else if (gps::receiving()) {
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             draw::fitted(g, "A fix needs a clear view of the sky.", x,
@@ -131,8 +142,23 @@ public:
         }
     }
 
+    bool tap(int16_t tx, int16_t ty, const Rect& a) override {
+        if (!gps::fix().valid) return false;
+        if (clockButton(a).contains(tx, ty)) {
+            if (gps::syncClock()) msgAt_ = millis();
+            return true;
+        }
+        return false;
+    }
+
 private:
+    Rect clockButton(const Rect& a) const {
+        return {static_cast<int16_t>(a.x + 12), static_cast<int16_t>(a.y + a.h - 40),
+                static_cast<int16_t>(a.w - 24), 32};
+    }
+
     uint32_t lastDraw_ = 0;
+    uint32_t msgAt_ = 0;
 };
 
 }  // namespace

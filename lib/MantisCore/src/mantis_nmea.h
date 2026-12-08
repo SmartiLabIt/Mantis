@@ -12,6 +12,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 namespace mantis::nmea {
 
@@ -62,5 +63,9 @@ private:
     bool overflow_ = false;
     uint8_t gsvSnr_ = 0;  // best SNR accumulated across one GSV burst (reset at message 1)
 };
+
+// The UTC Unix time (seconds since 1970-01-01) of a fix's date and time, computed from the civil
+// calendar (no library time zone involved), or (time_t)-1 if the fix has no date or no time.
+time_t toUnixUtc(const Fix& f);
 
 }  // namespace mantis::nmea
