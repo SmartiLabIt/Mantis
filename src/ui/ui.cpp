@@ -212,6 +212,8 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
     else if (strcmp(name, "Modules") == 0) { iconName = "locate"; colour = theme::kCyan; }
     else if (strcmp(name, "GPS") == 0) { iconName = "locate"; colour = theme::kCyan; }
+    else if (strcmp(name, "2.4 GHz") == 0) { iconName = "monitor"; colour = theme::kCyan; }
+    else if (strcmp(name, "Mousejack") == 0) { iconName = "device"; colour = theme::kCyan; }
     else if (strcmp(name, "Power") == 0) { iconName = "battery"; colour = theme::kError; }
     else { iconName = "system"; colour = theme::kTextDim; }  // System and the rest
 }
@@ -324,22 +326,22 @@ void drawMenuRow(Gfx& g, const Rect& r, bool selected, const char* iconName, uin
         g.fillRoundRect(r.x, r.y, r.w, r.h, 7, theme::kPanelSel);
         g.fillRect(r.x, static_cast<int16_t>(r.y + 5), 3, static_cast<int16_t>(r.h - 10), iconColour);
     }
-    const int16_t bs = 32;
+    const int16_t bs = 28;
     const int16_t bx = static_cast<int16_t>(r.x + 8);
     const int16_t by = static_cast<int16_t>(r.y + (r.h - bs) / 2);
-    g.fillRoundRect(bx, by, bs, bs, 7, theme::kPanel);
-    draw::icon(g, iconName, static_cast<int16_t>(bx + bs / 2), static_cast<int16_t>(by + bs / 2), 9, iconColour);
+    g.fillRoundRect(bx, by, bs, bs, 6, theme::kPanel);
+    draw::icon(g, iconName, static_cast<int16_t>(bx + bs / 2), static_cast<int16_t>(by + bs / 2), 8, iconColour);
 
     const int16_t tx = static_cast<int16_t>(bx + bs + 10);
     const bool hasSub = sub != nullptr && sub[0] != '\0';
     g.setTextDatum(lgfx::textdatum_t::top_left);
     g.setFont(theme::kFontBold);
     g.setTextColor(theme::kText);
-    draw::fitted(g, title, tx, static_cast<int16_t>(r.y + (hasSub ? 5 : 12)), static_cast<int16_t>(r.w - (tx - r.x) - 18));
+    draw::fitted(g, title, tx, static_cast<int16_t>(r.y + (hasSub ? 3 : 10)), static_cast<int16_t>(r.w - (tx - r.x) - 18));
     if (hasSub) {
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        draw::fitted(g, sub, tx, static_cast<int16_t>(r.y + 23), static_cast<int16_t>(r.w - (tx - r.x) - 18));
+        draw::fitted(g, sub, tx, static_cast<int16_t>(r.y + 20), static_cast<int16_t>(r.w - (tx - r.x) - 18));
     }
     const int16_t cx = static_cast<int16_t>(r.x + r.w - 14);
     const int16_t cy = static_cast<int16_t>(r.y + r.h / 2);

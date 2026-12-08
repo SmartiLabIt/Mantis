@@ -44,6 +44,6 @@ inline const lgfx::IFont* const kFontSmall = &lgfx::fonts::Font2;               
 // Layout (portrait, 240 x 320)
 inline constexpr int16_t kStatusBarHeight = 23;  // 22 + the accent line
 inline constexpr int16_t kFooterHeight = 21;
-inline constexpr int16_t kMenuItemHeight = 41;  // 6 rows fit a page (the six interfaces incl. Power)
+inline constexpr int16_t kMenuItemHeight = 35;  // 7 rows fit a page (interfaces incl. Modules + Power)
 
 }  // namespace mantis::ui::theme

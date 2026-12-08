@@ -1,0 +1,52 @@
+// Mantis - low-level nRF24L01+ SPI access, shared by the 2.4 GHz scanner and the Mousejack detector.
+//
+// Just the register and FIFO access over SPI, plus CE control and a one-owner arbiter: the radio does
+// one job at a time, so a tool claims it (stopping the previous owner) before it configures a mode.
+// Each tool builds its own mode (carrier scan, promiscuous capture) on top of these primitives. The
+// pins come from the board profile; begin() returns false when the board has no nRF24 pins.
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace mantis::nrf24radio {
+
+// Registers.
+constexpr uint8_t kConfig = 0x00;
+constexpr uint8_t kEnAa = 0x01;
+constexpr uint8_t kEnRxaddr = 0x02;
+constexpr uint8_t kSetupAw = 0x03;
+constexpr uint8_t kRfCh = 0x05;
+constexpr uint8_t kRfSetup = 0x06;
+constexpr uint8_t kStatus = 0x07;
+constexpr uint8_t kRpd = 0x09;
+constexpr uint8_t kRxAddrP0 = 0x0A;
+constexpr uint8_t kRxPwP0 = 0x11;
+
+// Commands.
+constexpr uint8_t kCmdReadRxPayload = 0x61;
+constexpr uint8_t kCmdFlushRx = 0xE2;
+
+constexpr uint8_t kStatusRxDr = 0x40;  // STATUS bit: data ready in the RX FIFO
+
+bool begin();                   // sets up SPI + CE/CSN from the board profile; false if no nRF24 pins
+bool available();               // begin() set the bus up
+bool present();                 // a register read-back matched (the radio answered on SPI)
+
+uint8_t readReg(uint8_t reg);
+void writeReg(uint8_t reg, uint8_t value);
+void writeRegBuf(uint8_t reg, const uint8_t* data, size_t len);
+uint8_t command(uint8_t cmd);                  // returns the STATUS byte
+void readRxPayload(uint8_t* buf, size_t len);  // R_RX_PAYLOAD
+void ce(bool on);
+
+// One-owner arbiter (like the Wi-Fi radio): claim() stops the previous owner first; release() frees
+// the radio (and drops CE) if `stop` still owns it.
+using StopFn = void (*)();
+void claim(StopFn stop);
+void release(StopFn stop);
+
+}  // namespace mantis::nrf24radio
