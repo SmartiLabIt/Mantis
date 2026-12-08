@@ -142,23 +142,40 @@ def main():
         check("screens render and navigation changes the display",
               drawn >= 5 and changed >= drawn // 2, f"{drawn} drawn, {changed} changed")
 
-        # 3. No-freeze: a blocking action must not stall the loop (the spinner animates).
-        send(port, f"screen {args.busy_screen}", wait=0.8)
-        before = read_frame(port)
-        x, y = args.busy_tap
-        send(port, f"tap {x} {y}", wait=0.2)  # start the job
-        a = read_frame(port)
-        time.sleep(1.2)
-        b = read_frame(port)
-        if a is not None and a == before:
-            check("blocking action starts a job (spinner shown)", False,
-                  "frame did not change after the tap - no job started (set a network?)")
-        else:
-            check("UI stays live during a blocking job (spinner animates)",
-                  a is not None and b is not None and a != b,
-                  "frames identical during the job - the loop is FROZEN" if a == b else "")
-        time.sleep(8.0)  # let the job finish before leaving the device idle
-        send(port, "", wait=0.5)
+        # 3. No-freeze: a blocking action must not stall the loop (the spinner animates). The Network
+        # screen starts its job only when a Wi-Fi network is saved, so if none is set we save a
+        # throwaway one (a join to a non-existent SSID is a real blocking job) and forget it after; a
+        # real saved network is left untouched.
+        dummy = "no saved network" in send(port, "netscan", wait=0.8)
+        if dummy:
+            # 'set' saves the creds without joining; 'net' would join synchronously here and block the
+            # loop (freezing the console), so the real blocking job stays the screen's worker task.
+            send(port, "netscan set MantisNavcheck navcheckpass", wait=0.8)
+        try:
+            send(port, f"screen {args.busy_screen}", wait=0.8)
+            before = read_frame(port)
+            x, y = args.busy_tap
+            send(port, f"tap {x} {y}", wait=0.2)  # start the job
+            # Sample several frames across the job: an animating spinner makes consecutive frames differ.
+            frames = [read_frame(port)]
+            for _ in range(4):
+                time.sleep(0.35)
+                frames.append(read_frame(port))
+            started = frames[0] is not None and frames[0] != before
+            animated = any(f is not None and g is not None and f != g
+                           for f, g in zip(frames, frames[1:]))
+            if not started:
+                check("blocking action starts a job (spinner shown)", False,
+                      "frame did not change after the tap - no job started")
+            else:
+                check("UI stays live during a blocking job (spinner animates)", animated,
+                      "frames identical during the job - the loop is FROZEN")
+            time.sleep(8.0)  # let the job finish before leaving the device idle
+            send(port, "", wait=0.5)
+        finally:
+            if dummy:
+                send(port, "netscan leave", wait=1.0)
+                send(port, "netscan forget", wait=1.0)
     finally:
         port.close()
 
