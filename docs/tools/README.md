@@ -15,6 +15,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `channels` | Wi-Fi | Wi-Fi | `channels` | [channels.md](channels.md) |
 | `hidden` | Wi-Fi | Wi-Fi | `hidden` | [hidden.md](hidden.md) |
 | `netscan` | Wi-Fi | Wi-Fi (joins a network) | `netscan` | [netscan.md](netscan.md) |
+| `wardrive` | Wi-Fi | Wi-Fi + GPS + SD card | `wardrive` | [wardrive.md](wardrive.md) |
 | `ethernet` | Wired | W5500 Ethernet (SPI) | `eth` | [ethernet.md](ethernet.md) |
 | `ethhosts` | Wired | W5500 Ethernet (SPI) | `ethhosts` | [ethhosts.md](ethhosts.md) |
 | `lldp` | Wired | W5500 Ethernet (SPI) | `lldp` | [lldp.md](lldp.md) |
@@ -35,6 +36,9 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `pwnagotchi` | Defense | Wi-Fi | `pwnagotchi` | [pwnagotchi.md](pwnagotchi.md) |
 | `deauth` | Attacks | Wi-Fi (**transmits**) | `deauth`, `handshake` | [deauth.md](deauth.md) |
 | `eapol` | Attacks | Wi-Fi (save: SD card) | `eapol` | [eapol.md](eapol.md) |
+| `gps` | Modules | GPS module (UART) | `gps` | [gps.md](gps.md) |
+| `nrf24` | Modules | nRF24L01+ (SPI) | `nrf24` | [nrf24.md](nrf24.md) |
+| `mousejack` | Modules | nRF24L01+ (SPI) | `mousejack` | [mousejack.md](mousejack.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
 | `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
@@ -48,5 +52,6 @@ On boards with a display, each tool can also have a screen in the menu: see [ui.
 Most tools only **listen**; the `deauth` tool (Wi-Fi) and `arpmitm` tool (wired) **transmit**, for
 targeted, authorized testing of your own networks. See [responsible use](../responsible-use.md).
 
-Tools planned for the next steps: wired network tools with a W5500 Ethernet module, 2.4 GHz
-spectrum view with the nRF24L01+. Each one gets its page here when it is published.
+Tools planned for the next steps, each as its module is wired: sub-GHz record/replay with a CC1101,
+RFID/NFC with a PN532, infrared with a receiver and a 940 nm LED, and LoRa (868 MHz, SX1262). Each one
+gets its page here when it is published.
