@@ -2,9 +2,10 @@
 //
 // Sweeps the radio across its 126 channels (2400..2525 MHz), reads the Received Power Detector on
 // each, and feeds the hits to the activity spectrum (lib/MantisCore mantis_nrf24, host-tested). The
-// screen (nrf24_screen) draws it. The tool begins only on a board that has the nRF24 pins (CapNrf24);
-// on Mantis that is the ESP32-C5. This is the carrier-activity scanner; the Mousejack detector is a
-// separate tool. Guide: docs/tools/nrf24.md
+// screen (nrf24_screen) draws it and drives start()/stop() on enter/leave, so the radio is swept only
+// while the screen is open (and the shared driver's arbiter keeps it off while Mousejack has it). The
+// tool begins only on a board that has the nRF24 pins (CapNrf24); on Mantis that is the ESP32-C5.
+// Guide: docs/tools/nrf24.md
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -16,12 +17,15 @@
 
 namespace mantis::nrf24 {
 
-void begin();                    // sets up SPI and the radio if the board has nRF24 pins
-void poll();                     // called every main-loop turn: sweeps a few channels, non-blocking
+void begin();                    // one-time: sets up SPI and checks the radio is present
+void start();                    // claims the radio and starts sweeping
+void stop();                     // stops sweeping and releases the radio
+bool running();
+void poll();                     // sweeps a few channels per call while running; non-blocking
 
-bool begun();                    // the pins were present and SPI was set up
-bool present();                  // the radio answered on SPI (register read-back matched)
-uint32_t sweeps();               // full 126-channel sweeps completed since start
+bool begun();                    // the board has nRF24 pins and SPI was set up
+bool present();                  // the radio answered on SPI
+uint32_t sweeps();               // full 126-channel sweeps completed since the last start()
 
 const Spectrum& spectrum();      // the live activity spectrum (0..255 per channel)
 

@@ -34,6 +34,9 @@ public:
     uint32_t requiredCaps() const override { return hal::CapNrf24; }
     uint16_t order() const override { return 110; }
 
+    void enter() override { nrf24::start(); }
+    void leave() override { nrf24::stop(); }
+
     bool update() override {
         const uint32_t now = millis();
         if (now - lastDraw_ < 200) return false;
