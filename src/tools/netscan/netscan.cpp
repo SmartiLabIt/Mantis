@@ -230,6 +230,8 @@ void cmdNetscan(int argc, const char* const argv[], Output& out, void*) {
     if (argc < 2) {
         printLink(out);
         if (netscan::openCount() > 0 || netscan::lastTarget()[0]) printPorts(out);
+        if (netscan::hasCreds()) out.printf("  saved network: %s\r\n", netscan::savedSsid());
+        else out.println("  no saved network");
         out.println("  'netscan net <ssid> <pass>' to set a network; 'netscan scan [ip]' to scan");
         return;
     }
@@ -241,6 +243,9 @@ void cmdNetscan(int argc, const char* const argv[], Output& out, void*) {
         netscan::joinSaved(status, sizeof(status));
         out.printf("  %s\r\n", status);
         printLink(out);
+    } else if (equalsIgnoreCase(sub, "set") && argc >= 4) {
+        netscan::saveCreds(argv[2], argv[3]);  // save only, do not join (join blocks the console)
+        out.printf("  network saved (%s); 'netscan join' to join\r\n", argv[2]);
     } else if (equalsIgnoreCase(sub, "join")) {
         if (!netscan::hasCreds()) {
             out.println("  no network saved: 'netscan net <ssid> <pass>' first");
@@ -279,7 +284,7 @@ void cmdNetscan(int argc, const char* const argv[], Output& out, void*) {
         netscan::forgetCreds();
         out.println("  saved network cleared");
     } else {
-        out.println("usage: netscan [net <ssid> <pass> | join | scan [ip] | leave | forget]");
+        out.println("usage: netscan [net|set <ssid> <pass> | join | scan [ip] | leave | forget]");
     }
 }
 
@@ -291,7 +296,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"netscan", "[net <ssid> <pass> | join | scan [ip] | leave | forget]",
+        commands.add({"netscan", "[net|set <ssid> <pass> | join | scan [ip] | leave | forget]",
                       "Join your network: link info and a port scan of a host", cmdNetscan, this});
     }
 };
