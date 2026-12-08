@@ -165,7 +165,6 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | Wired Ethernet with a W5500 module: link state and DHCP address | Available |
 | Network scan: join a network, read the link, scan a host's open ports | Available |
 | More wired tools: device discovery, port scan over the wire, PCAP of the wire | Planned |
-| 8-bit parallel displays (2.4", 3.5" ILI9488), push buttons | Planned |
 | RFID: read and identify tags | Planned |
 | NFC: read and identify tags | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
