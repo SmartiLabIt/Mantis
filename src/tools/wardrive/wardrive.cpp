@@ -5,9 +5,11 @@
 #include "wardrive.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <SD.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "core/files.h"
@@ -15,6 +17,7 @@
 #include "core/tool.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "mantis_geo.h"
 #include "mantis_wigle.h"
 #include "tools/gps/gps.h"
 #include "tools/wifiscan/wifiscan.h"
@@ -37,6 +40,49 @@ uint32_t g_lastFlushMs = 0;
 uint8_t g_seen[kMaxLogged][6];
 int g_seenCount = 0;
 
+// Exclusion zones: a centre and a radius. Inside one, access points are not logged (privacy). Kept
+// in NVS so they survive restarts.
+struct Zone {
+    double lat;
+    double lon;
+    float radius;
+};
+constexpr int kMaxZones = 4;
+Zone g_zones[kMaxZones];
+int g_zoneCount = 0;
+bool g_zonesLoaded = false;
+bool g_inExclusion = false;
+
+void loadZones() {
+    if (g_zonesLoaded) return;
+    g_zonesLoaded = true;
+    Preferences p;
+    if (p.begin("wardrive", true)) {
+        g_zoneCount = p.getInt("zonen", 0);
+        if (g_zoneCount < 0) g_zoneCount = 0;
+        if (g_zoneCount > kMaxZones) g_zoneCount = kMaxZones;
+        if (g_zoneCount > 0) p.getBytes("zones", g_zones, sizeof(Zone) * g_zoneCount);
+        p.end();
+    }
+}
+
+void saveZones() {
+    Preferences p;
+    if (p.begin("wardrive", false)) {
+        p.putInt("zonen", g_zoneCount);
+        // Only the count is read back when it is 0, so stale zone bytes are never used: no remove,
+        // which would log an error when the key was never written.
+        if (g_zoneCount > 0) p.putBytes("zones", g_zones, sizeof(Zone) * g_zoneCount);
+        p.end();
+    }
+}
+
+bool inAnyZone(double lat, double lon) {
+    for (int i = 0; i < g_zoneCount; ++i)
+        if (geo::withinRadius(lat, lon, g_zones[i].lat, g_zones[i].lon, g_zones[i].radius)) return true;
+    return false;
+}
+
 bool alreadyLogged(const uint8_t* bssid) {
     for (int i = 0; i < g_seenCount; ++i)
         if (memcmp(g_seen[i], bssid, 6) == 0) return true;
@@ -54,6 +100,7 @@ void markLogged(const uint8_t* bssid) {
 
 void start() {
     if (g_running) return;
+    loadZones();
     if (!sdcard::mount()) {
         MLOGW("wardrive", "no SD card: cannot log");
         return;
@@ -99,6 +146,53 @@ bool running() { return g_running; }
 bool fileOpen() { return g_fileOpen; }
 int logged() { return g_logged; }
 const char* path() { return g_path; }
+bool inExclusion() { return g_inExclusion; }
+
+int zoneCount() {
+    loadZones();
+    return g_zoneCount;
+}
+
+void zoneAt(int i, double& lat, double& lon, float& radius) {
+    lat = g_zones[i].lat;
+    lon = g_zones[i].lon;
+    radius = g_zones[i].radius;
+}
+
+bool addZone(double lat, double lon, float radius) {
+    loadZones();
+    if (g_zoneCount >= kMaxZones) return false;
+    g_zones[g_zoneCount].lat = lat;
+    g_zones[g_zoneCount].lon = lon;
+    g_zones[g_zoneCount].radius = radius;
+    ++g_zoneCount;
+    saveZones();
+    return true;
+}
+
+void clearZones() {
+    loadZones();
+    g_zoneCount = 0;
+    saveZones();
+}
+
+bool markPoi(const char* label) {
+    const nmea::Fix& f = gps::fix();
+    if (!f.valid) return false;
+    if (!sdcard::mount()) return false;
+    SD.mkdir(files::kFolder);
+    const char* poiPath = "/mantis/poi.csv";
+    const bool isNew = !SD.exists(poiPath);
+    File pf = SD.open(poiPath, FILE_APPEND);
+    if (!pf) return false;
+    if (isNew) pf.print("latitude,longitude,altitude_m,utc,label\r\n");
+    pf.printf("%.6f,%.6f,%d,%04u-%02u-%02u %02u:%02u:%02u,%s\r\n", f.lat, f.lon,
+              static_cast<int>(f.altitude), static_cast<unsigned>(f.year), static_cast<unsigned>(f.month),
+              static_cast<unsigned>(f.day), static_cast<unsigned>(f.hour), static_cast<unsigned>(f.minute),
+              static_cast<unsigned>(f.second), label ? label : "POI");
+    pf.close();
+    return true;
+}
 
 void poll() {
     if (!g_running) return;
@@ -109,7 +203,8 @@ void poll() {
     g_lastPass = pass;
 
     const nmea::Fix& fix = gps::fix();
-    if (!fix.valid) return;  // without a position there is nothing to tag the access points with
+    g_inExclusion = fix.valid && inAnyZone(fix.lat, fix.lon);
+    if (!fix.valid || g_inExclusion) return;  // need a position, and do not log inside an exclusion zone
 
     char ts[24];
     snprintf(ts, sizeof(ts), "%04u-%02u-%02u %02u:%02u:%02u", static_cast<unsigned>(fix.year),
@@ -147,10 +242,54 @@ void poll() {
 
 namespace {
 
+void cmdZone(int argc, const char* const argv[], Output& out) {
+    if (argc >= 6 && equalsIgnoreCase(argv[2], "add")) {
+        if (wardrive::addZone(atof(argv[3]), atof(argv[4]), static_cast<float>(atof(argv[5]))))
+            out.println("  exclusion zone added");
+        else out.println("  the zone list is full");
+        return;
+    }
+    if (argc >= 4 && equalsIgnoreCase(argv[2], "here")) {
+        const nmea::Fix& f = gps::fix();
+        if (!f.valid) {
+            out.println("  no GPS fix: cannot centre a zone here");
+            return;
+        }
+        if (wardrive::addZone(f.lat, f.lon, static_cast<float>(atof(argv[3]))))
+            out.println("  exclusion zone added at the current position");
+        else out.println("  the zone list is full");
+        return;
+    }
+    if (argc >= 3 && equalsIgnoreCase(argv[2], "clear")) {
+        wardrive::clearZones();
+        out.println("  exclusion zones cleared");
+        return;
+    }
+    const int n = wardrive::zoneCount();
+    out.printf("  %d exclusion zone(s):\r\n", n);
+    for (int i = 0; i < n; ++i) {
+        double la, lo;
+        float r;
+        wardrive::zoneAt(i, la, lo, r);
+        out.printf("   %.6f, %.6f  r=%d m\r\n", la, lo, static_cast<int>(r));
+    }
+    out.println("  'wardrive zone add <lat> <lon> <radius_m>' | 'zone here <radius_m>' | 'zone clear'");
+}
+
 void cmdWardrive(int argc, const char* const argv[], Output& out, void*) {
     if (argc >= 2 && equalsIgnoreCase(argv[1], "stop")) {
         wardrive::stop();
         out.println("  stopped and saved");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "zone")) {
+        cmdZone(argc, argv, out);
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "poi")) {
+        const char* label = argc >= 3 ? argv[2] : "POI";
+        if (wardrive::markPoi(label)) out.printf("  POI marked: %s\r\n", label);
+        else out.println("  no GPS fix (or no SD card): cannot mark a POI");
         return;
     }
     if (!wardrive::running()) wardrive::start();
@@ -159,9 +298,10 @@ void cmdWardrive(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     out.printf("  logging to %s: %d access point(s)", wardrive::path(), wardrive::logged());
-    if (!gps::fix().valid) out.print(" - waiting for a GPS fix to tag");
+    if (wardrive::inExclusion()) out.print(" - in an exclusion zone (paused)");
+    else if (!gps::fix().valid) out.print(" - waiting for a GPS fix to tag");
     out.println("");
-    out.println("  'wardrive stop' to end");
+    out.println("  stop | zone [...] | poi [label]");
 }
 
 class WardriveTool : public Tool {
@@ -172,8 +312,8 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24 | hal::CapGps | hal::CapSdCard; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"wardrive", "[stop]", "Log Wi-Fi access points with GPS position (WiGLE CSV)",
-                      cmdWardrive, this});
+        commands.add({"wardrive", "[stop | zone ... | poi [label]]",
+                      "Log Wi-Fi access points with GPS position (WiGLE CSV)", cmdWardrive, this});
     }
     void loop() override { wardrive::poll(); }
 };
