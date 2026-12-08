@@ -29,6 +29,7 @@ name and password are saved on the device (once, from the console).
 |---------|--------------|
 | `netscan` | Shows the current link info and the last scan |
 | `netscan net <ssid> <pass>` | Saves the network and joins it |
+| `netscan set <ssid> <pass>` | Saves the network without joining |
 | `netscan join` | Joins the saved network |
 | `netscan scan [ip]` | Scans the gateway, or the given host, for common ports |
 | `netscan leave` | Disconnects from the network |
