@@ -62,6 +62,9 @@ public:
         if (!wardrive::fileOpen()) {
             status = "No SD card";
             scol = theme::kError;
+        } else if (f.valid && wardrive::inExclusion()) {
+            status = "Exclusion zone (paused)";
+            scol = theme::kCyan;
         } else if (f.valid) {
             status = "Logging";
             scol = theme::kAccent;
