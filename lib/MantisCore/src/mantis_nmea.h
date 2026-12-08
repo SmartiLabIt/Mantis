@@ -24,6 +24,8 @@ struct Fix {
     float hdop = 0.0f;         // horizontal dilution of precision (GGA; smaller is better)
     uint8_t quality = 0;       // GGA fix quality: 0 none, 1 GPS, 2 DGPS
     uint8_t satellites = 0;    // satellites used in the fix (GGA)
+    uint8_t inView = 0;        // satellites in view (GSV): >0 means the antenna hears the sky
+    uint8_t bestSnr = 0;       // highest C/N0 among the in-view satellites, dB (GSV)
     float speedKnots = 0.0f;   // ground speed, knots (RMC)
     float courseDeg = 0.0f;    // course over ground, degrees true (RMC)
     bool hasTime = false;
@@ -58,6 +60,7 @@ private:
     char line_[100] = {};
     size_t len_ = 0;
     bool overflow_ = false;
+    uint8_t gsvSnr_ = 0;  // best SNR accumulated across one GSV burst (reset at message 1)
 };
 
 }  // namespace mantis::nmea

@@ -54,6 +54,7 @@ void Parser::reset() {
     fix_ = Fix{};
     len_ = 0;
     overflow_ = false;
+    gsvSnr_ = 0;
 }
 
 bool Parser::feed(char c) {
@@ -158,6 +159,23 @@ bool Parser::handle(const char* type, char* const* f, int n) {
             fix_.year = static_cast<uint16_t>(2000 + two(f[9] + 4));
             fix_.hasDate = true;
         }
+        return true;
+    }
+
+    if (strncmp(type, "GSV", 3) == 0) {
+        // GSV: satellites in view (field 3) and, per 4-field satellite block, the C/N0 (SNR). A GSV
+        // burst is several messages (message 1..N); keep the best SNR across the burst.
+        if (n < 4) return false;
+        const int msgNum = atoi(f[2]);
+        fix_.inView = static_cast<uint8_t>(atoi(f[3]));
+        if (msgNum <= 1) gsvSnr_ = 0;              // first message of the burst: start fresh
+        for (int base = 7; base < n; base += 4) {  // SNR is the 4th field of each satellite block
+            if (f[base][0]) {
+                const int snr = atoi(f[base]);
+                if (snr > gsvSnr_) gsvSnr_ = static_cast<uint8_t>(snr);
+            }
+        }
+        fix_.bestSnr = gsvSnr_;
         return true;
     }
 
