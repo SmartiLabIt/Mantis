@@ -157,7 +157,7 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | Bluetooth GATT: connect to a device and list its services | Available |
 | Flipper Zero and SmartiLab-device spotting | Available |
 | Battery level in the status bar, check of the divider wiring | Available |
-| Real-time clock (DS3231), date, time and time zone set from the touch screen | Available |
+| Real-time clock (DS3231), date, time and time zone set from the touch screen or from the GPS | Available |
 | Packet monitor per channel, capture to SD card in PCAP format with radiotap (Wireshark) | Available |
 | Attack detection: deauth flood, evil twin, karma access point, beacon flood | Available |
 | Deauthentication and WPA-handshake / PMKID capture, for authorized testing of your own networks | Available |
@@ -168,7 +168,7 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | RFID: read and identify tags | Planned |
 | NFC: read and identify tags | Planned |
 | 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
-| GPS logging of networks (wardriving) | Planned |
+| GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
 
 ## Quick start
