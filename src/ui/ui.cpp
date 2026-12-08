@@ -76,7 +76,8 @@ uint32_t g_lastStatus = 0;
 uint32_t g_lastUpdate = 0;
 uint32_t g_lastTouchPoll = 0;
 bool g_touchDown = false;
-uint32_t g_lastContact = 0;
+uint32_t g_lastContact = 0;  // last touch sample seen down - debounces the tap release (pollTouch only)
+uint32_t g_activeAt = 0;     // last activity - drives the auto-sleep timeout (must stay separate)
 int16_t g_downX = 0, g_downY = 0, g_lastX = 0, g_lastY = 0;
 
 // A background job locks taps while it runs. No job legitimately runs longer than this; if one
@@ -466,8 +467,17 @@ void openEntry(int index) {
     if (index < 0 || index >= levelCount()) return;
     g_menuPage = 0;
     g_selected = 0;
-    if (g_level == 0) {  // an interface: show its functions, or its tools if it has only one
+    if (g_level == 0) {  // an interface: open its one tool, else show its functions/tools
         g_iface = index;
+        if (g_ifaces[index].count == 1) {
+            // Exactly one tool (e.g. Power): open its screen straight from the main menu so the
+            // back arrow returns here in a single tap. Keeping g_level at 0 means showMenu() lands
+            // back on the main menu - no redundant one-row list in between to get stuck on.
+            g_section = 0;
+            g_hadSections = false;
+            openScreen(g_items[g_ifaces[index].sections[0].first]);
+            return;
+        }
         if (g_ifaces[index].sectionCount <= 1) {
             g_section = 0;
             g_hadSections = false;
@@ -537,7 +547,14 @@ void onTap(int16_t x, int16_t y) {
                 break;
             }
             const Rect area = contentArea();
-            if (area.contains(x, y) && g_screen->tap(x, y, area)) g_dirty = true;
+            if (area.contains(x, y) && g_screen->tap(x, y, area)) {
+                g_dirty = true;
+                break;
+            }
+            // The back arrow is a small physical target. A near-miss just below the status bar, on
+            // the left, where the screen handled nothing, still goes back. This never steals a tap
+            // the screen wanted: we only get here when the screen's own tap() returned false.
+            if (y < theme::kStatusBarHeight + 22 && x < kBackZoneWidth) showMenu();
             break;
         }
     }
@@ -548,6 +565,7 @@ void pollTouch(uint32_t now) {
     const bool down = display::touched(x, y);
     if (down) {
         g_lastContact = now;
+        g_activeAt = now;  // any touch resets the auto-sleep timer
         if (!g_touchDown) {
             g_touchDown = true;
             g_downX = x;
@@ -736,11 +754,13 @@ void saveSleep() {
 }  // namespace
 
 void sleepNow() {
-    const int8_t irq = hal::board().touch.irq;
-    if (irq >= 0) esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(irq), 0);  // wake on a touch
+    // Dormant on this prototype: the Power-off button and auto-sleep are disabled, so nothing calls
+    // this. Kept as a plain deep sleep that wakes on RESET. It deliberately does NOT touch the touch
+    // IRQ pin - the ext1 touch-wake and its RTC pad handling are deferred to the final hardware, where
+    // they can be wired and verified without destabilising the touch input.
     display::setBacklight(false);  // backlight off WITHOUT saving the brightness (so it is kept on wake)
-    delay(400);                    // let the finger lift so it does not wake straight away
-    esp_deep_sleep_start();         // also wakes on the RESET button
+    delay(400);
+    esp_deep_sleep_start();  // wakes on the RESET button
 }
 
 int sleepPresetCount() { return kSleepPresetCount; }
@@ -751,13 +771,14 @@ const char* sleepPresetLabel(int i) {
 void cycleSleepPreset() {
     g_sleepPreset = (g_sleepPreset + 1) % kSleepPresetCount;
     saveSleep();
-    g_lastContact = millis();  // start the new timer fresh
+    g_activeAt = millis();  // start the sleep timer fresh
 }
 
 bool begin() {
     if (!display::begin()) return false;
     loadSleep();
     buildMenu();
+    g_activeAt = millis();
     g_mode = Mode::Splash;
     g_splashUntil = millis() + kSplashMs;
     render();
@@ -786,13 +807,17 @@ void loop() {
         g_lastTouchPoll = now;
         pollTouch(now);
     }
-    // Auto deep sleep after inactivity (power save), unless set to "Never". Inactivity means: on the
-    // menu (no tool open) and no touch for the timeout. An open tool screen, or a running job, keeps it
-    // awake - it never interrupts an operation. A touch resets the timer.
-    if (g_mode != Mode::Menu || busy) g_lastContact = now;
-    const uint32_t sleepSecs = kSleepPresets[g_sleepPreset].seconds;
+    // Auto deep sleep after inactivity (power save). DISABLED on this prototype: deep-sleep wake is
+    // unreliable on the breadboard - a touch does not wake it, and a reset wake leaves the touch IRQ
+    // latched so the UI comes back frozen. It returns with the final hardware. sleepNow() and the
+    // presets stay defined (just unused) so the feature is ready to switch back on.
+    // When re-enabling: this must use g_activeAt, NOT the touch-release timer g_lastContact - sharing
+    // them froze every tool screen (the release never fired).
+    if (g_mode != Mode::Menu || busy) g_activeAt = now;
+    constexpr bool kAutoSleepEnabled = false;
+    const uint32_t sleepSecs = kAutoSleepEnabled ? kSleepPresets[g_sleepPreset].seconds : 0;
     if (sleepSecs > 0 && g_mode == Mode::Menu && !busy &&
-        static_cast<uint32_t>(now - g_lastContact) >= sleepSecs * 1000) {
+        static_cast<uint32_t>(now - g_activeAt) >= sleepSecs * 1000) {
         sleepNow();
     }
     if (g_mode == Mode::Splash && static_cast<int32_t>(now - g_splashUntil) >= 0) showMenu();

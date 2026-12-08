@@ -34,23 +34,13 @@ public:
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        draw::wrapped(g, "Power off = deep sleep to save the battery. Tap the screen or RESET to wake.",
+        draw::wrapped(g, "Restart reboots the device. Power off (deep sleep) is disabled on this "
+                         "prototype: the touch wake is not reliable on a breadboard. It returns with "
+                         "the final hardware.",
                       x, static_cast<int16_t>(area.y + 10), static_cast<int16_t>(area.w - 2 * x), 16);
 
         draw::button(g, restartBtn(area), "Restart");
-        draw::button(g, powerBtn(area), "Power off");
-
-        // Auto-off setting: a tappable row that cycles the timeout preset.
-        const Rect a = autoBtn(area);
-        g.drawRoundRect(a.x, a.y, a.w, a.h, 6, theme::kSeparator);
-        g.setFont(theme::kFontSmall);
-        g.setTextColor(theme::kTextDim);
-        g.setTextDatum(lgfx::textdatum_t::middle_left);
-        g.drawString("Auto power off", a.x + 10, a.y + a.h / 2);
-        g.setFont(theme::kFontBold);
-        g.setTextColor(theme::kAccent);
-        g.setTextDatum(lgfx::textdatum_t::middle_right);
-        g.drawString(sleepPresetLabel(sleepPreset()), a.x + a.w - 10, a.y + a.h / 2);
+        draw::button(g, powerBtn(area), "Power off", false);  // disabled until the final hardware
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -60,27 +50,16 @@ public:
             ESP.restart();
             return true;
         }
-        if (powerBtn(area).contains(x, y)) {
-            MLOGI("power", "power off (deep sleep) from the screen");
-            sleepNow();  // backlight off (not saved) + deep sleep; wakes on a touch or RESET
-            return true;  // not reached
-        }
-        if (autoBtn(area).contains(x, y)) {
-            cycleSleepPreset();
-            return true;
-        }
+        // Power off is disabled on this prototype; ignore taps on it.
         return false;
     }
 
 private:
     Rect restartBtn(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + 68), static_cast<int16_t>(a.w - 24), 42};
+        return {12, static_cast<int16_t>(a.y + 96), static_cast<int16_t>(a.w - 24), 44};
     }
     Rect powerBtn(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + 120), static_cast<int16_t>(a.w - 24), 42};
-    }
-    Rect autoBtn(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + 182), static_cast<int16_t>(a.w - 24), 38};
+        return {12, static_cast<int16_t>(a.y + 150), static_cast<int16_t>(a.w - 24), 44};
     }
 };
 

@@ -107,7 +107,12 @@ void configure(Device& d, const hal::BoardDef& b) {
         c.x_max = 3900;
         c.y_min = 200;
         c.y_max = 3700;
-        c.pin_int = b.touch.irq;
+        // Do NOT gate touch reads on the IRQ pin: poll the controller over SPI instead. The IRQ pin
+        // (GPIO16) can be left latched in the RTC power domain by a prior deep-sleep ext1 wake, which
+        // makes an IRQ-gated read see "never touched" and kills the touch until a full power cycle -
+        // the pin's state survives a reset and even a reflash. Polling is immune to it. The pin stays
+        // free for an ext1 touch-wake on the final hardware (set up there, not read here).
+        c.pin_int = -1;
         c.bus_shared = true;
         c.offset_rotation = 0;
         c.spi_host = hostOf(disp.bus.host);
