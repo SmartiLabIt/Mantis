@@ -125,6 +125,28 @@ void test_gsv_in_view_and_snr() {
     TEST_ASSERT_EQUAL_UINT8(15, p.fix().bestSnr);
 }
 
+void test_to_unix_utc() {
+    using mantis::nmea::toUnixUtc;
+    Fix f;
+    f.hasDate = true;
+    f.hasTime = true;
+    f.year = 2024;
+    f.month = 1;
+    f.day = 1;  // 2024-01-01 00:00:00 UTC
+    TEST_ASSERT_EQUAL_INT(1704067200, static_cast<int>(toUnixUtc(f)));
+    f.year = 2000;  // 2000-01-01 00:00:00 UTC
+    TEST_ASSERT_EQUAL_INT(946684800, static_cast<int>(toUnixUtc(f)));
+    f.year = 2026;
+    f.month = 12;
+    f.day = 8;
+    f.hour = 18;
+    f.minute = 30;
+    f.second = 9;  // later than the 2024 epoch
+    TEST_ASSERT_TRUE(toUnixUtc(f) > 1704067200);
+    Fix g;  // no date/time
+    TEST_ASSERT_EQUAL_INT(-1, static_cast<int>(toUnixUtc(g)));
+}
+
 void test_bad_checksum_and_noise_ignored() {
     Parser p;
     const char* junk = "noise before\r\n"
@@ -143,6 +165,7 @@ int main() {
     RUN_TEST(test_gga_no_fix);
     RUN_TEST(test_stream_and_hemisphere);
     RUN_TEST(test_gsv_in_view_and_snr);
+    RUN_TEST(test_to_unix_utc);
     RUN_TEST(test_bad_checksum_and_noise_ignored);
     return UNITY_END();
 }

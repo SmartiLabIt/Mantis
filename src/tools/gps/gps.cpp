@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/clock.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "hal/hal.h"
@@ -75,6 +76,14 @@ uint32_t sinceFixMs() { return g_everFixed ? (millis() - g_lastFixMs) : 0; }
 uint32_t sentences() { return g_sentences; }
 const nmea::Fix& fix() { return g_parser.fix(); }
 
+bool syncClock() {
+    const nmea::Fix& f = g_parser.fix();
+    if (!f.valid) return false;
+    const time_t utc = nmea::toUnixUtc(f);
+    if (utc == static_cast<time_t>(-1)) return false;
+    return clock::setUtc(utc);
+}
+
 }  // namespace gps
 
 // ---- console ----------------------------------------------------------------------------------
@@ -82,10 +91,13 @@ const nmea::Fix& fix() { return g_parser.fix(); }
 namespace {
 
 void cmdGps(int argc, const char* const argv[], Output& out, void*) {
-    (void)argc;
-    (void)argv;
     if (!gps::begun()) {
         out.println("  GPS pins are not assigned on this board");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "time")) {
+        if (gps::syncClock()) out.println("  clock set from GPS (UTC; shown in your time zone)");
+        else out.println("  no valid fix yet: cannot set the clock");
         return;
     }
     if (!gps::receiving()) {
@@ -121,7 +133,8 @@ public:
 
     void begin(CommandTable& commands) override {
         gps::begin();
-        commands.add({"gps", "", "Show the GPS fix (position, satellites, UTC time)", cmdGps, this});
+        commands.add({"gps", "[time]", "Show the GPS fix; 'gps time' sets the clock from it", cmdGps,
+                      this});
     }
     void loop() override { gps::poll(); }
 };
