@@ -25,6 +25,8 @@ inline constexpr BoardDef kEsp32c5 = {
     {TouchController::None, kNoPin, kNoPin, 0},
     {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, 0},
     {EthPhy::None, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, 0},
+    {kNoPin, kNoPin, 9600},                                                // GPS: pins set when wired
+    {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},   // nRF24: pins set when wired
     nullptr,
     0,
 };

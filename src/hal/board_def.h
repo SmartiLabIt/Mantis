@@ -35,6 +35,7 @@ enum Cap : uint32_t {
     CapStatusLed  = 1u << 15,
     CapI2c        = 1u << 16,  // I2C bus wired (RTC, sensors)
     CapEthernet   = 1u << 17,  // wired Ethernet controller (W5500) on an SPI bus
+    CapGps        = 1u << 18,  // GPS module (NEO-6M) on a UART
 };
 
 constexpr int8_t kNoPin = -1;
@@ -115,6 +116,25 @@ struct EthernetDef {
     uint32_t spiHz;
 };
 
+// A GPS module (u-blox NEO-6M) on a UART. `rx` is the ESP32 pin that receives the module's TX;
+// `tx` (optional, kNoPin) sends to the module's RX for configuration. Pins stay kNoPin until the
+// module is wired, then CapGps turns on. The data is read-only NMEA at `baud` (NEO-6M default 9600).
+struct GpsDef {
+    int8_t rx;
+    int8_t tx;
+    uint32_t baud;
+};
+
+// An nRF24L01+ transceiver on an SPI bus: `ce` (chip enable) and `csn` (chip select); `irq` is
+// optional (kNoPin: poll instead). Pins stay kNoPin until the module is wired, then CapNrf24 turns
+// on. On Mantis this is planned for the ESP32-C5 (the S3's two SPI buses are already taken).
+struct Nrf24Def {
+    SpiBus bus;
+    int8_t ce;
+    int8_t csn;
+    int8_t irq;
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
@@ -128,6 +148,8 @@ struct BoardDef {
     TouchDef touch;
     SdDef sd;
     EthernetDef ethernet;
+    GpsDef gps;
+    Nrf24Def nrf24;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };
