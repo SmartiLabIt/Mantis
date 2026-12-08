@@ -86,8 +86,14 @@ public:
             y = static_cast<int16_t>(y + 24);
         };
 
+        snprintf(v, sizeof(v), "%u", static_cast<unsigned>(f.inView));
+        row("In view", v);
+        if (f.inView > 0) {
+            snprintf(v, sizeof(v), "%u dB", static_cast<unsigned>(f.bestSnr));
+            row("Best signal", v);
+        }
         snprintf(v, sizeof(v), "%u", static_cast<unsigned>(f.satellites));
-        row("Satellites", v);
+        row("Used in fix", v);
 
         if (f.valid) {
             coordStr(f.lat, 'N', 'S', v, sizeof(v));

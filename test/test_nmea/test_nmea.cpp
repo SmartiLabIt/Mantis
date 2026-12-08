@@ -109,6 +109,22 @@ void test_stream_and_hemisphere() {
     TEST_ASSERT_FLOAT_WITHIN(0.0005f, -70.50167f, static_cast<float>(f.lon));
 }
 
+void test_gsv_in_view_and_snr() {
+    Parser p;
+    // Burst message 1 of 2: 7 satellites in view, SNRs 32, 38, 25, 41.
+    TEST_ASSERT_TRUE(parseBody(p, "GPGSV,2,1,07,03,30,111,32,04,45,270,38,06,20,010,25,13,60,292,41"));
+    TEST_ASSERT_EQUAL_UINT8(7, p.fix().inView);
+    TEST_ASSERT_EQUAL_UINT8(41, p.fix().bestSnr);
+    // Message 2 of the same burst: weaker sats (one SNR blank); the best SNR holds at 41.
+    TEST_ASSERT_TRUE(parseBody(p, "GPGSV,2,2,07,19,15,120,20,22,05,310,18,27,02,045,"));
+    TEST_ASSERT_EQUAL_UINT8(7, p.fix().inView);
+    TEST_ASSERT_EQUAL_UINT8(41, p.fix().bestSnr);
+    // A fresh burst (message 1) restarts the SNR accumulation.
+    TEST_ASSERT_TRUE(parseBody(p, "GPGSV,1,1,03,03,30,111,15,04,45,270,,06,20,010,"));
+    TEST_ASSERT_EQUAL_UINT8(3, p.fix().inView);
+    TEST_ASSERT_EQUAL_UINT8(15, p.fix().bestSnr);
+}
+
 void test_bad_checksum_and_noise_ignored() {
     Parser p;
     const char* junk = "noise before\r\n"
@@ -126,6 +142,7 @@ int main() {
     RUN_TEST(test_rmc_void_is_invalid);
     RUN_TEST(test_gga_no_fix);
     RUN_TEST(test_stream_and_hemisphere);
+    RUN_TEST(test_gsv_in_view_and_snr);
     RUN_TEST(test_bad_checksum_and_noise_ignored);
     return UNITY_END();
 }

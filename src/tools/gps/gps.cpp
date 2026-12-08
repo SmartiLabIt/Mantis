@@ -26,6 +26,7 @@ bool g_begun = false;
 uint32_t g_lastByteMs = 0;
 uint32_t g_lastFixMs = 0;
 uint32_t g_sentences = 0;
+uint32_t g_lastLogMs = 0;
 bool g_everFixed = false;
 
 }  // namespace
@@ -50,6 +51,19 @@ void poll() {
                 g_lastFixMs = millis();
                 g_everFixed = true;
             }
+        }
+    }
+    // Periodic diagnostics (only with 'log debug'): shows whether the antenna hears the sky.
+    const uint32_t now = millis();
+    if (now - g_lastLogMs >= 5000) {
+        g_lastLogMs = now;
+        if (!receiving()) {
+            MLOGD("gps", "no NMEA bytes in the last 2 s - check module TX -> GPIO and power");
+        } else {
+            const nmea::Fix& f = g_parser.fix();
+            MLOGD("gps", "sentences=%u inView=%u bestSNR=%udB satUsed=%u quality=%u valid=%d",
+                  static_cast<unsigned>(g_sentences), f.inView, f.bestSnr, f.satellites, f.quality,
+                  f.valid ? 1 : 0);
         }
     }
 }
@@ -79,9 +93,13 @@ void cmdGps(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     const nmea::Fix& f = gps::fix();
-    out.printf("  sentences %u, satellites %u, ", static_cast<unsigned>(gps::sentences()), f.satellites);
+    out.printf("  sentences %u, in view %u (best SNR %u dB), used %u, ",
+               static_cast<unsigned>(gps::sentences()), f.inView, f.bestSnr, f.satellites);
     if (!f.valid) {
-        out.println("no fix yet (needs sky view)");
+        if (f.inView == 0)
+            out.println("no satellites in view yet - antenna flat to open sky, give it minutes");
+        else
+            out.println("acquiring: satellites in view but no fix yet - keep still under open sky");
         return;
     }
     out.printf("fix q%u\r\n", f.quality);
