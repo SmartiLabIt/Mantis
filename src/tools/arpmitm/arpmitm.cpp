@@ -123,7 +123,8 @@ void poisonTask(void*) {
 }
 
 bool resolveMacs() {
-    g_victimMacDone = g_gwMacDone = false;
+    g_victimMacDone = false;
+    g_gwMacDone = false;
     g_resolving = true;
     ethl2::setTap(&resolveTap, nullptr);
     uint8_t req[arp::kFrameLen];
@@ -182,7 +183,12 @@ bool start(const uint8_t victimIp[4], char* status, size_t statusSize) {
     g_stats = Stats{};
     g_running = true;
     ethl2::setTap(&relayTap, nullptr);
-    if (xTaskCreatePinnedToCore(poisonTask, "arpmitm", 3072, nullptr, 1, &g_task, APP_CPU_NUM) != pdPASS) {
+#if defined(APP_CPU_NUM)
+    const BaseType_t core = APP_CPU_NUM;  // dual-core (ESP32-S3)
+#else
+    const BaseType_t core = 0;            // single-core (ESP32-C5)
+#endif
+    if (xTaskCreatePinnedToCore(poisonTask, "arpmitm", 3072, nullptr, 1, &g_task, core) != pdPASS) {
         g_running = false;
         ethl2::setTap(nullptr, nullptr);
         say(status, statusSize, "could not start");

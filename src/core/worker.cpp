@@ -40,8 +40,13 @@ void taskFn(void*) {
 bool start(JobFn job) {
     if (job == nullptr || g_busy) return false;
     if (g_task == nullptr) {
-        if (xTaskCreatePinnedToCore(taskFn, "mantis-work", kStackBytes, nullptr, 1, &g_task,
-                                    APP_CPU_NUM) != pdPASS) {
+#if defined(APP_CPU_NUM)
+        const BaseType_t core = APP_CPU_NUM;  // dual-core (ESP32-S3): the core the UI loop runs on
+#else
+        const BaseType_t core = 0;            // single-core (ESP32-C5): the only core
+#endif
+        if (xTaskCreatePinnedToCore(taskFn, "mantis-work", kStackBytes, nullptr, 1, &g_task, core) !=
+            pdPASS) {
             MLOGE("worker", "could not create the background task");
             g_task = nullptr;
             return false;
