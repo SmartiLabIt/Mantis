@@ -1,0 +1,9 @@
+# Mantis - ESP32-C5, 4 MB flash, single app (no OTA yet): 2.5 MB app, 1.375 MB LittleFS, core dump.
+# The C5 image is larger than the S3's (Wi-Fi 6 / 5 GHz stack, RISC-V code), so it needs a bigger
+# app slot than the shared 4 MB OTA scheme gives. OTA returns once the board's real flash size is
+# confirmed (the Waveshare DevKit has more than 4 MB) and a bigger OTA table is used.
+# Name,    Type, SubType,  Offset,   Size
+nvs,       data, nvs,      0x9000,   0x5000
+app0,      app,  factory,  0x10000,  0x280000
+spiffs,    data, spiffs,   0x290000, 0x160000
+coredump,  data, coredump, 0x3F0000, 0x10000
