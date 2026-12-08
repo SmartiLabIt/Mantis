@@ -94,6 +94,8 @@ void begin() {
 #endif
     if (kBoard.sd.cs != kNoPin) g_caps |= CapSdCard;
     if (kBoard.ethernet.phy != EthPhy::None && kBoard.ethernet.cs != kNoPin) g_caps |= CapEthernet;
+    if (kBoard.gps.rx != kNoPin) g_caps |= CapGps;
+    if (kBoard.nrf24.csn != kNoPin) g_caps |= CapNrf24;
     if (i2c::begin()) {
         g_caps |= CapI2c;
         if (rtc::begin()) g_caps |= CapRtc;  // found at run time, like the PSRAM
@@ -129,7 +131,7 @@ void capsToText(uint32_t mask, char* buf, unsigned size) {
         {CapDisplay, "display"},      {CapTouch, "touch"},          {CapSdCard, "SD card"},
         {CapButtons, "buttons"},      {CapBattery, "battery"},      {CapRtc, "RTC"},
         {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"}, {CapI2c, "I2C bus"},
-        {CapEthernet, "Ethernet"},
+        {CapEthernet, "Ethernet"},    {CapGps, "GPS"},
     };
     if (size == 0) return;
     buf[0] = '\0';

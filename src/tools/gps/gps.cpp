@@ -1,0 +1,116 @@
+// Mantis - tool "gps": position and UTC time from a NEO-6M. See gps.h.
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#include "gps.h"
+
+#include <Arduino.h>
+#include <HardwareSerial.h>
+
+#include <cmath>
+#include <cstdio>
+
+#include "core/log.h"
+#include "core/tool.h"
+#include "hal/hal.h"
+
+namespace mantis {
+
+namespace gps {
+
+namespace {
+
+HardwareSerial g_uart(1);          // UART1 of the ESP32 (UART0 is the USB console)
+nmea::Parser g_parser;
+bool g_begun = false;
+uint32_t g_lastByteMs = 0;
+uint32_t g_lastFixMs = 0;
+uint32_t g_sentences = 0;
+bool g_everFixed = false;
+
+}  // namespace
+
+void begin() {
+    const hal::GpsDef& d = hal::board().gps;
+    if (d.rx == hal::kNoPin) return;                 // not wired on this board
+    g_uart.begin(d.baud, SERIAL_8N1, d.rx, d.tx);    // tx may be kNoPin (-1): read only
+    g_begun = true;
+    MLOGI("gps", "NEO-6M on UART rx=%d tx=%d @ %u baud", d.rx, d.tx, static_cast<unsigned>(d.baud));
+}
+
+void poll() {
+    if (!g_begun) return;
+    // Read whatever is waiting; feeding a byte is cheap and never blocks.
+    for (int guard = 0; guard < 512 && g_uart.available() > 0; ++guard) {
+        const char c = static_cast<char>(g_uart.read());
+        g_lastByteMs = millis();
+        if (g_parser.feed(c)) {
+            ++g_sentences;
+            if (g_parser.fix().valid) {
+                g_lastFixMs = millis();
+                g_everFixed = true;
+            }
+        }
+    }
+}
+
+bool begun() { return g_begun; }
+bool receiving() { return g_begun && g_lastByteMs != 0 && (millis() - g_lastByteMs) < 2000; }
+bool everFixed() { return g_everFixed; }
+uint32_t sinceFixMs() { return g_everFixed ? (millis() - g_lastFixMs) : 0; }
+uint32_t sentences() { return g_sentences; }
+const nmea::Fix& fix() { return g_parser.fix(); }
+
+}  // namespace gps
+
+// ---- console ----------------------------------------------------------------------------------
+
+namespace {
+
+void cmdGps(int argc, const char* const argv[], Output& out, void*) {
+    (void)argc;
+    (void)argv;
+    if (!gps::begun()) {
+        out.println("  GPS pins are not assigned on this board");
+        return;
+    }
+    if (!gps::receiving()) {
+        out.println("  no data from the module (check wiring and baud)");
+        return;
+    }
+    const nmea::Fix& f = gps::fix();
+    out.printf("  sentences %u, satellites %u, ", static_cast<unsigned>(gps::sentences()), f.satellites);
+    if (!f.valid) {
+        out.println("no fix yet (needs sky view)");
+        return;
+    }
+    out.printf("fix q%u\r\n", f.quality);
+    out.printf("  lat %.6f  lon %.6f  alt %.0f m\r\n", f.lat, f.lon, static_cast<double>(f.altitude));
+    out.printf("  speed %.1f kn  course %.1f deg  hdop %.1f\r\n", static_cast<double>(f.speedKnots),
+               static_cast<double>(f.courseDeg), static_cast<double>(f.hdop));
+    if (f.hasDate || f.hasTime) {
+        out.printf("  UTC %04u-%02u-%02u %02u:%02u:%02u\r\n", f.year, f.month, f.day, f.hour, f.minute,
+                   f.second);
+    }
+}
+
+class GpsTool : public Tool {
+public:
+    const char* id() const override { return "gps"; }
+    const char* title() const override { return "GPS"; }
+    ToolCategory category() const override { return ToolCategory::Sensors; }
+    uint32_t requiredCaps() const override { return hal::CapGps; }
+
+    void begin(CommandTable& commands) override {
+        gps::begin();
+        commands.add({"gps", "", "Show the GPS fix (position, satellites, UTC time)", cmdGps, this});
+    }
+    void loop() override { gps::poll(); }
+};
+
+}  // namespace
+
+}  // namespace mantis
+
+using mantis::GpsTool;
+MANTIS_TOOL(GpsTool)

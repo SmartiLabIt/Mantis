@@ -132,9 +132,9 @@ int rankIn(const char* const* order, int n, const char* name) {
     return 100;
 }
 int interfaceRank(const char* n) {
-    static const char* const kOrder[] = {"Wi-Fi",     "Bluetooth", "Ethernet",
+    static const char* const kOrder[] = {"Wi-Fi",     "Bluetooth", "Ethernet", "Modules",
                                          "Utilities", "System",    "Power"};
-    return rankIn(kOrder, 6, n);
+    return rankIn(kOrder, 7, n);
 }
 int sectionRank(const char* n) {
     static const char* const kOrder[] = {"Scan",     "Attack",      "Defense",
@@ -210,6 +210,8 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Diagnostics") == 0) { iconName = "info"; colour = theme::kCyan; }
     else if (strcmp(name, "Storage") == 0) { iconName = "sd"; colour = theme::kWarning; }
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
+    else if (strcmp(name, "Modules") == 0) { iconName = "locate"; colour = theme::kCyan; }
+    else if (strcmp(name, "GPS") == 0) { iconName = "locate"; colour = theme::kCyan; }
     else if (strcmp(name, "Power") == 0) { iconName = "battery"; colour = theme::kError; }
     else { iconName = "system"; colour = theme::kTextDim; }  // System and the rest
 }

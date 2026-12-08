@@ -42,6 +42,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // Ethernet: W5500, on the SD's secondary SPI bus (SCK 7, MOSI 6, MISO 5) with its own
     // chip-select 2, interrupt 4 and reset 8. SPI at 20 MHz, as the SD on the same wiring.
     {EthPhy::W5500, {SpiHost::Secondary, 7, 6, 5}, 2, 4, 8, 20000000},
+    // GPS: u-blox NEO-6M on a UART, read-only (tx kNoPin), 9600 baud. Pins assigned when wired.
+    {kNoPin, kNoPin, 9600},
+    // nRF24L01+: SPI, pins assigned when wired. Planned on the C5, not the S3 (both S3 buses taken).
+    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };
