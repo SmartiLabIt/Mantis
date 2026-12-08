@@ -26,8 +26,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Hidden-SSID revealer (from probes and associations) | done |
 | Channel / airtime congestion map | done |
 | Signal history and per-AP timeline | done |
-| Wardriving: log access points with position, WiGLE CSV | hardware (GPS) |
-| Wardriving points of interest (POI) and exclusion zones | hardware (GPS) |
+| Wardriving: log access points with position, WiGLE CSV | done |
+| Wardriving points of interest (POI) and exclusion zones | done |
 
 ## Wi-Fi — audit (transmits, your own networks or written authorization)
 
