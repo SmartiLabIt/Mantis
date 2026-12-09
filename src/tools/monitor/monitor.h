@@ -87,4 +87,14 @@ uint32_t dropped();   // frames lost because the card could not keep up
 void setSnap(uint16_t bytes);
 uint16_t snap();
 
+// Sink mode: when a sink is set, the capture streams the PCAP bytes to it instead of writing an SD
+// card (used on the C5, which has no card: the S3 receives the bytes over the link and writes them).
+// nullptr (the default) restores SD-card mode.
+using Sink = void (*)(const uint8_t* data, size_t len);
+void setSink(Sink s);
+
+// Keep only EAPOL frames (the WPA handshake), dropping all other traffic. A handshake is then a few
+// hundred bytes - small enough for the inter-board link and a RAM-tight board. Off by default.
+void setEapolOnly(bool on);
+
 }  // namespace mantis::capture

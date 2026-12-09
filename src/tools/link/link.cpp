@@ -10,20 +10,26 @@
 // Copyright (C) 2026 SmartiLab
 #include <Arduino.h>
 #include <HardwareSerial.h>
+#include <SD.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "core/console.h"
+#include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
+#include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "tools/hidden/hidden.h"
 #include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
 #include "tools/locate/locate.h"
+#include "tools/monitor/monitor.h"
 #include "tools/probes/probes.h"
 #include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
@@ -42,9 +48,12 @@ constexpr uint8_t kCmdTrackStart = 0x06; // Cmd payload: [0]=id, [1..6]=bssid, [
 constexpr uint8_t kCmdTrackStop = 0x07;  // Cmd payload[0]: "stop tracking and free the radio"
 constexpr uint8_t kCmdHoneypotStart = 0x08; // Cmd payload[0]: "put up the decoy AP and stream its clients"
 constexpr uint8_t kCmdHoneypotStop = 0x09;  // Cmd payload[0]: "take the decoy down"
+constexpr uint8_t kCmdCaptureStart = 0x0C; // Cmd payload: [0]=id [1]=channel (0 = hop): "capture and stream me the PCAP"
+constexpr uint8_t kCmdCaptureStop = 0x0D;  // Cmd payload[0]: "stop the capture"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
+SemaphoreHandle_t g_txMutex = nullptr;  // one frame at a time: the capture task and the main loop share the UART
 uint32_t g_lastPing = 0;  // when the master last sent a PING
 uint32_t g_lastRx = 0;    // when a valid frame last arrived
 uint32_t g_pingSent = 0;
@@ -62,7 +71,11 @@ uint32_t g_hiddenDoneMs = 0;
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
     uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
     const size_t n = link::encode(type, payload, len, out, sizeof(out));
-    if (n && g_port) g_port->write(out, n);
+    if (n && g_port) {
+        if (g_txMutex) xSemaphoreTake(g_txMutex, portMAX_DELAY);
+        g_port->write(out, n);
+        if (g_txMutex) xSemaphoreGive(g_txMutex);
+    }
 }
 
 // An Output that sends whatever is written to it back over the link as RemoteOut chunks. The slave
@@ -86,6 +99,20 @@ private:
     char buf_[48];
     uint8_t n_ = 0;
 };
+
+// The capture sink on the slave: the capture task hands PCAP bytes here, we send them to the master
+// as CapturePcap frames (chunked). sendFrame is serialised by g_txMutex, so this is safe from the task.
+void captureSink(const uint8_t* data, size_t len) {
+    while (len > 0) {
+        const uint8_t chunk = len > 240 ? 240 : static_cast<uint8_t>(len);
+        sendFrame(link::CapturePcap, data, chunk);
+        data += chunk;
+        len -= chunk;
+    }
+}
+
+File g_capFile;        // the master writes the streamed PCAP here
+bool g_capOpen = false;
 
 // ---- the slave's radio commands ----
 // Scans are NON-BLOCKING: handleCmd starts the tool and returns at once; the tool scans in the
@@ -252,6 +279,18 @@ void handleCmd(uint8_t cmd) {
         honeypot::start();  // the slave runs the decoy locally (c5::available() is false here)
     } else if (cmd == kCmdHoneypotStop) {
         honeypot::stop();
+    } else if (cmd == kCmdCaptureStart) {
+        const uint8_t ch = g_parser.length() >= 2 ? g_parser.payload()[1] : 0;
+        const bool eapol = g_parser.length() >= 3 && g_parser.payload()[2] != 0;
+        if (ch != 0) monitor::lock(ch);
+        else monitor::hop();
+        capture::setEapolOnly(eapol);  // handshake mode: keep only EAPOL -> tiny, fits the link + C5 RAM
+        char path[64];
+        capture::start(path, sizeof(path));  // the sink (set at linkBegin) streams the PCAP to the master
+    } else if (cmd == kCmdCaptureStop) {
+        capture::stop();  // drains the ring buffer: the sink sends the last frames before returning
+        monitor::stop();
+        sendFrame(link::CaptureEnd);  // now the master can close the file
     }
 }
 
@@ -261,6 +300,9 @@ void linkBegin() {
     g_port = &uart;
     g_port->begin(l.baud, SERIAL_8N1, l.rx, l.tx);
     g_parser.reset();
+    if (g_txMutex == nullptr) g_txMutex = xSemaphoreCreateMutex();
+    if (!l.master) capture::setSink(&captureSink);  // on the C5 the capture streams to the master
+
     MLOGI("link", "%s on uart%u tx=%d rx=%d @ %lu", l.master ? "master" : "slave",
           static_cast<unsigned>(l.uart), l.tx, l.rx, static_cast<unsigned long>(l.baud));
 }
@@ -277,7 +319,8 @@ void linkPoll() {
         checkScan();  // the slave streams a scan the moment it completes
         if (g_tracking && now - g_lastTrackSend >= 250) {  // and an RSSI sample ~4x a second
             g_lastTrackSend = now;
-            const uint8_t s[2] = {static_cast<uint8_t>(signal::lastRaw()), signal::heard() ? 1u : 0u};
+            const uint8_t s[2] = {static_cast<uint8_t>(signal::lastRaw()),
+                                  static_cast<uint8_t>(signal::heard() ? 1 : 0)};
             sendFrame(link::RssiSample, s, 2);
         }
         if (honeypot::running() && now - g_lastHoneypotSend >= 1000) {  // and the decoy's client list ~1x a second
@@ -390,6 +433,14 @@ void linkPoll() {
                 memcpy(s, g_parser.payload(), n);
                 s[n] = '\0';
                 honeypot::remoteSsid(s);
+            } else if (t == link::CapturePcap && l.master) {
+                if (g_capOpen) g_capFile.write(g_parser.payload(), g_parser.length());  // append to the PCAP
+            } else if (t == link::CaptureEnd && l.master) {
+                if (g_capOpen) {
+                    g_capFile.flush();
+                    g_capFile.close();
+                    g_capOpen = false;
+                }
             }
         }
     }
@@ -509,6 +560,56 @@ void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     out.println("  asked the C5 to scan; in ~15 s run 'wifi' to see its networks");
 }
 
+// Capture Wi-Fi frames on the C5 and write the PCAP to this board's SD card: the C5 captures (any
+// channel the C5 sees, 2.4 or 5 GHz) and streams the bytes over the link; here we append them to the
+// file. 'c5cap [channel]' captures all traffic; 'c5cap eapol [channel]' keeps only the WPA handshake
+// (tiny - the right mode for a 5 GHz handshake over the link); 'c5cap stop' ends. Master only.
+void cmdC5Cap(int argc, const char* const argv[], Output& out, void*) {
+    if (!hal::board().link.master) {
+        out.println("  this board is not the link master");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "stop")) {
+        const uint8_t cmd = kCmdCaptureStop;
+        sendFrame(link::Cmd, &cmd, 1);  // the C5 flushes and sends CaptureEnd; we close the file then
+        out.println("  stopping: the C5 flushes the last frames, then the file closes");
+        return;
+    }
+    if (g_capOpen) {  // a previous capture never got its CaptureEnd (lost in a flood): recover
+        g_capFile.flush();
+        g_capFile.close();
+        g_capOpen = false;
+        const uint8_t stop = kCmdCaptureStop;
+        sendFrame(link::Cmd, &stop, 1);  // make sure the C5 is not still capturing
+    }
+    if (!sdcard::mount()) {
+        out.println("  no SD card to write the capture to");
+        return;
+    }
+    char path[64];
+    if (!files::newPath("cap", "pcap", path, sizeof(path))) {
+        out.println("  could not make a file path");
+        return;
+    }
+    g_capFile = SD.open(path, FILE_WRITE);
+    if (!g_capFile) {
+        out.println("  could not open the capture file");
+        return;
+    }
+    g_capOpen = true;
+    bool eapol = false;
+    int chArg = 1;
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "eapol")) {
+        eapol = true;
+        chArg = 2;
+    }
+    const uint8_t ch = argc > chArg ? static_cast<uint8_t>(atoi(argv[chArg])) : 0;
+    const uint8_t p[3] = {kCmdCaptureStart, ch, static_cast<uint8_t>(eapol ? 1 : 0)};
+    sendFrame(link::Cmd, p, sizeof(p));
+    out.printf("  capturing on the C5%s%s -> %s ('c5cap stop' to end)\r\n", ch ? "" : " (hopping)",
+               eapol ? " [handshake/EAPOL only]" : "", path);
+}
+
 // Track one AP's signal on the C5 and feed it into Signal/Locate on this board, the same path the
 // Signal and Locate screens use. 'c5track <bssid> <ch>' starts it, 'c5track stop' ends it; 'signal'
 // then shows the samples streaming in. Master only.
@@ -554,6 +655,8 @@ public:
         commands.add({"c5", "<command...>", "Run a console command on the C5 over the link", cmdC5, this});
         commands.add({"c5wifi", "", "Scan Wi-Fi on the C5 and fill this board's table", cmdC5Wifi, this});
         commands.add({"c5track", "<bssid> <ch> | stop", "Track an AP's signal on the C5 (Signal/Locate)", cmdC5Track,
+                      this});
+        commands.add({"c5cap", "[channel] | stop", "Capture on the C5, write the PCAP to this board's SD", cmdC5Cap,
                       this});
     }
     void loop() override { linkPoll(); }

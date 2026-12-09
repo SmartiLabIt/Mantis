@@ -40,6 +40,8 @@ enum Type : uint8_t {
     RssiSample = 0x40, // slave -> master, one RSSI sample of the tracked AP: rssi(int8) heard(1/0)
     HoneypotInfo = 0x41, // slave -> master, one decoy client: mac[6] connects(1) online(1)
     HoneypotEnd = 0x42,  // slave -> master, the decoy client list is complete
+    CapturePcap = 0x43,  // slave -> master, a chunk of raw PCAP bytes to append to the capture file
+    CaptureEnd = 0x44,   // slave -> master, the capture is flushed: the master may close the file
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
