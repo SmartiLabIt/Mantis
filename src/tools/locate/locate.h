@@ -15,6 +15,11 @@ void stop();
 bool running();
 void poll();
 
+// Remote mode: the C5 holds the radio and streams RSSI over the link; startRemote() sets the target
+// without touching the radio and ingest() feeds one sample, which poll() smooths like a local one.
+void startRemote(const uint8_t* bssid, uint8_t channel, const char* ssid);
+void ingest(int8_t rssi, bool heard);
+
 int8_t rssi();              // smoothed signal, 0 before anything is heard
 int8_t best();              // the strongest seen (closest you got)
 bool heard();               // heard in the last second

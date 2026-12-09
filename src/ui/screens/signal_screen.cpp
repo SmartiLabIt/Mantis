@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/signal/signal.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
@@ -41,10 +42,12 @@ public:
         watching_ = signal::running();
         if (!watching_) {
             list_.reset();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();  // the pick list comes from the C5's radio
+            else wifiscan::start();
         }
     }
     void leave() override {
+        if (c5::available()) c5::trackStop();
         wifiscan::stop();
         signal::stop();
     }
@@ -114,15 +117,24 @@ private:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            wifiscan::clear();
-            wifiscan::start();
+            if (c5::available()) {
+                c5::requestWifi();
+            } else {
+                wifiscan::clear();
+                wifiscan::start();
+            }
             return true;
         }
         const int i = list_.hit(x, y, n);
         if (i < 0) return false;
         const wifiscan::Network& net = wifiscan::at(i);
         wifiscan::stop();
-        signal::start(net.bssid, net.channel, net.ssid);
+        if (c5::available()) {
+            signal::startRemote(net.bssid, net.channel, net.ssid);  // the C5 holds the radio
+            c5::trackStart(net.bssid, net.channel);
+        } else {
+            signal::start(net.bssid, net.channel, net.ssid);
+        }
         watching_ = true;
         return true;
     }
@@ -203,10 +215,12 @@ private:
 
     bool tapGraph(int16_t x, int16_t y, const Rect& a) {
         if (!backButton(a).contains(x, y)) return false;
+        if (c5::available()) c5::trackStop();
         signal::stop();
         watching_ = false;
         list_.reset();
-        wifiscan::start();
+        if (c5::available()) c5::requestWifi();
+        else wifiscan::start();
         return true;
     }
 
