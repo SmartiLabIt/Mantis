@@ -26,6 +26,9 @@ enum Type : uint8_t {
     Pong = 0x02,  // slave -> master, reply to a ping
     Cmd = 0x10,   // master -> slave, payload[0] is a command id, the rest its arguments
     Resp = 0x11,  // slave -> master, the reply to a command (payload is the result)
+    RemoteCmd = 0x20,  // master -> slave, payload is a console command line to run on the slave
+    RemoteOut = 0x21,  // slave -> master, a chunk of the command's console output
+    RemoteEnd = 0x22,  // slave -> master, the command has finished
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
