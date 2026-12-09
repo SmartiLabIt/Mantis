@@ -79,7 +79,110 @@ private:
     uint8_t n_ = 0;
 };
 
-// The slave answers a command from the master.
+// ---- the slave's radio commands ----
+// Scans are NON-BLOCKING: handleCmd starts the tool and returns at once; the tool scans in the
+// background (tools::loopAll polls it, and wifiscan uses an async scan), and checkScan() streams the
+// table once the scan is in. This keeps the link responsive - navigating between screens never blocks
+// the C5 or backs commands up (the bug that made several screens look dead).
+
+uint8_t g_pendingScan = 0;  // the scan command running on the slave (0 = none)
+uint32_t g_scanTarget = 0;  // kCmdWifiList: the pass count to wait for
+uint32_t g_scanUntil = 0;   // the other scans: their deadline
+
+void streamWifi() {
+    for (int i = 0; i < wifiscan::count(); ++i) {
+        const wifiscan::Network& nw = wifiscan::at(i);
+        uint8_t p[48];
+        memcpy(p, nw.bssid, 6);
+        uint8_t k = 6;
+        p[k++] = nw.channel;
+        p[k++] = static_cast<uint8_t>(nw.rssi);
+        p[k++] = nw.auth;
+        p[k++] = nw.phy;
+        p[k++] = nw.wps ? 1 : 0;
+        for (const char* s = nw.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+        sendFrame(link::WifiNet, p, k);
+    }
+    sendFrame(link::WifiEnd);
+}
+
+void streamStations() {
+    for (int i = 0; i < stations::count(); ++i) {
+        const stations::Station& s = stations::at(i);
+        uint8_t p[48];
+        memcpy(p, s.mac, 6);
+        uint8_t k = 6;
+        p[k++] = static_cast<uint8_t>(s.rssi);
+        p[k++] = s.channel;
+        p[k++] = s.hasAp ? 1 : 0;
+        memcpy(p + k, s.bssid, 6);
+        k += 6;
+        for (const char* q = s.probe; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
+        sendFrame(link::StaInfo, p, k);
+    }
+    sendFrame(link::StaEnd);
+}
+
+void streamProbes() {
+    for (int i = 0; i < probes::count(); ++i) {
+        const probes::Probe& pr = probes::at(i);
+        uint8_t p[48];
+        const uint16_t reqs = pr.requests > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(pr.requests);
+        p[0] = static_cast<uint8_t>(reqs & 0xFF);
+        p[1] = static_cast<uint8_t>(reqs >> 8);
+        p[2] = pr.devices;
+        p[3] = static_cast<uint8_t>(pr.bestRssi);
+        p[4] = pr.channel;
+        uint8_t k = 5;
+        for (const char* q = pr.ssid; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
+        sendFrame(link::ProbeInfo, p, k);
+    }
+    sendFrame(link::ProbeEnd);
+}
+
+void streamHidden() {
+    for (int i = 0; i < hidden::count(); ++i) {
+        const hidden::Networks::Ap& a = hidden::at(i);
+        uint8_t p[48];
+        memcpy(p, a.bssid, 6);
+        uint8_t k = 6;
+        p[k++] = a.channel;
+        p[k++] = a.revealed ? 1 : 0;
+        for (const char* s = a.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+        sendFrame(link::HiddenInfo, p, k);
+    }
+    sendFrame(link::HiddenEnd);
+}
+
+void stopScan() {
+    switch (g_pendingScan) {
+        case kCmdWifiList: wifiscan::stop(); break;
+        case kCmdStations: stations::stop(); break;
+        case kCmdProbes: probes::stop(); break;
+        case kCmdHidden: hidden::stop(); break;
+        default: break;
+    }
+    g_pendingScan = 0;
+}
+
+// Called on the slave every loop turn: stream the result once the running scan has finished.
+void checkScan() {
+    if (g_pendingScan == 0) return;
+    if (g_pendingScan == kCmdWifiList) {
+        if (wifiscan::passes() >= g_scanTarget) {
+            streamWifi();
+            stopScan();
+        }
+    } else if (millis() >= g_scanUntil) {
+        if (g_pendingScan == kCmdStations) streamStations();
+        else if (g_pendingScan == kCmdProbes) streamProbes();
+        else if (g_pendingScan == kCmdHidden) streamHidden();
+        stopScan();
+    }
+}
+
+// The slave answers a command. Scans start here (non-blocking) and are streamed by checkScan(); a new
+// scan cancels any one already running, so rapid navigation never queues up on the C5.
 void handleCmd(uint8_t cmd) {
     ++g_cmdRecv;
     if (cmd == kCmdGetInfo) {
@@ -91,91 +194,25 @@ void handleCmd(uint8_t cmd) {
         if (n > 63) n = 63;
         sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(buf), static_cast<uint8_t>(n));
     } else if (cmd == kCmdWifiList) {
-        wifiscan::start();  // run one scan pass, then stream the networks to the master
-        const uint32_t target = wifiscan::passes() + 1;
-        const uint32_t t0 = millis();
-        while (wifiscan::passes() < target && millis() - t0 < 15000) {
-            wifiscan::poll();
-            delay(20);
-        }
-        wifiscan::stop();
-        for (int i = 0; i < wifiscan::count(); ++i) {
-            const wifiscan::Network& nw = wifiscan::at(i);
-            uint8_t p[48];
-            memcpy(p, nw.bssid, 6);
-            uint8_t k = 6;
-            p[k++] = nw.channel;
-            p[k++] = static_cast<uint8_t>(nw.rssi);
-            p[k++] = nw.auth;
-            p[k++] = nw.phy;
-            p[k++] = nw.wps ? 1 : 0;
-            for (const char* s = nw.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
-            sendFrame(link::WifiNet, p, k);
-        }
-        sendFrame(link::WifiEnd);
+        stopScan();
+        wifiscan::start();
+        g_scanTarget = wifiscan::passes() + 1;
+        g_pendingScan = cmd;
     } else if (cmd == kCmdStations) {
-        stations::start();  // listen for client devices for a few seconds, then stream them
-        const uint32_t t0 = millis();
-        while (millis() - t0 < 8000) {
-            stations::poll();
-            delay(20);
-        }
-        stations::stop();
-        for (int i = 0; i < stations::count(); ++i) {
-            const stations::Station& s = stations::at(i);
-            uint8_t p[48];
-            memcpy(p, s.mac, 6);
-            uint8_t k = 6;
-            p[k++] = static_cast<uint8_t>(s.rssi);
-            p[k++] = s.channel;
-            p[k++] = s.hasAp ? 1 : 0;
-            memcpy(p + k, s.bssid, 6);
-            k += 6;
-            for (const char* q = s.probe; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
-            sendFrame(link::StaInfo, p, k);
-        }
-        sendFrame(link::StaEnd);
+        stopScan();
+        stations::start();
+        g_scanUntil = millis() + 8000;
+        g_pendingScan = cmd;
     } else if (cmd == kCmdProbes) {
-        probes::start();  // listen for probe requests for a few seconds, then stream the names
-        const uint32_t t0 = millis();
-        while (millis() - t0 < 8000) {
-            probes::poll();
-            delay(20);
-        }
-        probes::stop();
-        for (int i = 0; i < probes::count(); ++i) {
-            const probes::Probe& pr = probes::at(i);
-            uint8_t p[48];
-            const uint16_t reqs = pr.requests > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(pr.requests);
-            p[0] = static_cast<uint8_t>(reqs & 0xFF);
-            p[1] = static_cast<uint8_t>(reqs >> 8);
-            p[2] = pr.devices;
-            p[3] = static_cast<uint8_t>(pr.bestRssi);
-            p[4] = pr.channel;
-            uint8_t k = 5;
-            for (const char* q = pr.ssid; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
-            sendFrame(link::ProbeInfo, p, k);
-        }
-        sendFrame(link::ProbeEnd);
+        stopScan();
+        probes::start();
+        g_scanUntil = millis() + 8000;
+        g_pendingScan = cmd;
     } else if (cmd == kCmdHidden) {
-        hidden::start();  // listen for hidden APs and naming frames for a few seconds, then stream them
-        const uint32_t t0 = millis();
-        while (millis() - t0 < 8000) {
-            hidden::poll();
-            delay(20);
-        }
-        hidden::stop();
-        for (int i = 0; i < hidden::count(); ++i) {
-            const hidden::Networks::Ap& a = hidden::at(i);
-            uint8_t p[48];
-            memcpy(p, a.bssid, 6);
-            uint8_t k = 6;
-            p[k++] = a.channel;
-            p[k++] = a.revealed ? 1 : 0;
-            for (const char* s = a.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
-            sendFrame(link::HiddenInfo, p, k);
-        }
-        sendFrame(link::HiddenEnd);
+        stopScan();
+        hidden::start();
+        g_scanUntil = millis() + 8000;
+        g_pendingScan = cmd;
     }
 }
 
@@ -197,6 +234,7 @@ void linkPoll() {
         sendFrame(link::Ping);
         ++g_pingSent;
     }
+    if (!l.master) checkScan();  // the slave streams a scan the moment it completes
     while (g_port && g_port->available()) {
         if (g_parser.feed(static_cast<uint8_t>(g_port->read()))) {
             g_lastRx = now;
