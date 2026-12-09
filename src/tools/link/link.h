@@ -1,0 +1,27 @@
+// Mantis - public API of the inter-board link, for the UI to drive the C5.
+//
+// The link tool itself (link.cpp) runs the UART, the PING/PONG and the command channel. These few
+// functions let a screen on the S3 ask the C5 to do radio work and read the result out of the local
+// tool tables (e.g. wifiscan), so the existing screens render the C5's data unchanged.
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#pragma once
+
+#include <stdint.h>
+
+namespace mantis::c5 {
+
+// True when this board is the link master and the C5 is wired (CapLink): the screens should source
+// their radio data from the C5 instead of the local radio.
+bool available();
+
+// Ask the C5 to scan Wi-Fi and stream the networks into the local wifiscan table. Clears the table
+// first; the networks arrive over the next ~15 s (see the WifiNet handler in link.cpp).
+void requestWifi();
+
+// Networks received from the C5 since the last requestWifi(), and when its list last completed.
+uint32_t wifiCount();
+uint32_t wifiDoneMs();
+
+}  // namespace mantis::c5

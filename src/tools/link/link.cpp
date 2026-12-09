@@ -19,6 +19,7 @@
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
@@ -232,15 +233,19 @@ void cmdC5(int argc, const char* const argv[], Output& out, void*) {
 // Fill the S3's Wi-Fi table from the C5's radio: clears the table, asks the C5 to scan, and the
 // networks stream back into wifiscan (see the WifiNet handler). Then 'wifi' shows the C5's networks,
 // 5 GHz included. Master only. This is the first screen-level tool migrated onto the link.
+void requestWifiInternal() {
+    wifiscan::clear();
+    g_wifiNets = 0;
+    const uint8_t cmd = kCmdWifiList;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
         return;
     }
-    wifiscan::clear();
-    g_wifiNets = 0;
-    const uint8_t cmd = kCmdWifiList;
-    sendFrame(link::Cmd, &cmd, 1);
+    requestWifiInternal();
     out.println("  asked the C5 to scan; in ~15 s run 'wifi' to see its networks");
 }
 
@@ -262,6 +267,15 @@ public:
 };
 
 }  // namespace
+
+namespace c5 {
+
+bool available() { return hal::has(hal::CapLink) && hal::board().link.master; }
+void requestWifi() { requestWifiInternal(); }
+uint32_t wifiCount() { return g_wifiNets; }
+uint32_t wifiDoneMs() { return g_wifiDoneMs; }
+
+}  // namespace c5
 
 }  // namespace mantis
 
