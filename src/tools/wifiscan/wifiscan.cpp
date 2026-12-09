@@ -159,7 +159,7 @@ void clear() {
 }
 
 void ingest(const uint8_t bssid[6], const char* ssid, uint8_t channel, int8_t rssi, uint8_t auth,
-            uint8_t phy) {
+            uint8_t phy, bool wps) {
     const uint32_t now = millis();
     Network* n = slotFor(bssid);
     const bool isNew = n->heard == 0;
@@ -170,6 +170,7 @@ void ingest(const uint8_t bssid[6], const char* ssid, uint8_t channel, int8_t rs
     if (isNew || rssi > n->bestRssi) n->bestRssi = rssi;
     n->auth = auth;
     n->phy = phy;
+    n->wps = wps;
     if (isNew) n->firstSeen = now;
     n->lastSeen = now;
     if (n->heard < UINT16_MAX) ++n->heard;

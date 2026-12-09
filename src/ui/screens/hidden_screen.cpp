@@ -11,6 +11,7 @@
 
 #include "hal/hal.h"
 #include "tools/hidden/hidden.h"
+#include "tools/link/link.h"
 #include "ui/draw.h"
 #include "ui/list.h"
 #include "ui/screen.h"
@@ -33,7 +34,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        hidden::start();
+        if (c5::available()) c5::requestHidden();  // the C5 is the Wi-Fi radio - ask it
+        else hidden::start();
     }
     void leave() override { hidden::stop(); }
 
@@ -60,7 +62,8 @@ public:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            if (hidden::running()) hidden::stop();
+            if (c5::available()) c5::requestHidden();  // re-scan on the C5
+            else if (hidden::running()) hidden::stop();
             else hidden::start();
             return true;
         }
@@ -77,7 +80,8 @@ private:
         list_.clamp(n);
         const Rect& h = list_.header();
         char text[48];
-        snprintf(text, sizeof(text), "%s  %d hidden, %d named", hidden::running() ? "Scanning..." : "Paused", n,
+        snprintf(text, sizeof(text), "%s  %d hidden, %d named",
+                 c5::available() ? "C5 radio" : hidden::running() ? "Scanning..." : "Paused", n,
                  hidden::revealedCount());
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_left);

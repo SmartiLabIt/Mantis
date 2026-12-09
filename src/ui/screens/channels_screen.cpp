@@ -10,6 +10,7 @@
 
 #include "hal/hal.h"
 #include "tools/channels/channels.h"
+#include "tools/link/link.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
@@ -37,7 +38,8 @@ public:
     uint16_t order() const override { return 190; }
 
     void enter() override {
-        channels::start();
+        if (c5::available()) c5::requestWifi();  // channels is a view over the scan - fill it from the C5
+        else channels::start();
         channels::refresh();
     }
     void leave() override { channels::stop(); }
@@ -64,13 +66,14 @@ public:
         g.drawString(text, area.x + 10, area.y + 8);
 
         button_ = Rect{static_cast<int16_t>(area.x + area.w - 76), static_cast<int16_t>(area.y + 4), 68, 26};
-        draw::button(g, button_, channels::running() ? "Stop" : "Scan");
+        const bool c5on = c5::available();
+        draw::button(g, button_, (!c5on && channels::running()) ? "Stop" : "Scan");
 
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        draw::fitted(g, channels::running() ? "Networks per channel" : "Paused", area.x + 10, area.y + 32,
-                     static_cast<int16_t>(area.w - 20));
+        draw::fitted(g, c5on ? "Networks per channel (C5)" : channels::running() ? "Networks per channel" : "Paused",
+                     area.x + 10, area.y + 32, static_cast<int16_t>(area.w - 20));
 
         // Bar chart of channels 1..13, using the whole lower area.
         const int16_t pad = 6;
@@ -109,7 +112,8 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect&) override {
         if (button_.contains(x, y)) {
-            if (channels::running()) channels::stop();
+            if (c5::available()) c5::requestWifi();  // re-scan on the C5
+            else if (channels::running()) channels::stop();
             else channels::start();
             return true;
         }

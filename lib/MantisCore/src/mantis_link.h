@@ -35,6 +35,8 @@ enum Type : uint8_t {
     StaEnd = 0x33,     // slave -> master, the station list is complete
     ProbeInfo = 0x34,  // slave -> master, one probed name: reqs(2) devices rssi ch ssid...
     ProbeEnd = 0x35,   // slave -> master, the probe list is complete
+    HiddenInfo = 0x36, // slave -> master, one hidden AP: bssid[6] ch revealed ssid...
+    HiddenEnd = 0x37,  // slave -> master, the hidden list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

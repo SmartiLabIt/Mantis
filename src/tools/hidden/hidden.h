@@ -24,6 +24,8 @@ uint8_t channel();
 void poll();                     // called every turn of the main loop
 
 void clear();
+// Adds a hidden AP from the C5 (sent over the link), and fills its name if the C5 revealed it.
+void ingest(const uint8_t bssid[6], uint8_t channel, const char* ssid, bool revealed);
 int count();                     // hidden access points found
 int revealedCount();             // those whose name was revealed
 const Networks::Ap& at(int i);
