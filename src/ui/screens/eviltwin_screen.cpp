@@ -11,6 +11,7 @@
 
 #include "hal/hal.h"
 #include "tools/eviltwin/eviltwin.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -42,7 +43,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        eviltwin::start();
+        if (c5::available()) c5::requestWifi();  // the scan comes from the C5's radio
+        else eviltwin::start();
         eviltwin::refresh();
     }
     void leave() override { eviltwin::stop(); }
@@ -71,7 +73,8 @@ public:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            if (eviltwin::running()) eviltwin::stop();
+            if (c5::available()) c5::requestWifi();  // re-scan on the C5
+            else if (eviltwin::running()) eviltwin::stop();
             else eviltwin::start();
             return true;
         }
@@ -93,6 +96,7 @@ private:
 
     void drawList(Gfx& g) {
         const int n = eviltwin::findingCount();
+        const bool live = eviltwin::running() || c5::available();  // the C5 scans on request
         list_.clamp(n);
         int worst = 0;
         for (int i = 0; i < n; ++i) {
@@ -100,9 +104,9 @@ private:
             if (s > worst) worst = s;
         }
         char text[64];
-        snprintf(text, sizeof(text), "%s  %d suspect%s", eviltwin::running() ? "Watching..." : "Paused", n,
+        snprintf(text, sizeof(text), "%s  %d suspect%s", live ? "Watching..." : "Paused", n,
                  n == 1 ? "" : "s");
-        drawHeader(g, text, n == 0 ? (eviltwin::running() ? theme::kText : theme::kTextDim)
+        drawHeader(g, text, n == 0 ? (live ? theme::kText : theme::kTextDim)
                                    : worst >= 2 ? theme::kError : theme::kWarning);
 
         if (n == 0) {
@@ -111,7 +115,7 @@ private:
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
             draw::wrapped(g,
-                          eviltwin::running()
+                          live
                               ? "No evil twins. The same name with weaker or open security is a copy."
                               : "No evil twins.",
                           r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
