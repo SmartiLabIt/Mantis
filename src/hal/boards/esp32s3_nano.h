@@ -47,6 +47,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     {18, kNoPin, 9600},
     // nRF24L01+: SPI, pins assigned when wired. Planned on the C5, not the S3 (both S3 buses taken).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
+    // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
+    // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
+    // not on the Nano headers). Provisional.
+    {4, 2, 115200, true, 2},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

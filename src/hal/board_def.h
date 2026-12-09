@@ -36,6 +36,7 @@ enum Cap : uint32_t {
     CapI2c        = 1u << 16,  // I2C bus wired (RTC, sensors)
     CapEthernet   = 1u << 17,  // wired Ethernet controller (W5500) on an SPI bus
     CapGps        = 1u << 18,  // GPS module (NEO-6M) on a UART
+    CapLink       = 1u << 19,  // inter-board link (S3<->C5) on a UART
 };
 
 constexpr int8_t kNoPin = -1;
@@ -135,6 +136,17 @@ struct Nrf24Def {
     int8_t irq;
 };
 
+// The inter-board link (S3 <-> C5) on a UART. `tx` sends to the other board's RX, `rx` receives its
+// TX; `master` true means this board drives the exchange (sends PING), false means it replies (PONG).
+// Pins stay kNoPin until wired, then CapLink turns on. Framing is in lib/MantisCore (mantis_link).
+struct LinkDef {
+    int8_t tx;
+    int8_t rx;
+    uint32_t baud;
+    bool master;
+    uint8_t uart;  // which UART controller: must not clash with the GPS (UART1 on the S3)
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
@@ -150,6 +162,7 @@ struct BoardDef {
     EthernetDef ethernet;
     GpsDef gps;
     Nrf24Def nrf24;
+    LinkDef link;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };
