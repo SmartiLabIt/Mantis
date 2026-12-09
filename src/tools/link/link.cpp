@@ -20,6 +20,7 @@
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "tools/link/link.h"
+#include "tools/stations/stations.h"
 #include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
@@ -27,7 +28,8 @@ namespace mantis {
 namespace {
 
 constexpr uint8_t kCmdGetInfo = 0x01;   // Cmd payload[0]: "tell me your chip, heap and uptime"
-constexpr uint8_t kCmdWifiList = 0x02;  // Cmd payload[0]: "scan Wi-Fi and stream me the networks"
+constexpr uint8_t kCmdWifiList = 0x02;   // Cmd payload[0]: "scan Wi-Fi and stream me the networks"
+constexpr uint8_t kCmdStations = 0x03;   // Cmd payload[0]: "track stations and stream me the devices"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -41,6 +43,7 @@ char g_lastResp[64] = "";  // the other board's last reply (the master side)
 uint32_t g_lastRespMs = 0;
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 uint32_t g_wifiDoneMs = 0; // when the C5's Wi-Fi list last finished
+uint32_t g_staDoneMs = 0;  // when the C5's station list last finished
 
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
     uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
@@ -103,6 +106,28 @@ void handleCmd(uint8_t cmd) {
             sendFrame(link::WifiNet, p, k);
         }
         sendFrame(link::WifiEnd);
+    } else if (cmd == kCmdStations) {
+        stations::start();  // listen for client devices for a few seconds, then stream them
+        const uint32_t t0 = millis();
+        while (millis() - t0 < 8000) {
+            stations::poll();
+            delay(20);
+        }
+        stations::stop();
+        for (int i = 0; i < stations::count(); ++i) {
+            const stations::Station& s = stations::at(i);
+            uint8_t p[48];
+            memcpy(p, s.mac, 6);
+            uint8_t k = 6;
+            p[k++] = static_cast<uint8_t>(s.rssi);
+            p[k++] = s.channel;
+            p[k++] = s.hasAp ? 1 : 0;
+            memcpy(p + k, s.bssid, 6);
+            k += 6;
+            for (const char* q = s.probe; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
+            sendFrame(link::StaInfo, p, k);
+        }
+        sendFrame(link::StaEnd);
     }
 }
 
@@ -171,6 +196,19 @@ void linkPoll() {
                 }
             } else if (t == link::WifiEnd && l.master) {
                 g_wifiDoneMs = now;
+            } else if (t == link::StaInfo && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 15) {  // mac(6) rssi ch hasAp bssid(6) probe...
+                    char probe[33];
+                    uint8_t pl = static_cast<uint8_t>(pn - 15);
+                    if (pl > 32) pl = 32;
+                    memcpy(probe, p + 15, pl);
+                    probe[pl] = '\0';
+                    stations::ingest(p, static_cast<int8_t>(p[6]), p[7], p + 9, p[8] != 0, probe);
+                }
+            } else if (t == link::StaEnd && l.master) {
+                g_staDoneMs = now;
             }
         }
     }
@@ -240,6 +278,12 @@ void requestWifiInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void requestStationsInternal() {
+    stations::clear();
+    const uint8_t cmd = kCmdStations;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -272,6 +316,7 @@ namespace c5 {
 
 bool available() { return hal::has(hal::CapLink) && hal::board().link.master; }
 void requestWifi() { requestWifiInternal(); }
+void requestStations() { requestStationsInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 

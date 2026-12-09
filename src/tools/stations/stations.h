@@ -37,6 +37,10 @@ bool running();
 void poll();              // called by the tool each turn of the main loop
 
 void clear();
+// Adds or updates a station from outside the local radio (one tracked by the C5 and sent over the
+// link), then re-sorts. Lets the S3 show the C5's devices.
+void ingest(const uint8_t mac[6], int8_t rssi, uint8_t channel, const uint8_t bssid[6], bool hasAp,
+            const char* probe);
 int count();
 const Station& at(int index);     // sorted: fresh first, strongest first
 bool fresh(const Station& s);

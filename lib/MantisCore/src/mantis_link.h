@@ -31,6 +31,8 @@ enum Type : uint8_t {
     RemoteEnd = 0x22,  // slave -> master, the command has finished
     WifiNet = 0x30,    // slave -> master, one scanned network: bssid[6] ch rssi auth phy ssid...
     WifiEnd = 0x31,    // slave -> master, the Wi-Fi list is complete
+    StaInfo = 0x32,    // slave -> master, one station: mac[6] rssi ch hasAp bssid[6] probe...
+    StaEnd = 0x33,     // slave -> master, the station list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

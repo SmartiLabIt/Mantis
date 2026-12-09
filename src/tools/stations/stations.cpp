@@ -224,6 +224,22 @@ void clear() {
     g_frames = 0;
 }
 
+void ingest(const uint8_t mac[6], int8_t rssi, uint8_t channel, const uint8_t bssid[6], bool hasAp,
+            const char* probe) {
+    Station* s = slotFor(mac);  // sets mac/randomMac/firstSeen/bestRssi on a new slot
+    s->rssi = rssi;
+    if (rssi > s->bestRssi) s->bestRssi = rssi;
+    s->channel = channel;
+    if (hasAp) {
+        memcpy(s->bssid, bssid, 6);
+        s->hasAp = true;
+    }
+    if (probe && probe[0]) strlcpy(s->probe, probe, sizeof(s->probe));
+    s->lastSeen = millis();
+    ++s->packets;
+    sortStations();
+}
+
 int count() { return g_count; }
 const Station& at(int index) { return g_st[g_order[index]]; }
 bool fresh(const Station& s) { return millis() - s.lastSeen < kFreshMs; }
