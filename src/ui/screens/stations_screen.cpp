@@ -11,6 +11,7 @@
 
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/stations/stations.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -36,7 +37,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        stations::start();
+        if (c5::available()) c5::requestStations();  // the C5 is the Wi-Fi radio - ask it
+        else stations::start();
     }
     void leave() override { stations::stop(); }
 
@@ -63,7 +65,8 @@ public:
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 4).contains(x, y)) {
-            if (stations::running()) stations::stop();
+            if (c5::available()) c5::requestStations();  // re-scan on the C5
+            else if (stations::running()) stations::stop();
             else stations::start();
             return true;
         }
@@ -99,17 +102,20 @@ private:
         } else {
             int fresh = 0;
             for (int i = 0; i < n; ++i) fresh += stations::fresh(stations::at(i)) ? 1 : 0;
-            snprintf(text, sizeof(text), "%s  %d device%s", stations::running() ? "Listening..." : "Paused", fresh,
+            const bool c5on = c5::available();
+            snprintf(text, sizeof(text), "%s  %d device%s",
+                     c5on ? "C5 radio" : stations::running() ? "Listening..." : "Paused", fresh,
                      fresh == 1 ? "" : "s");
-            g.setTextColor(stations::running() ? theme::kText : theme::kTextDim);
+            g.setTextColor(c5on || stations::running() ? theme::kText : theme::kTextDim);
             g.drawString(text, h.x + 8, h.y + h.h / 2);
         }
         if (n == 0) {
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            draw::fitted(g, stations::running() ? "Listening for devices..." : "No devices.", r.x + 8, r.y + 8,
-                         static_cast<int16_t>(r.w - 16));
+            const char* msg = c5::available() ? "Tracking on the C5 (~8 s)..."
+                              : stations::running() ? "Listening for devices..." : "No devices.";
+            draw::fitted(g, msg, r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16));
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), stations::at(list_.first() + v));
