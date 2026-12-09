@@ -124,14 +124,63 @@ public:
         g.drawFastHLine(x, static_cast<int16_t>(y + 18), static_cast<int16_t>(a.w - 24), theme::kSeparator);
         y = static_cast<int16_t>(y + 24);
 
-        g.setTextColor(theme::kTextDim);
+        char zc[24];
+        snprintf(zc, sizeof(zc), "%d active", wardrive::zoneCount());
+        row("Exclusion zones", zc);
+
+        // Field actions, all on-screen (this is an autonomous device - no console): mark a POI, add or
+        // clear an exclusion zone at the current position.
+        draw::button(g, poiButton(a), "POI", f.valid);
+        draw::button(g, zoneButton(a), "Zone", f.valid);
+        draw::button(g, clearButton(a), "Clear", wardrive::zoneCount() > 0);
+
+        const bool showMsg = msgAt_ != 0 && millis() - msgAt_ < 2500;
+        g.setTextColor(showMsg ? theme::kAccent : theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        draw::fitted(g, "Leave this screen to stop and save.", x, static_cast<int16_t>(a.y + a.h - 22),
-                     static_cast<int16_t>(a.w - 24));
+        draw::fitted(g, showMsg ? msg_ : "Leave this screen to stop and save.", x,
+                     static_cast<int16_t>(a.y + a.h - 20), static_cast<int16_t>(a.w - 24));
+    }
+
+    bool tap(int16_t tx, int16_t ty, const Rect& a) override {
+        const nmea::Fix& f = gps::fix();
+        if (poiButton(a).contains(tx, ty)) {
+            if (!f.valid) msg_ = "POI needs a fix";
+            else msg_ = wardrive::markPoi("") ? "POI saved" : "POI not saved";
+            msgAt_ = millis();
+            return true;
+        }
+        if (zoneButton(a).contains(tx, ty)) {
+            if (!f.valid) msg_ = "Zone needs a fix";
+            else msg_ = wardrive::addZone(f.lat, f.lon, 100.0f) ? "Zone added (100 m)" : "Zone list full";
+            msgAt_ = millis();
+            return true;
+        }
+        if (clearButton(a).contains(tx, ty)) {
+            wardrive::clearZones();
+            msg_ = "Zones cleared";
+            msgAt_ = millis();
+            return true;
+        }
+        return false;
     }
 
 private:
+    Rect poiButton(const Rect& a) const {
+        return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + a.h - 74),
+                static_cast<int16_t>(a.w / 3 - 10), 36};
+    }
+    Rect zoneButton(const Rect& a) const {
+        return {static_cast<int16_t>(a.x + a.w / 3 + 2), static_cast<int16_t>(a.y + a.h - 74),
+                static_cast<int16_t>(a.w / 3 - 10), 36};
+    }
+    Rect clearButton(const Rect& a) const {
+        return {static_cast<int16_t>(a.x + 2 * a.w / 3 + 2), static_cast<int16_t>(a.y + a.h - 74),
+                static_cast<int16_t>(a.w / 3 - 10), 36};
+    }
+
     uint32_t lastDraw_ = 0;
+    uint32_t msgAt_ = 0;
+    const char* msg_ = "";
 };
 
 }  // namespace

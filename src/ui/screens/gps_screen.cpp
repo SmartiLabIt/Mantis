@@ -70,7 +70,7 @@ public:
         g.setTextColor(scol);
         g.setTextDatum(lgfx::textdatum_t::top_left);
         g.drawString(status, x, y);
-        y = static_cast<int16_t>(y + 28);
+        y = static_cast<int16_t>(y + 24);
 
         g.setFont(theme::kFontSmall);
         char v[32];
@@ -83,7 +83,7 @@ public:
             g.setTextDatum(lgfx::textdatum_t::top_right);
             g.drawString(value, static_cast<int16_t>(a.x + a.w - 12), y);
             g.drawFastHLine(x, static_cast<int16_t>(y + 18), static_cast<int16_t>(a.w - 24), theme::kSeparator);
-            y = static_cast<int16_t>(y + 24);
+            y = static_cast<int16_t>(y + 21);  // tight enough that all 10 fix rows clear the button
         };
 
         snprintf(v, sizeof(v), "%u", static_cast<unsigned>(f.inView));
