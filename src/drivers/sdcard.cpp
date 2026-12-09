@@ -33,17 +33,29 @@ bool mount() {
     if (g_mounted) return true;
     const hal::SdDef& sd = hal::board().sd;
     if (sd.cs == hal::kNoPin) return false;
-    if (g_spi == nullptr) {
-        g_spi = new SPIClass(arduinoBus(sd.bus.host));
-        g_spi->begin(sd.bus.sck, sd.bus.miso, sd.bus.mosi, sd.cs);
+    // Try twice. A failed SD.begin (common right after a reset, or when the shared SPI bus was left
+    // dirty by the Ethernet/W5500 path) leaves the sdspi device and the SPI host half-initialised, so
+    // the second try rebuilds both from scratch instead of reusing the stuck bus.
+    for (int attempt = 0; attempt < 2 && !g_mounted; ++attempt) {
+        if (g_spi == nullptr) {
+            g_spi = new SPIClass(arduinoBus(sd.bus.host));
+            g_spi->begin(sd.bus.sck, sd.bus.miso, sd.bus.mosi, sd.cs);
+        }
+        g_mounted = SD.begin(sd.cs, *g_spi, sd.spiHz, "/sd", 5, false);
+        if (!g_mounted) {
+            SD.end();
+            if (g_spi != nullptr) {
+                g_spi->end();
+                delete g_spi;
+                g_spi = nullptr;  // the next attempt re-creates the SPI bus clean
+            }
+        }
     }
-    g_mounted = SD.begin(sd.cs, *g_spi, sd.spiHz, "/sd", 5, false);
     if (g_mounted) {
         Info i;
         info(i);
         MLOGI("sd", "%s card, %.1f GB, %.1f GB used", i.type, i.cardBytes / 1e9, i.usedBytes / 1e9);
     } else {
-        SD.end();
         MLOGI("sd", "no card, or not readable (FAT32/exFAT)");
     }
     return g_mounted;
