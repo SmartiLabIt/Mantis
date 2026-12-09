@@ -21,7 +21,7 @@ namespace mantis::ui {
 
 namespace {
 
-constexpr int kCols = 8;        // bytes per row
+constexpr int kCols = 6;        // bytes per row (6 so the hex and the ASCII gutter do not overlap at 240px)
 constexpr int kRows = 13;       // rows per page
 constexpr int kPage = kCols * kRows;
 

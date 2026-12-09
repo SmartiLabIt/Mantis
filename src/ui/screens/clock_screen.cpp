@@ -100,6 +100,8 @@ private:
         } else {
             snprintf(text, sizeof(text), "Time not set");
         }
+        // Long locales (full weekday + month) overflow the width and clip the year: shrink to fit.
+        if (g.textWidth(text) > a.w - 8) g.setFont(theme::kFontSmall);
         g.drawString(text, cx, a.y + 56);
 
         int16_t y = a.y + 92;

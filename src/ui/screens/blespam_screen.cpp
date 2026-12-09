@@ -75,7 +75,7 @@ public:
             g.setFont(theme::kFontBold);
             g.setTextDatum(lgfx::textdatum_t::middle_left);
             g.setTextColor(blespam::severity(lvl) > 0 ? col : theme::kText);
-            draw::fitted(g, blespam::kindName(k), area.x + 12, y + rowH / 2, 150);
+            draw::fitted(g, blespam::kindName(k), area.x + 12, y + rowH / 2, 128);  // leave room for a 2-digit count
 
             char n[24];
             snprintf(n, sizeof(n), "%d", count);

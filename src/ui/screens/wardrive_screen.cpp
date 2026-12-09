@@ -113,7 +113,16 @@ public:
         const char* base = p;
         for (const char* c = p; *c; ++c)
             if (*c == '/') base = c + 1;
-        row("File", base[0] ? base : "--");
+        // The file name is long: give it the whole width, fitted. A right-aligned value here would
+        // slide left under the "File" label and overlap it.
+        g.setTextColor(theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("File", x, y);
+        g.setTextColor(theme::kText);
+        const int16_t fx = static_cast<int16_t>(x + 44);
+        draw::fitted(g, base[0] ? base : "--", fx, y, static_cast<int16_t>(a.x + a.w - 12 - fx));
+        g.drawFastHLine(x, static_cast<int16_t>(y + 18), static_cast<int16_t>(a.w - 24), theme::kSeparator);
+        y = static_cast<int16_t>(y + 24);
 
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
