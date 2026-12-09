@@ -19,6 +19,7 @@
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
+#include "tools/hidden/hidden.h"
 #include "tools/link/link.h"
 #include "tools/probes/probes.h"
 #include "tools/stations/stations.h"
@@ -32,6 +33,7 @@ constexpr uint8_t kCmdGetInfo = 0x01;   // Cmd payload[0]: "tell me your chip, h
 constexpr uint8_t kCmdWifiList = 0x02;   // Cmd payload[0]: "scan Wi-Fi and stream me the networks"
 constexpr uint8_t kCmdStations = 0x03;   // Cmd payload[0]: "track stations and stream me the devices"
 constexpr uint8_t kCmdProbes = 0x04;     // Cmd payload[0]: "log probe requests and stream me the names"
+constexpr uint8_t kCmdHidden = 0x05;     // Cmd payload[0]: "look for hidden networks and stream them"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -47,6 +49,7 @@ uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the ma
 uint32_t g_wifiDoneMs = 0; // when the C5's Wi-Fi list last finished
 uint32_t g_staDoneMs = 0;  // when the C5's station list last finished
 uint32_t g_probeDoneMs = 0;
+uint32_t g_hiddenDoneMs = 0;
 
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
     uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
@@ -105,6 +108,7 @@ void handleCmd(uint8_t cmd) {
             p[k++] = static_cast<uint8_t>(nw.rssi);
             p[k++] = nw.auth;
             p[k++] = nw.phy;
+            p[k++] = nw.wps ? 1 : 0;
             for (const char* s = nw.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
             sendFrame(link::WifiNet, p, k);
         }
@@ -153,6 +157,25 @@ void handleCmd(uint8_t cmd) {
             sendFrame(link::ProbeInfo, p, k);
         }
         sendFrame(link::ProbeEnd);
+    } else if (cmd == kCmdHidden) {
+        hidden::start();  // listen for hidden APs and naming frames for a few seconds, then stream them
+        const uint32_t t0 = millis();
+        while (millis() - t0 < 8000) {
+            hidden::poll();
+            delay(20);
+        }
+        hidden::stop();
+        for (int i = 0; i < hidden::count(); ++i) {
+            const hidden::Networks::Ap& a = hidden::at(i);
+            uint8_t p[48];
+            memcpy(p, a.bssid, 6);
+            uint8_t k = 6;
+            p[k++] = a.channel;
+            p[k++] = a.revealed ? 1 : 0;
+            for (const char* s = a.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+            sendFrame(link::HiddenInfo, p, k);
+        }
+        sendFrame(link::HiddenEnd);
     }
 }
 
@@ -210,13 +233,13 @@ void linkPoll() {
             } else if (t == link::WifiNet && l.master) {
                 const uint8_t* p = g_parser.payload();
                 const uint8_t pn = g_parser.length();
-                if (pn >= 10) {  // bssid(6) ch rssi auth phy ssid...
+                if (pn >= 11) {  // bssid(6) ch rssi auth phy wps ssid...
                     char ssid[33];
-                    uint8_t sl = static_cast<uint8_t>(pn - 10);
+                    uint8_t sl = static_cast<uint8_t>(pn - 11);
                     if (sl > 32) sl = 32;
-                    memcpy(ssid, p + 10, sl);
+                    memcpy(ssid, p + 11, sl);
                     ssid[sl] = '\0';
-                    wifiscan::ingest(p, ssid, p[6], static_cast<int8_t>(p[7]), p[8], p[9]);
+                    wifiscan::ingest(p, ssid, p[6], static_cast<int8_t>(p[7]), p[8], p[9], p[10] != 0);
                     ++g_wifiNets;
                 }
             } else if (t == link::WifiEnd && l.master) {
@@ -248,6 +271,19 @@ void linkPoll() {
                 }
             } else if (t == link::ProbeEnd && l.master) {
                 g_probeDoneMs = now;
+            } else if (t == link::HiddenInfo && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 8) {  // bssid(6) ch revealed ssid...
+                    char ssid[33];
+                    uint8_t sl = static_cast<uint8_t>(pn - 8);
+                    if (sl > 32) sl = 32;
+                    memcpy(ssid, p + 8, sl);
+                    ssid[sl] = '\0';
+                    hidden::ingest(p, p[6], ssid, p[7] != 0);
+                }
+            } else if (t == link::HiddenEnd && l.master) {
+                g_hiddenDoneMs = now;
             }
         }
     }
@@ -329,6 +365,12 @@ void requestProbesInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void requestHiddenInternal() {
+    hidden::clear();
+    const uint8_t cmd = kCmdHidden;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -363,6 +405,7 @@ bool available() { return hal::has(hal::CapLink) && hal::board().link.master; }
 void requestWifi() { requestWifiInternal(); }
 void requestStations() { requestStationsInternal(); }
 void requestProbes() { requestProbesInternal(); }
+void requestHidden() { requestHiddenInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 

@@ -151,6 +151,10 @@ void poll() {
 }
 
 void clear() { g_net.reset(); }
+void ingest(const uint8_t bssid[6], uint8_t channel, const char* ssid, bool revealed) {
+    g_net.seeHidden(bssid, channel);
+    if (revealed && ssid != nullptr && ssid[0] != '\0') g_net.reveal(bssid, ssid);
+}
 int count() { return g_net.count(); }
 int revealedCount() { return g_net.revealedCount(); }
 const Networks::Ap& at(int i) { return g_net.at(i); }

@@ -50,7 +50,7 @@ void clear();
 // Adds or updates a network in the table from outside the local radio (e.g. one scanned by the C5
 // and sent over the inter-board link), then re-sorts. Lets the S3 show the C5's networks.
 void ingest(const uint8_t bssid[6], const char* ssid, uint8_t channel, int8_t rssi, uint8_t auth,
-            uint8_t phy);
+            uint8_t phy, bool wps);
 int count();
 // Sorted: networks still heard first, strongest first.
 const Network& at(int index);

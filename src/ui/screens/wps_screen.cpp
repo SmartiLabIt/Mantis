@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "tools/wps/wps.h"
 #include "ui/draw.h"
@@ -34,7 +35,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        wps::start();
+        if (c5::available()) c5::requestWifi();  // wps is a view over the scan - fill it from the C5
+        else wps::start();
         wps::refresh();
     }
     void leave() override { wps::stop(); }
@@ -63,7 +65,8 @@ public:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            if (wps::running()) wps::stop();
+            if (c5::available()) c5::requestWifi();  // re-scan on the C5
+            else if (wps::running()) wps::stop();
             else wps::start();
             return true;
         }
@@ -77,13 +80,15 @@ public:
 private:
     void drawList(Gfx& g) {
         const int n = wps::count();
+        const bool c5on = c5::available();
         list_.clamp(n);
         const Rect& h = list_.header();
         char text[48];
-        snprintf(text, sizeof(text), "%s  %d with WPS on", wps::running() ? "Scanning..." : "Paused", n);
+        snprintf(text, sizeof(text), "%s  %d with WPS on",
+                 c5on ? "C5 radio" : wps::running() ? "Scanning..." : "Paused", n);
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
-        g.setTextColor(n > 0 ? theme::kWarning : (wps::running() ? theme::kText : theme::kTextDim));
+        g.setTextColor(n > 0 ? theme::kWarning : (c5on || wps::running() ? theme::kText : theme::kTextDim));
         draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
 
         if (n == 0) {
@@ -92,9 +97,10 @@ private:
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
             draw::wrapped(g,
-                          wps::running() ? "No access points with WPS on. WPS (its PIN above all) is a known weak "
-                                           "point worth knowing about."
-                                         : "Paused. Run a scan to list the access points that leave WPS on.",
+                          (c5on || wps::running())
+                              ? "No access points with WPS on. WPS (its PIN above all) is a known weak "
+                                "point worth knowing about."
+                              : "Paused. Run a scan to list the access points that leave WPS on.",
                           r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {

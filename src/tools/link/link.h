@@ -26,6 +26,9 @@ void requestStations();
 // Ask the C5 to log probe requests and stream the probed names into the local probes table.
 void requestProbes();
 
+// Ask the C5 to look for hidden networks and stream them into the local hidden table.
+void requestHidden();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();
