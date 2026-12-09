@@ -11,6 +11,7 @@
 
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -38,7 +39,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        wifiscan::start();
+        if (c5::available()) c5::requestWifi();  // the C5 is the Wi-Fi radio - ask it to scan
+        else wifiscan::start();
     }
     void leave() override { wifiscan::stop(); }
 
@@ -71,7 +73,8 @@ public:
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 4).contains(x, y)) {
-            if (wifiscan::running()) wifiscan::stop();
+            if (c5::available()) c5::requestWifi();  // re-scan on the C5
+            else if (wifiscan::running()) wifiscan::stop();
             else wifiscan::start();
             return true;
         }
@@ -111,9 +114,14 @@ private:
         } else {
             int fresh = 0;
             for (int i = 0; i < n; ++i) fresh += wifiscan::fresh(wifiscan::at(i)) ? 1 : 0;
-            snprintf(text, sizeof(text), "%s  %d network%s", wifiscan::running() ? "Listening..." : "Paused",
-                     fresh, fresh == 1 ? "" : "s");
-            drawHeader(g, text, wifiscan::running() ? theme::kText : theme::kTextDim);
+            if (c5::available()) {
+                snprintf(text, sizeof(text), "C5 radio  %d network%s", fresh, fresh == 1 ? "" : "s");
+                drawHeader(g, text, theme::kText);
+            } else {
+                snprintf(text, sizeof(text), "%s  %d network%s", wifiscan::running() ? "Listening..." : "Paused",
+                         fresh, fresh == 1 ? "" : "s");
+                drawHeader(g, text, wifiscan::running() ? theme::kText : theme::kTextDim);
+            }
         }
 
         if (n == 0) {
@@ -121,9 +129,10 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            draw::fitted(g, wifiscan::running() ? "Listening to the beacons," : "No networks.", r.x + 8, r.y + 8,
-                         static_cast<int16_t>(r.w - 16));
-            if (wifiscan::running())
+            const char* msg = c5::available() ? "Scanning on the C5 (~15 s)..."
+                              : wifiscan::running() ? "Listening to the beacons," : "No networks.";
+            draw::fitted(g, msg, r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16));
+            if (!c5::available() && wifiscan::running())
                 draw::fitted(g, "about two seconds a pass.", r.x + 8, r.y + 26, static_cast<int16_t>(r.w - 16));
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
