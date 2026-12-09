@@ -196,7 +196,7 @@ void handleCmd(uint8_t cmd) {
     } else if (cmd == kCmdWifiList) {
         stopScan();
         wifiscan::start();
-        g_scanTarget = wifiscan::passes() + 1;
+        g_scanTarget = wifiscan::passes() + 1;  // one full pass; wifiscan latches the WPS IE whenever it lands
         g_pendingScan = cmd;
     } else if (cmd == kCmdStations) {
         stopScan();

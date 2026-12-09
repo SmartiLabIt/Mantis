@@ -93,7 +93,7 @@ void merge(int found) {
         n->phy = static_cast<uint8_t>((ap->phy_11b ? PhyB : 0) | (ap->phy_11g ? PhyG : 0) |
                                       (ap->phy_11n ? PhyN : 0) | (ap->phy_11a ? PhyA : 0) |
                                       (ap->phy_11ac ? PhyAc : 0) | (ap->phy_11ax ? PhyAx : 0));
-        n->wps = ap->wps;
+        if (ap->wps) n->wps = true;  // latch: the WPS IE rides a probe response that may land on any pass
         if (isNew) n->firstSeen = now;
         n->lastSeen = now;
         if (n->heard < UINT16_MAX) ++n->heard;
@@ -120,7 +120,7 @@ void start() {
     wifiradio::claim(&stop);  // stops the monitor if it had the radio
     g_running = true;
     g_lastStart = 0;
-    MLOGI("wifi", "scanner started (passive)");
+    MLOGI("wifi", "scanner started");
 }
 
 void stop() {
@@ -146,8 +146,10 @@ void poll() {
     const uint32_t now = millis();
     if (g_lastStart != 0 && now - g_lastStart < kGapMs) return;
     g_lastStart = now == 0 ? 1 : now;
-    // async, show hidden networks, passive, time per channel
-    WiFi.scanNetworks(true, true, true, g_dwellMs);
+    // async scan, include hidden networks, active (passive=false), time per channel.
+    // Active sends probe requests: the WPS IE is often only in probe responses, so a passive scan
+    // leaves WPS undetected. ap->wps is populated from the probe responses an active scan collects.
+    WiFi.scanNetworks(true, true, false, g_dwellMs);
 }
 
 void setDwell(uint32_t ms) { g_dwellMs = ms < 50 ? 50 : ms > 1500 ? 1500 : ms; }
