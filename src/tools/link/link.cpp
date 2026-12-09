@@ -21,6 +21,7 @@
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "tools/hidden/hidden.h"
+#include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
 #include "tools/locate/locate.h"
 #include "tools/probes/probes.h"
@@ -39,6 +40,8 @@ constexpr uint8_t kCmdProbes = 0x04;     // Cmd payload[0]: "log probe requests 
 constexpr uint8_t kCmdHidden = 0x05;     // Cmd payload[0]: "look for hidden networks and stream them"
 constexpr uint8_t kCmdTrackStart = 0x06; // Cmd payload: [0]=id, [1..6]=bssid, [7]=channel: "track this AP's RSSI"
 constexpr uint8_t kCmdTrackStop = 0x07;  // Cmd payload[0]: "stop tracking and free the radio"
+constexpr uint8_t kCmdHoneypotStart = 0x08; // Cmd payload[0]: "put up the decoy AP and stream its clients"
+constexpr uint8_t kCmdHoneypotStop = 0x09;  // Cmd payload[0]: "take the decoy down"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -95,6 +98,7 @@ uint32_t g_scanTarget = 0;  // kCmdWifiList: the pass count to wait for
 uint32_t g_scanUntil = 0;   // the other scans: their deadline
 bool g_tracking = false;    // the slave is locked on one AP, streaming RssiSample frames
 uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
+uint32_t g_lastHoneypotSend = 0;  // when the slave last streamed the decoy's client list
 
 void streamWifi() {
     for (int i = 0; i < wifiscan::count(); ++i) {
@@ -159,6 +163,19 @@ void streamHidden() {
         sendFrame(link::HiddenInfo, p, k);
     }
     sendFrame(link::HiddenEnd);
+}
+
+void streamHoneypot() {
+    for (int i = 0; i < honeypot::count(); ++i) {
+        const honeypot::Client& c = honeypot::at(i);
+        uint8_t p[8];
+        memcpy(p, c.mac, 6);
+        p[6] = c.connects > 255 ? 255 : static_cast<uint8_t>(c.connects);
+        p[7] = c.online ? 1 : 0;
+        sendFrame(link::HoneypotInfo, p, sizeof(p));
+    }
+    const char* s = honeypot::ssid();  // the decoy's name rides the end marker
+    sendFrame(link::HoneypotEnd, reinterpret_cast<const uint8_t*>(s), static_cast<uint8_t>(strlen(s)));
 }
 
 void stopScan() {
@@ -231,6 +248,10 @@ void handleCmd(uint8_t cmd) {
     } else if (cmd == kCmdTrackStop) {
         signal::stop();
         g_tracking = false;
+    } else if (cmd == kCmdHoneypotStart) {
+        honeypot::start();  // the slave runs the decoy locally (c5::available() is false here)
+    } else if (cmd == kCmdHoneypotStop) {
+        honeypot::stop();
     }
 }
 
@@ -258,6 +279,10 @@ void linkPoll() {
             g_lastTrackSend = now;
             const uint8_t s[2] = {static_cast<uint8_t>(signal::lastRaw()), signal::heard() ? 1u : 0u};
             sendFrame(link::RssiSample, s, 2);
+        }
+        if (honeypot::running() && now - g_lastHoneypotSend >= 1000) {  // and the decoy's client list ~1x a second
+            g_lastHoneypotSend = now;
+            streamHoneypot();
         }
     }
     while (g_port && g_port->available()) {
@@ -354,6 +379,17 @@ void linkPoll() {
                     signal::ingest(r, h);
                     locate::ingest(r, h);
                 }
+            } else if (t == link::HoneypotInfo && l.master) {
+                if (g_parser.length() >= 8) {  // mac[6] connects(1) online(1)
+                    const uint8_t* p = g_parser.payload();
+                    honeypot::ingest(p, p[6], p[7] != 0);
+                }
+            } else if (t == link::HoneypotEnd && l.master) {
+                char s[16];  // the decoy's name
+                uint8_t n = g_parser.length() < 15 ? g_parser.length() : 15;
+                memcpy(s, g_parser.payload(), n);
+                s[n] = '\0';
+                honeypot::remoteSsid(s);
             }
         }
     }
@@ -454,6 +490,16 @@ void trackStopInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void honeypotStartInternal() {
+    const uint8_t cmd = kCmdHoneypotStart;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
+void honeypotStopInternal() {
+    const uint8_t cmd = kCmdHoneypotStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -524,6 +570,8 @@ void requestProbes() { requestProbesInternal(); }
 void requestHidden() { requestHiddenInternal(); }
 void trackStart(const uint8_t* bssid, uint8_t channel) { trackStartInternal(bssid, channel); }
 void trackStop() { trackStopInternal(); }
+void honeypotStart() { honeypotStartInternal(); }
+void honeypotStop() { honeypotStopInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 

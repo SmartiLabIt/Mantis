@@ -29,4 +29,9 @@ int count();
 const Client& at(int index);
 void clear();
 
+// Remote mode: when the C5 holds the radio, the decoy runs there and streams its client list over
+// the link; this board keeps the table through ingest() and start()/stop() drive the C5.
+void ingest(const uint8_t* mac, uint32_t connects, bool online);
+void remoteSsid(const char* s);  // the decoy's name as reported by the C5
+
 }  // namespace mantis::honeypot

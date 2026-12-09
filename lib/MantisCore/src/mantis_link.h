@@ -38,6 +38,8 @@ enum Type : uint8_t {
     HiddenInfo = 0x36, // slave -> master, one hidden AP: bssid[6] ch revealed ssid...
     HiddenEnd = 0x37,  // slave -> master, the hidden list is complete
     RssiSample = 0x40, // slave -> master, one RSSI sample of the tracked AP: rssi(int8) heard(1/0)
+    HoneypotInfo = 0x41, // slave -> master, one decoy client: mac[6] connects(1) online(1)
+    HoneypotEnd = 0x42,  // slave -> master, the decoy client list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
