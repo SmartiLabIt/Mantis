@@ -161,7 +161,7 @@ private:
         g.setTextColor(col);
         draw::fitted(g, d.name[0] ? d.name : d.key, r.x + 8, r.y + 3, static_cast<int16_t>(r.w - 16));
 
-        char text[56];
+        char text[72];
         if (d.lan) {
             snprintf(text, sizeof(text), "%s %s  %u.%u.%u.%u", d.product[0] ? d.product : "LoopMaxPro",
                      d.version, d.ip[0], d.ip[1], d.ip[2], d.ip[3]);
