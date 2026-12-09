@@ -11,6 +11,7 @@
 
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/probes/probes.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -36,7 +37,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        probes::start();
+        if (c5::available()) c5::requestProbes();  // the C5 is the Wi-Fi radio - ask it
+        else probes::start();
     }
     void leave() override { probes::stop(); }
 
@@ -63,7 +65,8 @@ public:
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 4).contains(x, y)) {
-            if (probes::running()) probes::stop();
+            if (c5::available()) c5::requestProbes();  // re-scan on the C5
+            else if (probes::running()) probes::stop();
             else probes::start();
             return true;
         }
@@ -98,17 +101,19 @@ private:
             g.setTextColor(theme::kAccent);
             g.drawString(message_, h.x + 8, h.y + h.h / 2);
         } else {
-            snprintf(text, sizeof(text), "%s  %d network%s", probes::running() ? "Listening..." : "Paused", n,
-                     n == 1 ? "" : "s");
-            g.setTextColor(probes::running() ? theme::kText : theme::kTextDim);
+            const bool c5on = c5::available();
+            snprintf(text, sizeof(text), "%s  %d network%s",
+                     c5on ? "C5 radio" : probes::running() ? "Listening..." : "Paused", n, n == 1 ? "" : "s");
+            g.setTextColor(c5on || probes::running() ? theme::kText : theme::kTextDim);
             g.drawString(text, h.x + 8, h.y + h.h / 2);
         }
         if (n == 0) {
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             const Rect r = list_.row(0);
-            draw::wrapped(g, probes::running() ? "Listening for probe requests..." : "Nothing yet.", r.x + 8,
-                          r.y + 8, static_cast<int16_t>(r.w - 16), 18);
+            const char* msg = c5::available() ? "Listening on the C5 (~8 s)..."
+                              : probes::running() ? "Listening for probe requests..." : "Nothing yet.";
+            draw::wrapped(g, msg, r.x + 8, r.y + 8, static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), probes::at(list_.first() + v));

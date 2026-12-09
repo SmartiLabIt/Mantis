@@ -192,6 +192,17 @@ void clear() {
     g_requests = 0;
 }
 
+void ingest(const char* ssid, uint32_t requests, uint8_t devices, int8_t rssi, uint8_t channel) {
+    if (ssid == nullptr || ssid[0] == '\0') return;
+    Probe* p = slotFor(ssid);
+    p->requests = requests;
+    p->devices = devices;
+    if (rssi > p->bestRssi) p->bestRssi = rssi;
+    p->channel = channel;
+    p->lastSeen = millis();
+    sortProbes();
+}
+
 int count() { return g_count; }
 const Probe& at(int index) { return g_pr[g_order[index]]; }
 bool fresh(const Probe& p) { return millis() - p.lastSeen < kFreshMs; }

@@ -34,6 +34,8 @@ bool running();
 void poll();
 
 void clear();
+// Adds or updates a probed name from the C5 (sent over the link), then re-sorts.
+void ingest(const char* ssid, uint32_t requests, uint8_t devices, int8_t rssi, uint8_t channel);
 int count();
 const Probe& at(int index);   // sorted: fresh first, most requested first
 bool fresh(const Probe& p);
