@@ -32,7 +32,7 @@ namespace mantis::capture {
 namespace {
 
 constexpr size_t kRingPsram = 512 * 1024;
-constexpr size_t kRingInternal = 48 * 1024;
+constexpr size_t kRingInternal = 16 * 1024;  // no-PSRAM boards (C5: ~85 KB free heap): keep RAM for Wi-Fi RX
 constexpr uint16_t kMinSnap = 64;
 constexpr uint16_t kMaxSnap = 2346;  // the largest 802.11 frame
 
@@ -90,6 +90,14 @@ uint16_t g_snap = 512;
 char g_path[64] = "";
 int64_t g_epochOffsetUs = 0;  // wall clock minus esp_timer, taken at start
 File g_file;
+Sink g_sink = nullptr;  // set => stream the PCAP to the sink instead of the SD card
+bool g_eapolOnly = false;  // set => keep only EAPOL frames (a WPA handshake), not all traffic
+
+// Writes one chunk of the PCAP, either over the link (sink) or to the SD card.
+void emit(const void* data, size_t len) {
+    if (g_sink) g_sink(static_cast<const uint8_t*>(data), len);
+    else g_file.write(static_cast<const uint8_t*>(data), len);
+}
 
 uint16_t frequency(uint8_t channel) {
     if (channel == 14) return 2484;
@@ -114,21 +122,21 @@ void writer(void*) {
             rt.signal = it->rssi;
             PcapRecord rec {it->sec, it->usec, static_cast<uint32_t>(sizeof(rt) + it->caplen),
                             static_cast<uint32_t>(sizeof(rt) + it->len)};
-            g_file.write(reinterpret_cast<const uint8_t*>(&rec), sizeof(rec));
-            g_file.write(reinterpret_cast<const uint8_t*>(&rt), sizeof(rt));
-            g_file.write(frame, it->caplen);
+            emit(&rec, sizeof(rec));
+            emit(&rt, sizeof(rt));
+            emit(frame, it->caplen);
             g_bytes.fetch_add(sizeof(rec) + sizeof(rt) + it->caplen, std::memory_order_relaxed);
             g_packets.fetch_add(1, std::memory_order_relaxed);
             vRingbufferReturnItem(g_ring, raw);
         } else if (!g_running.load()) {
             break;  // stopped, and the buffer is empty
         }
-        if (millis() - lastFlush > 2000) {
+        if (!g_sink && millis() - lastFlush > 2000) {
             g_file.flush();
             lastFlush = millis();
         }
     }
-    g_file.close();
+    if (!g_sink) g_file.close();
     xSemaphoreGive(g_done);
     vTaskDelete(nullptr);
 }
@@ -140,11 +148,26 @@ void deleteRing() {
     g_ring = nullptr;
 }
 
+// True if the frame carries an EAPOL (WPA handshake) payload: a data frame whose LLC/SNAP has
+// ethertype 0x888E. Lets a handshake capture keep only the few frames that matter, so even over the
+// slow inter-board link, and on a RAM-tight board like the C5, a handshake fits with room to spare.
+bool isEapol(const uint8_t* f, uint16_t len) {
+    if (len < 34) return false;
+    if (((f[0] >> 2) & 0x3) != 2) return false;  // not a data frame
+    int hlen = 24;
+    if ((f[0] >> 4) & 0x08) hlen += 2;             // QoS data: 2-byte QoS control
+    if ((f[1] & 0x03) == 0x03) hlen += 6;          // four-address (WDS) frame
+    if (len < hlen + 8) return false;
+    const uint8_t* llc = f + hlen;
+    return llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03 && llc[6] == 0x88 && llc[7] == 0x8E;
+}
+
 }  // namespace
 
 void feed(const wifi_promiscuous_pkt_t* pkt, uint16_t len, uint8_t channel) {
     if (!g_running.load(std::memory_order_relaxed) || g_ring == nullptr) return;
     if (len == 0 || len > kMaxSnap) return;
+    if (g_eapolOnly && !isEapol(pkt->payload, len)) return;  // handshake capture: keep only EAPOL frames
     const uint16_t cap = len < g_snap ? len : g_snap;
     void* slot = nullptr;
     if (xRingbufferSendAcquire(g_ring, &slot, sizeof(Item) + cap, 0) != pdTRUE || slot == nullptr) {
@@ -168,18 +191,22 @@ bool start(char* path, size_t size) {
         snprintf(path, size, "%s", g_path);
         return true;
     }
-    if (!files::newPath("cap", "pcap", g_path, sizeof(g_path))) return false;
-    g_file = SD.open(g_path, FILE_WRITE);
-    if (!g_file) return false;
     const PcapHeader header {0xA1B2C3D4u, 2, 4, 0, 0, static_cast<uint32_t>(g_snap + sizeof(Radiotap)), 127};
-    g_file.write(reinterpret_cast<const uint8_t*>(&header), sizeof(header));
+    if (g_sink) {
+        snprintf(g_path, sizeof(g_path), "(C5->S3)");  // no SD here; the bytes stream over the link
+        emit(&header, sizeof(header));
+    } else {
+        if (!files::newPath("cap", "pcap", g_path, sizeof(g_path))) return false;
+        g_file = SD.open(g_path, FILE_WRITE);
+        if (!g_file) return false;
+        g_file.write(reinterpret_cast<const uint8_t*>(&header), sizeof(header));
+    }
 
     g_ringInPsram = hal::has(hal::CapPsram);
     g_ring = g_ringInPsram ? xRingbufferCreateWithCaps(kRingPsram, RINGBUF_TYPE_NOSPLIT, MALLOC_CAP_SPIRAM)
                            : xRingbufferCreate(kRingInternal, RINGBUF_TYPE_NOSPLIT);
     if (g_ring == nullptr) {
-        g_file.close();
-        SD.remove(g_path);
+        if (!g_sink) { g_file.close(); SD.remove(g_path); }
         return false;
     }
     if (g_done == nullptr) g_done = xSemaphoreCreateBinary();
@@ -194,8 +221,7 @@ bool start(char* path, size_t size) {
     if (xTaskCreate(writer, "mantis-pcap", 4096, nullptr, 2, &g_task) != pdPASS) {
         g_running = false;
         deleteRing();
-        g_file.close();
-        SD.remove(g_path);
+        if (!g_sink) { g_file.close(); SD.remove(g_path); }
         return false;
     }
     if (!monitor::running()) monitor::start();
@@ -227,5 +253,8 @@ void setSnap(uint16_t bytes) {
 }
 
 uint16_t snap() { return g_snap; }
+
+void setSink(Sink s) { g_sink = s; }
+void setEapolOnly(bool on) { g_eapolOnly = on; }
 
 }  // namespace mantis::capture
