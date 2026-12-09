@@ -18,6 +18,7 @@
 #include "core/tool.h"
 #include "core/wifi_radio.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 
 namespace mantis {
 
@@ -35,6 +36,7 @@ struct Event {
 Client g_clients[kMaxClients];
 int g_count = 0;
 bool g_running = false;
+bool g_remote = false;  // the C5 runs the decoy; clients arrive through ingest()
 char g_ssid[16] = "";
 QueueHandle_t g_queue = nullptr;
 
@@ -83,6 +85,15 @@ void merge(const Event& e) {
 
 void start() {
     if (g_running) return;
+    if (c5::available()) {  // the C5 holds the radio: run the decoy there, show its clients here
+        clear();
+        g_remote = true;
+        g_running = true;
+        g_ssid[0] = '\0';
+        c5::honeypotStart();
+        MLOGI("honeypot", "decoy running on the C5");
+        return;
+    }
     if (g_queue == nullptr) g_queue = xQueueCreate(16, sizeof(Event));
     uint8_t mac[6] = {};
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
@@ -98,6 +109,13 @@ void start() {
 
 void stop() {
     if (!g_running) return;
+    if (g_remote) {
+        c5::honeypotStop();
+        g_remote = false;
+        g_running = false;
+        for (int i = 0; i < g_count; ++i) g_clients[i].online = false;
+        return;
+    }
     WiFi.softAPdisconnect(true);
     g_running = false;
     for (int i = 0; i < g_count; ++i) g_clients[i].online = false;
@@ -108,6 +126,7 @@ void stop() {
 bool running() { return g_running; }
 
 void poll() {
+    if (g_remote) return;  // the C5's clients arrive over the link, not from a local event queue
     if (g_queue == nullptr) return;
     Event e;
     for (int i = 0; i < 8 && xQueueReceive(g_queue, &e, 0) == pdTRUE; ++i) merge(e);
@@ -117,6 +136,19 @@ const char* ssid() { return g_ssid; }
 int count() { return g_count; }
 const Client& at(int index) { return g_clients[index]; }
 void clear() { g_count = 0; }
+
+void ingest(const uint8_t* mac, uint32_t connects, bool online) {
+    Client* c = slotFor(mac);
+    if (c == nullptr) return;
+    c->connects = connects;
+    c->online = online;
+    c->lastSeen = millis();
+}
+
+void remoteSsid(const char* s) {
+    strncpy(g_ssid, s, sizeof(g_ssid) - 1);
+    g_ssid[sizeof(g_ssid) - 1] = '\0';
+}
 
 }  // namespace honeypot
 

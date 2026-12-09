@@ -35,6 +35,11 @@ void requestHidden();
 void trackStart(const uint8_t* bssid, uint8_t channel);
 void trackStop();
 
+// Ask the C5 to run the honeypot decoy AP and stream the devices that connect to it into the local
+// honeypot table (see the HoneypotInfo handler in link.cpp). honeypotStop() takes the decoy down.
+void honeypotStart();
+void honeypotStop();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();
