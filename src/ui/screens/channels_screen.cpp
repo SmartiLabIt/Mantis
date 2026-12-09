@@ -99,7 +99,7 @@ public:
                 snprintf(text, sizeof(text), "%d", cnt);
                 g.drawString(text, static_cast<int16_t>(x + barW / 2), static_cast<int16_t>(top - 1));
             }
-            g.setFont(theme::kFontSmall);  // channel number below the axis
+            g.setFont(&lgfx::fonts::Font0);  // channel number below the axis: a narrow font so 10-13 do not touch
             g.setTextColor(c == best ? theme::kAccent : theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_center);
             snprintf(text, sizeof(text), "%d", c);
