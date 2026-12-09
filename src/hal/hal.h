@@ -50,6 +50,18 @@ struct SystemInfo {
 
 SystemInfo systemInfo();
 
+// Bits returned by readButtons(), one per navigation key.
+enum Button : uint8_t {
+    BtnUp = 1u << 0,
+    BtnDown = 1u << 1,
+    BtnOk = 1u << 2,
+    BtnBack = 1u << 3,
+};
+
+// The navigation keys currently held, as a mask of Button bits. 0 when the board has no buttons
+// (CapButtons off). Reads the raw pins; debounce and auto-repeat live in mantis::buttons.
+uint8_t readButtons();
+
 // Status LED, if the board has one: no effect otherwise.
 void setLed(bool on);
 

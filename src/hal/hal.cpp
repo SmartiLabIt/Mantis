@@ -106,6 +106,18 @@ const BoardDef& board() { return kBoard; }
 
 uint32_t caps() { return g_caps; }
 
+uint8_t readButtons() {
+    if ((g_caps & CapButtons) == 0) return 0;
+    const ButtonPins& b = kBoard.buttons;
+    const int level = b.activeLow ? LOW : HIGH;  // the pin reads this while the button is held
+    uint8_t mask = 0;
+    if (b.up != kNoPin && digitalRead(b.up) == level) mask |= BtnUp;
+    if (b.down != kNoPin && digitalRead(b.down) == level) mask |= BtnDown;
+    if (b.ok != kNoPin && digitalRead(b.ok) == level) mask |= BtnOk;
+    if (b.back != kNoPin && digitalRead(b.back) == level) mask |= BtnBack;
+    return mask;
+}
+
 bool isReserved(int pin) {
     for (uint8_t i = 0; i < kBoard.reservedCount; ++i) {
         if (kBoard.reserved[i] == pin) return true;

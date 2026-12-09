@@ -18,6 +18,7 @@
 #include "drivers/battery.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "mantis_buttons.h"
 #include "mantis_version.h"
 #include "ui/assets/font_heading.h"
 #include "ui/assets/logo.h"
@@ -79,6 +80,7 @@ bool g_touchDown = false;
 uint32_t g_lastContact = 0;  // last touch sample seen down - debounces the tap release (pollTouch only)
 uint32_t g_activeAt = 0;     // last activity - drives the auto-sleep timeout (must stay separate)
 int16_t g_downX = 0, g_downY = 0, g_lastX = 0, g_lastY = 0;
+buttons::Debouncer g_buttons;  // debounce + auto-repeat for the navigation keys (dormant until wired)
 
 // A background job locks taps while it runs. No job legitimately runs longer than this; if one
 // somehow sticks, the lock lifts anyway, so the interface can never be frozen until a reboot.
@@ -584,6 +586,40 @@ void pollTouch(uint32_t now) {
     }
 }
 
+// Move the menu highlight by delta, wrapping at the ends, and bring its page into view.
+void moveSelection(int delta) {
+    const int n = levelCount();
+    if (n <= 0) return;
+    g_selected += delta;
+    if (g_selected < 0) g_selected = n - 1;
+    else if (g_selected >= n) g_selected = 0;
+    g_menuPage = g_selected / itemsPerPage();  // keep the highlighted row on the shown page
+    g_dirty = true;
+}
+
+// The 5-way rocker as a menu driver: Up/Down move the highlight, OK opens it, Back steps out. In a
+// tool screen only Back works - the screens are driven by touch. Mirrors onTap's busy guard.
+void onButtons(uint8_t fired) {
+    if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
+    g_activeAt = millis();
+    switch (g_mode) {
+        case Mode::Off:
+            break;
+        case Mode::Splash:
+            showMenu();
+            break;
+        case Mode::Menu:
+            if (fired & hal::BtnUp) moveSelection(-1);
+            if (fired & hal::BtnDown) moveSelection(+1);
+            if ((fired & hal::BtnBack) && g_level > 0) menuBack();
+            if (fired & hal::BtnOk) openEntry(g_selected);
+            break;
+        case Mode::Screen:
+            if (fired & hal::BtnBack) showMenu();
+            break;
+    }
+}
+
 // ---- console commands -------------------------------------------------------------------------
 
 void cmdScreenshot(int, const char* const[], Output& out, void*) {
@@ -810,6 +846,10 @@ void loop() {
     if (now - g_lastTouchPoll >= kTouchPollMs) {
         g_lastTouchPoll = now;
         pollTouch(now);
+        if (hal::has(hal::CapButtons)) {
+            const uint8_t fired = g_buttons.update(hal::readButtons(), hal::BtnUp | hal::BtnDown, now);
+            if (fired != 0) onButtons(fired);
+        }
     }
     // Auto deep sleep after inactivity (power save). DISABLED on this prototype: deep-sleep wake is
     // unreliable on the breadboard - a touch does not wake it, and a reset wake leaves the touch IRQ
