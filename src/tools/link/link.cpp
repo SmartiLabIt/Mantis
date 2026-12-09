@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/console.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "hal/hal.h"
@@ -37,10 +38,32 @@ char g_lastResp[64] = "";  // the other board's last reply (the master side)
 uint32_t g_lastRespMs = 0;
 
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
-    uint8_t out[80];
+    uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
     const size_t n = link::encode(type, payload, len, out, sizeof(out));
     if (n && g_port) g_port->write(out, n);
 }
+
+// An Output that sends whatever is written to it back over the link as RemoteOut chunks. The slave
+// runs a command through the console with one of these, so the master sees the command's output.
+class LinkOutput : public Output {
+public:
+    void write(const char* text) override {
+        for (; *text != '\0'; ++text) {
+            buf_[n_++] = *text;
+            if (n_ >= sizeof(buf_)) flush();
+        }
+    }
+    void flush() {
+        if (n_ > 0) {
+            sendFrame(link::RemoteOut, reinterpret_cast<const uint8_t*>(buf_), n_);
+            n_ = 0;
+        }
+    }
+
+private:
+    char buf_[48];
+    uint8_t n_ = 0;
+};
 
 // The slave answers a command from the master.
 void handleCmd(uint8_t cmd) {
@@ -90,6 +113,23 @@ void linkPoll() {
                 memcpy(g_lastResp, g_parser.payload(), n);
                 g_lastResp[n] = '\0';
                 g_lastRespMs = now;
+            } else if (t == link::RemoteCmd && !l.master) {
+                static char line[160];  // the slave runs the command and streams its output back
+                uint8_t n = g_parser.length() < 159 ? g_parser.length() : 159;
+                memcpy(line, g_parser.payload(), n);
+                line[n] = '\0';
+                LinkOutput lo;
+                console::commands().dispatch(line, lo);
+                lo.flush();
+                sendFrame(link::RemoteEnd);
+            } else if (t == link::RemoteOut && l.master) {
+                char tmp[64];  // the master prints the C5's output on its own console
+                uint8_t n = g_parser.length() < 63 ? g_parser.length() : 63;
+                memcpy(tmp, g_parser.payload(), n);
+                tmp[n] = '\0';
+                console::out().write(tmp);
+            } else if (t == link::RemoteEnd && l.master) {
+                console::out().write("\r\n");
             }
         }
     }
@@ -126,6 +166,29 @@ void cmdLink(int argc, const char* const argv[], Output& out, void*) {
     }
 }
 
+// Run a console command on the C5 from the S3: 'c5 wifi scan' sends the line over the link, the C5
+// runs it, and its output streams back and prints here. Master only. This is how the S3 drives the
+// C5's radio tools until each screen gets wired to a typed command.
+void cmdC5(int argc, const char* const argv[], Output& out, void*) {
+    if (!hal::board().link.master) {
+        out.println("  this board is not the link master");
+        return;
+    }
+    if (argc < 2) {
+        out.println("usage: c5 <command...>   (run a console command on the C5 over the link)");
+        return;
+    }
+    char line[160];
+    size_t p = 0;
+    for (int i = 1; i < argc && p < sizeof(line) - 1; ++i) {
+        if (i > 1 && p < sizeof(line) - 1) line[p++] = ' ';
+        for (const char* s = argv[i]; *s != '\0' && p < sizeof(line) - 1; ++s) line[p++] = *s;
+    }
+    line[p] = '\0';
+    sendFrame(link::RemoteCmd, reinterpret_cast<const uint8_t*>(line), static_cast<uint8_t>(p));
+    out.printf("  -> C5: %s\r\n", line);
+}
+
 class LinkTool : public Tool {
 public:
     const char* id() const override { return "link"; }
@@ -137,6 +200,7 @@ public:
         linkBegin();
         commands.add({"link", "[info]", "S3<->C5 link: status, or 'link info' to ask the C5's info", cmdLink,
                       this});
+        commands.add({"c5", "<command...>", "Run a console command on the C5 over the link", cmdC5, this});
     }
     void loop() override { linkPoll(); }
 };
