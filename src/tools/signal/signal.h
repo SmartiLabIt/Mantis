@@ -20,6 +20,14 @@ void stop();
 bool running();
 void poll();                     // called every turn of the main loop (samples the signal)
 
+// Remote mode: the C5 holds the radio and streams RSSI over the link; this board only keeps the
+// timeline. startRemote() sets the target without touching the radio, ingest() feeds one sample, and
+// poll() turns the fed samples into the graph exactly as in local mode. lastRaw() lets the board that
+// does hold the radio (the C5) read the latest value to stream it.
+void startRemote(const uint8_t* bssid, uint8_t channel, const char* ssid);
+void ingest(int8_t rssi, bool heard);
+int8_t lastRaw();
+
 bool heard();                    // heard in the last ~1.5 s
 const char* ssid();
 const uint8_t* bssid();

@@ -29,6 +29,12 @@ void requestProbes();
 // Ask the C5 to look for hidden networks and stream them into the local hidden table.
 void requestHidden();
 
+// Ask the C5 to lock on one access point's channel and stream its RSSI (for Signal and Locate). The
+// samples arrive as RssiSample frames and are fed to signal::ingest()/locate::ingest(). trackStop()
+// ends it and frees the C5's radio.
+void trackStart(const uint8_t* bssid, uint8_t channel);
+void trackStop();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

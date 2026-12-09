@@ -12,6 +12,7 @@
 #include <HardwareSerial.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "core/console.h"
@@ -21,7 +22,9 @@
 #include "mantis_link.h"
 #include "tools/hidden/hidden.h"
 #include "tools/link/link.h"
+#include "tools/locate/locate.h"
 #include "tools/probes/probes.h"
+#include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
 #include "tools/wifiscan/wifiscan.h"
 
@@ -34,6 +37,8 @@ constexpr uint8_t kCmdWifiList = 0x02;   // Cmd payload[0]: "scan Wi-Fi and stre
 constexpr uint8_t kCmdStations = 0x03;   // Cmd payload[0]: "track stations and stream me the devices"
 constexpr uint8_t kCmdProbes = 0x04;     // Cmd payload[0]: "log probe requests and stream me the names"
 constexpr uint8_t kCmdHidden = 0x05;     // Cmd payload[0]: "look for hidden networks and stream them"
+constexpr uint8_t kCmdTrackStart = 0x06; // Cmd payload: [0]=id, [1..6]=bssid, [7]=channel: "track this AP's RSSI"
+constexpr uint8_t kCmdTrackStop = 0x07;  // Cmd payload[0]: "stop tracking and free the radio"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -88,6 +93,8 @@ private:
 uint8_t g_pendingScan = 0;  // the scan command running on the slave (0 = none)
 uint32_t g_scanTarget = 0;  // kCmdWifiList: the pass count to wait for
 uint32_t g_scanUntil = 0;   // the other scans: their deadline
+bool g_tracking = false;    // the slave is locked on one AP, streaming RssiSample frames
+uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
 
 void streamWifi() {
     for (int i = 0; i < wifiscan::count(); ++i) {
@@ -213,6 +220,17 @@ void handleCmd(uint8_t cmd) {
         hidden::start();
         g_scanUntil = millis() + 8000;
         g_pendingScan = cmd;
+    } else if (cmd == kCmdTrackStart) {
+        const uint8_t* a = g_parser.payload();  // [0]=id, [1..6]=bssid, [7]=channel
+        if (g_parser.length() >= 8) {
+            stopScan();              // free the radio from any Wi-Fi scan
+            signal::start(a + 1, a[7], "");
+            g_tracking = true;
+            g_lastTrackSend = 0;
+        }
+    } else if (cmd == kCmdTrackStop) {
+        signal::stop();
+        g_tracking = false;
     }
 }
 
@@ -234,7 +252,14 @@ void linkPoll() {
         sendFrame(link::Ping);
         ++g_pingSent;
     }
-    if (!l.master) checkScan();  // the slave streams a scan the moment it completes
+    if (!l.master) {
+        checkScan();  // the slave streams a scan the moment it completes
+        if (g_tracking && now - g_lastTrackSend >= 250) {  // and an RSSI sample ~4x a second
+            g_lastTrackSend = now;
+            const uint8_t s[2] = {static_cast<uint8_t>(signal::lastRaw()), signal::heard() ? 1u : 0u};
+            sendFrame(link::RssiSample, s, 2);
+        }
+    }
     while (g_port && g_port->available()) {
         if (g_parser.feed(static_cast<uint8_t>(g_port->read()))) {
             g_lastRx = now;
@@ -322,6 +347,13 @@ void linkPoll() {
                 }
             } else if (t == link::HiddenEnd && l.master) {
                 g_hiddenDoneMs = now;
+            } else if (t == link::RssiSample && l.master) {
+                if (g_parser.length() >= 2) {  // rssi(int8) heard(1/0): feed whichever screen is tracking
+                    const int8_t r = static_cast<int8_t>(g_parser.payload()[0]);
+                    const bool h = g_parser.payload()[1] != 0;
+                    signal::ingest(r, h);
+                    locate::ingest(r, h);
+                }
             }
         }
     }
@@ -409,6 +441,19 @@ void requestHiddenInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void trackStartInternal(const uint8_t* bssid, uint8_t channel) {
+    uint8_t p[8];
+    p[0] = kCmdTrackStart;
+    memcpy(p + 1, bssid, 6);
+    p[7] = channel;
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void trackStopInternal() {
+    const uint8_t cmd = kCmdTrackStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -416,6 +461,37 @@ void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     }
     requestWifiInternal();
     out.println("  asked the C5 to scan; in ~15 s run 'wifi' to see its networks");
+}
+
+// Track one AP's signal on the C5 and feed it into Signal/Locate on this board, the same path the
+// Signal and Locate screens use. 'c5track <bssid> <ch>' starts it, 'c5track stop' ends it; 'signal'
+// then shows the samples streaming in. Master only.
+void cmdC5Track(int argc, const char* const argv[], Output& out, void*) {
+    if (!hal::board().link.master) {
+        out.println("  this board is not the link master");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "stop")) {
+        trackStopInternal();
+        signal::stop();
+        out.println("  tracking stopped");
+        return;
+    }
+    if (argc < 3) {
+        out.println("usage: c5track <bssid> <channel>   |   c5track stop");
+        return;
+    }
+    unsigned b[6];
+    if (sscanf(argv[1], "%x:%x:%x:%x:%x:%x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        out.println("  give a BSSID, like 04:95:E6:E4:2B:F2");
+        return;
+    }
+    uint8_t bssid[6];
+    for (int i = 0; i < 6; ++i) bssid[i] = static_cast<uint8_t>(b[i]);
+    const uint8_t ch = static_cast<uint8_t>(atoi(argv[2]));
+    signal::startRemote(bssid, ch, "");
+    trackStartInternal(bssid, ch);
+    out.printf("  tracking %s on ch %u via the C5; run 'signal' to see the samples\r\n", argv[1], ch);
 }
 
 class LinkTool : public Tool {
@@ -431,6 +507,8 @@ public:
                       this});
         commands.add({"c5", "<command...>", "Run a console command on the C5 over the link", cmdC5, this});
         commands.add({"c5wifi", "", "Scan Wi-Fi on the C5 and fill this board's table", cmdC5Wifi, this});
+        commands.add({"c5track", "<bssid> <ch> | stop", "Track an AP's signal on the C5 (Signal/Locate)", cmdC5Track,
+                      this});
     }
     void loop() override { linkPoll(); }
 };
@@ -444,6 +522,8 @@ void requestWifi() { requestWifiInternal(); }
 void requestStations() { requestStationsInternal(); }
 void requestProbes() { requestProbesInternal(); }
 void requestHidden() { requestHiddenInternal(); }
+void trackStart(const uint8_t* bssid, uint8_t channel) { trackStartInternal(bssid, channel); }
+void trackStop() { trackStopInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 

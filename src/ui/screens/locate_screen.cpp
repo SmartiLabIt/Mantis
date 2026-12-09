@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/locate/locate.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
@@ -49,11 +50,13 @@ public:
         hunting_ = locate::running();
         if (!hunting_) {
             list_.reset();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();  // the pick list comes from the C5's radio
+            else wifiscan::start();
         }
         shown_ = 0;
     }
     void leave() override {
+        if (c5::available()) c5::trackStop();
         wifiscan::stop();
         locate::stop();
     }
@@ -123,15 +126,24 @@ private:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            wifiscan::clear();
-            wifiscan::start();
+            if (c5::available()) {
+                c5::requestWifi();
+            } else {
+                wifiscan::clear();
+                wifiscan::start();
+            }
             return true;
         }
         const int i = list_.hit(x, y, n);
         if (i < 0) return false;
         const wifiscan::Network& net = wifiscan::at(i);
         wifiscan::stop();
-        locate::start(net.bssid, net.channel, net.ssid);
+        if (c5::available()) {
+            locate::startRemote(net.bssid, net.channel, net.ssid);  // the C5 holds the radio
+            c5::trackStart(net.bssid, net.channel);
+        } else {
+            locate::start(net.bssid, net.channel, net.ssid);
+        }
         hunting_ = true;
         shown_ = 0;
         return true;
@@ -212,10 +224,12 @@ private:
 
     bool tapMeter(int16_t x, int16_t y, const Rect& a) {
         if (!backButton(a).contains(x, y)) return false;
+        if (c5::available()) c5::trackStop();
         locate::stop();
         hunting_ = false;
         list_.reset();
-        wifiscan::start();
+        if (c5::available()) c5::requestWifi();
+        else wifiscan::start();
         return true;
     }
 

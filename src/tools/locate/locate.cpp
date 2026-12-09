@@ -29,6 +29,7 @@ uint8_t g_bssid[6] = {};
 char g_ssid[33] = "";
 uint8_t g_channel = 0;
 bool g_running = false;
+bool g_remote = false;              // the C5 holds the radio; samples arrive through ingest()
 std::atomic<int> g_lastRaw {0};     // most recent raw RSSI, 0 = none
 std::atomic<uint32_t> g_lastHeard {0};
 float g_smooth = 0;
@@ -64,16 +65,40 @@ void start(const uint8_t* bssid, uint8_t channel, const char* ssid) {
     esp_wifi_set_promiscuous_rx_cb(&onFrame);
     esp_wifi_set_promiscuous(true);
     esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+    g_remote = false;
     g_running = true;
     MLOGI("locate", "locating \"%s\" on channel %u", g_ssid, g_channel);
 }
 
+void startRemote(const uint8_t* bssid, uint8_t channel, const char* ssid) {
+    memcpy(g_bssid, bssid, 6);
+    g_channel = channel;
+    strncpy(g_ssid, ssid, sizeof(g_ssid) - 1);
+    g_ssid[sizeof(g_ssid) - 1] = '\0';
+    g_have = false;
+    g_best = -128;
+    g_lastRaw = 0;
+    g_lastHeard = 0;
+    g_remote = true;
+    g_running = true;
+    MLOGI("locate", "locating \"%s\" on channel %u (C5)", g_ssid, g_channel);
+}
+
+void ingest(int8_t raw, bool heard) {
+    if (!g_running) return;
+    g_lastRaw.store(raw, std::memory_order_relaxed);
+    if (heard) g_lastHeard.store(millis(), std::memory_order_relaxed);
+}
+
 void stop() {
     if (!g_running) return;
-    esp_wifi_set_promiscuous(false);
-    esp_wifi_set_promiscuous_rx_cb(nullptr);
+    if (!g_remote) {
+        esp_wifi_set_promiscuous(false);
+        esp_wifi_set_promiscuous_rx_cb(nullptr);
+        wifiradio::release(&stop);
+    }
     g_running = false;
-    wifiradio::release(&stop);
+    g_remote = false;
 }
 
 bool running() { return g_running; }
