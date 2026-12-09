@@ -20,6 +20,7 @@
 #include "mantis_geo.h"
 #include "mantis_wigle.h"
 #include "tools/gps/gps.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
@@ -35,7 +36,8 @@ bool g_running = false;
 bool g_fileOpen = false;
 char g_path[64] = "";
 int g_logged = 0;
-uint32_t g_lastPass = 0;
+uint32_t g_lastPass = 0;      // last wifiscan pass swept (local radio)
+uint32_t g_lastC5Done = 0;    // last C5 scan completion swept (c5::wifiDoneMs)
 uint32_t g_lastFlushMs = 0;
 uint8_t g_seen[kMaxLogged][6];
 int g_seenCount = 0;
@@ -96,6 +98,45 @@ void markLogged(const uint8_t* bssid) {
     }
 }
 
+// Sweep the current scan table once and log every fresh, not-yet-seen access point with the GPS
+// position. The table is filled either by the local radio or, over the link, by the C5.
+void sweepAndLog() {
+    const nmea::Fix& fix = gps::fix();
+    g_inExclusion = fix.valid && inAnyZone(fix.lat, fix.lon);
+    // Need a usable position with a date/time (WiGLE rejects a "0000-00-00" timestamp) and not inside
+    // an exclusion zone.
+    if (!fix.valid || !fix.hasDate || !fix.hasTime || g_inExclusion) return;
+
+    char ts[24];
+    snprintf(ts, sizeof(ts), "%04u-%02u-%02u %02u:%02u:%02u", static_cast<unsigned>(fix.year),
+             static_cast<unsigned>(fix.month), static_cast<unsigned>(fix.day),
+             static_cast<unsigned>(fix.hour), static_cast<unsigned>(fix.minute),
+             static_cast<unsigned>(fix.second));
+    const int accuracy = fix.hdop > 0.0f ? static_cast<int>(fix.hdop * 5.0f + 0.5f) : 10;
+    const int alt = static_cast<int>(fix.altitude + (fix.altitude < 0 ? -0.5f : 0.5f));
+
+    const int n = wifiscan::count();
+    for (int i = 0; i < n; ++i) {
+        const wifiscan::Network& net = wifiscan::at(i);
+        if (!wifiscan::fresh(net)) continue;
+        if (alreadyLogged(net.bssid)) continue;
+        char caps[48];
+        wigle::capabilities(net.auth, net.wps, caps, sizeof(caps));
+        char rowbuf[256];  // worst case: 32-char SSID with quotes doubled + enterprise caps + coords
+        const int rw = wigle::row(rowbuf, sizeof(rowbuf), net.bssid, net.ssid, caps, ts, net.channel,
+                                  net.rssi, fix.lat, fix.lon, alt, accuracy);
+        if (rw > 0 && g_fileOpen) {
+            g_file.print(rowbuf);
+            markLogged(net.bssid);
+            ++g_logged;
+        }
+    }
+    if (g_fileOpen && millis() - g_lastFlushMs > 3000) {
+        g_file.flush();
+        g_lastFlushMs = millis();
+    }
+}
+
 }  // namespace
 
 void start() {
@@ -124,15 +165,20 @@ void start() {
     g_seenCount = 0;
     g_lastPass = 0;
     g_lastFlushMs = millis();
-    wifiscan::clear();
-    wifiscan::start();
+    if (c5::available()) {
+        c5::requestWifi();  // the C5 does the scanning; we log what it streams back
+        g_lastC5Done = c5::wifiDoneMs();
+    } else {
+        wifiscan::clear();
+        wifiscan::start();
+    }
     g_running = true;
     MLOGI("wardrive", "logging to %s", g_path);
 }
 
 void stop() {
     if (!g_running) return;
-    wifiscan::stop();
+    if (!c5::available()) wifiscan::stop();  // the C5's scan auto-stops after it streams
     if (g_fileOpen) {
         g_file.flush();
         g_file.close();
@@ -196,46 +242,19 @@ bool markPoi(const char* label) {
 
 void poll() {
     if (!g_running) return;
+    if (c5::available()) {
+        const uint32_t done = c5::wifiDoneMs();
+        if (done == g_lastC5Done) return;  // the C5's next sweep is not in yet
+        g_lastC5Done = done;
+        sweepAndLog();
+        c5::requestWifi();  // ask the C5 for the next sweep
+        return;
+    }
     wifiscan::poll();
-
     const uint32_t pass = wifiscan::passes();
     if (pass == g_lastPass) return;  // sweep the table once per completed scan pass
     g_lastPass = pass;
-
-    const nmea::Fix& fix = gps::fix();
-    g_inExclusion = fix.valid && inAnyZone(fix.lat, fix.lon);
-    // Need a usable position with a date/time (WiGLE rejects a "0000-00-00" timestamp) and not inside
-    // an exclusion zone.
-    if (!fix.valid || !fix.hasDate || !fix.hasTime || g_inExclusion) return;
-
-    char ts[24];
-    snprintf(ts, sizeof(ts), "%04u-%02u-%02u %02u:%02u:%02u", static_cast<unsigned>(fix.year),
-             static_cast<unsigned>(fix.month), static_cast<unsigned>(fix.day),
-             static_cast<unsigned>(fix.hour), static_cast<unsigned>(fix.minute),
-             static_cast<unsigned>(fix.second));
-    const int accuracy = fix.hdop > 0.0f ? static_cast<int>(fix.hdop * 5.0f + 0.5f) : 10;
-    const int alt = static_cast<int>(fix.altitude + (fix.altitude < 0 ? -0.5f : 0.5f));
-
-    const int n = wifiscan::count();
-    for (int i = 0; i < n; ++i) {
-        const wifiscan::Network& net = wifiscan::at(i);
-        if (!wifiscan::fresh(net)) continue;
-        if (alreadyLogged(net.bssid)) continue;
-        char caps[48];
-        wigle::capabilities(net.auth, net.wps, caps, sizeof(caps));
-        char rowbuf[256];  // worst case: 32-char SSID with quotes doubled + enterprise caps + coords
-        const int rw = wigle::row(rowbuf, sizeof(rowbuf), net.bssid, net.ssid, caps, ts, net.channel,
-                                  net.rssi, fix.lat, fix.lon, alt, accuracy);
-        if (rw > 0 && g_fileOpen) {
-            g_file.print(rowbuf);
-            markLogged(net.bssid);
-            ++g_logged;
-        }
-    }
-    if (g_fileOpen && millis() - g_lastFlushMs > 3000) {
-        g_file.flush();
-        g_lastFlushMs = millis();
-    }
+    sweepAndLog();
 }
 
 }  // namespace wardrive
