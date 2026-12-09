@@ -11,6 +11,7 @@
 
 #include "core/worker.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/loopmax/loopmax.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -41,7 +42,8 @@ public:
     void enter() override {
         detail_ = false;
         list_.reset();
-        loopmax::startAp();
+        if (c5::available()) c5::requestWifi();  // the AP scan is a view over wifiscan - fill it from the C5
+        else loopmax::startAp();
         loopmax::refreshAp();
     }
     void leave() override { loopmax::stopAp(); }
@@ -58,7 +60,7 @@ public:
         const uint32_t now = millis();
         if (now - lastDraw_ < 1000) return false;
         lastDraw_ = now;
-        if (loopmax::apRunning()) loopmax::refreshAp();
+        if (loopmax::apRunning() || c5::available()) loopmax::refreshAp();  // pick up the C5's networks too
         return true;
     }
 
@@ -93,7 +95,8 @@ public:
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 4).contains(x, y)) {
-            if (loopmax::apRunning()) loopmax::stopAp();
+            if (c5::available()) c5::requestWifi();  // re-scan on the C5
+            else if (loopmax::apRunning()) loopmax::stopAp();
             else loopmax::startAp();
             return true;
         }
