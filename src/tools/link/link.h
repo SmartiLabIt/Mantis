@@ -23,6 +23,9 @@ void requestWifi();
 // Ask the C5 to track Wi-Fi stations (client devices) and stream them into the local stations table.
 void requestStations();
 
+// Ask the C5 to log probe requests and stream the probed names into the local probes table.
+void requestProbes();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

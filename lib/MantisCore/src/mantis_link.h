@@ -33,6 +33,8 @@ enum Type : uint8_t {
     WifiEnd = 0x31,    // slave -> master, the Wi-Fi list is complete
     StaInfo = 0x32,    // slave -> master, one station: mac[6] rssi ch hasAp bssid[6] probe...
     StaEnd = 0x33,     // slave -> master, the station list is complete
+    ProbeInfo = 0x34,  // slave -> master, one probed name: reqs(2) devices rssi ch ssid...
+    ProbeEnd = 0x35,   // slave -> master, the probe list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

@@ -20,6 +20,7 @@
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "tools/link/link.h"
+#include "tools/probes/probes.h"
 #include "tools/stations/stations.h"
 #include "tools/wifiscan/wifiscan.h"
 
@@ -30,6 +31,7 @@ namespace {
 constexpr uint8_t kCmdGetInfo = 0x01;   // Cmd payload[0]: "tell me your chip, heap and uptime"
 constexpr uint8_t kCmdWifiList = 0x02;   // Cmd payload[0]: "scan Wi-Fi and stream me the networks"
 constexpr uint8_t kCmdStations = 0x03;   // Cmd payload[0]: "track stations and stream me the devices"
+constexpr uint8_t kCmdProbes = 0x04;     // Cmd payload[0]: "log probe requests and stream me the names"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -44,6 +46,7 @@ uint32_t g_lastRespMs = 0;
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 uint32_t g_wifiDoneMs = 0; // when the C5's Wi-Fi list last finished
 uint32_t g_staDoneMs = 0;  // when the C5's station list last finished
+uint32_t g_probeDoneMs = 0;
 
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
     uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
@@ -128,6 +131,28 @@ void handleCmd(uint8_t cmd) {
             sendFrame(link::StaInfo, p, k);
         }
         sendFrame(link::StaEnd);
+    } else if (cmd == kCmdProbes) {
+        probes::start();  // listen for probe requests for a few seconds, then stream the names
+        const uint32_t t0 = millis();
+        while (millis() - t0 < 8000) {
+            probes::poll();
+            delay(20);
+        }
+        probes::stop();
+        for (int i = 0; i < probes::count(); ++i) {
+            const probes::Probe& pr = probes::at(i);
+            uint8_t p[48];
+            const uint16_t reqs = pr.requests > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(pr.requests);
+            p[0] = static_cast<uint8_t>(reqs & 0xFF);
+            p[1] = static_cast<uint8_t>(reqs >> 8);
+            p[2] = pr.devices;
+            p[3] = static_cast<uint8_t>(pr.bestRssi);
+            p[4] = pr.channel;
+            uint8_t k = 5;
+            for (const char* q = pr.ssid; *q != '\0' && k < sizeof(p); ++q) p[k++] = static_cast<uint8_t>(*q);
+            sendFrame(link::ProbeInfo, p, k);
+        }
+        sendFrame(link::ProbeEnd);
     }
 }
 
@@ -209,6 +234,20 @@ void linkPoll() {
                 }
             } else if (t == link::StaEnd && l.master) {
                 g_staDoneMs = now;
+            } else if (t == link::ProbeInfo && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 5) {  // reqs(2) devices rssi ch ssid...
+                    char ssid[33];
+                    uint8_t sl = static_cast<uint8_t>(pn - 5);
+                    if (sl > 32) sl = 32;
+                    memcpy(ssid, p + 5, sl);
+                    ssid[sl] = '\0';
+                    const uint32_t reqs = static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8);
+                    probes::ingest(ssid, reqs, p[2], static_cast<int8_t>(p[3]), p[4]);
+                }
+            } else if (t == link::ProbeEnd && l.master) {
+                g_probeDoneMs = now;
             }
         }
     }
@@ -284,6 +323,12 @@ void requestStationsInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void requestProbesInternal() {
+    probes::clear();
+    const uint8_t cmd = kCmdProbes;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -317,6 +362,7 @@ namespace c5 {
 bool available() { return hal::has(hal::CapLink) && hal::board().link.master; }
 void requestWifi() { requestWifiInternal(); }
 void requestStations() { requestStationsInternal(); }
+void requestProbes() { requestProbesInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 
