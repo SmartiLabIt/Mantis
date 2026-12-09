@@ -29,6 +29,8 @@ enum Type : uint8_t {
     RemoteCmd = 0x20,  // master -> slave, payload is a console command line to run on the slave
     RemoteOut = 0x21,  // slave -> master, a chunk of the command's console output
     RemoteEnd = 0x22,  // slave -> master, the command has finished
+    WifiNet = 0x30,    // slave -> master, one scanned network: bssid[6] ch rssi auth phy ssid...
+    WifiEnd = 0x31,    // slave -> master, the Wi-Fi list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

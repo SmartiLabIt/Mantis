@@ -19,12 +19,14 @@
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
+#include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
 
 namespace {
 
-constexpr uint8_t kCmdGetInfo = 0x01;  // Cmd payload[0]: "tell me your chip, heap and uptime"
+constexpr uint8_t kCmdGetInfo = 0x01;   // Cmd payload[0]: "tell me your chip, heap and uptime"
+constexpr uint8_t kCmdWifiList = 0x02;  // Cmd payload[0]: "scan Wi-Fi and stream me the networks"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -36,6 +38,8 @@ uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
 char g_lastResp[64] = "";  // the other board's last reply (the master side)
 uint32_t g_lastRespMs = 0;
+uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
+uint32_t g_wifiDoneMs = 0; // when the C5's Wi-Fi list last finished
 
 void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
     uint8_t out[300];  // room for a stuffed max-size payload (command lines, output chunks)
@@ -76,6 +80,28 @@ void handleCmd(uint8_t cmd) {
         if (n < 0) n = 0;
         if (n > 63) n = 63;
         sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(buf), static_cast<uint8_t>(n));
+    } else if (cmd == kCmdWifiList) {
+        wifiscan::start();  // run one scan pass, then stream the networks to the master
+        const uint32_t target = wifiscan::passes() + 1;
+        const uint32_t t0 = millis();
+        while (wifiscan::passes() < target && millis() - t0 < 15000) {
+            wifiscan::poll();
+            delay(20);
+        }
+        wifiscan::stop();
+        for (int i = 0; i < wifiscan::count(); ++i) {
+            const wifiscan::Network& nw = wifiscan::at(i);
+            uint8_t p[48];
+            memcpy(p, nw.bssid, 6);
+            uint8_t k = 6;
+            p[k++] = nw.channel;
+            p[k++] = static_cast<uint8_t>(nw.rssi);
+            p[k++] = nw.auth;
+            p[k++] = nw.phy;
+            for (const char* s = nw.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+            sendFrame(link::WifiNet, p, k);
+        }
+        sendFrame(link::WifiEnd);
     }
 }
 
@@ -130,6 +156,20 @@ void linkPoll() {
                 console::out().write(tmp);
             } else if (t == link::RemoteEnd && l.master) {
                 console::out().write("\r\n");
+            } else if (t == link::WifiNet && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 10) {  // bssid(6) ch rssi auth phy ssid...
+                    char ssid[33];
+                    uint8_t sl = static_cast<uint8_t>(pn - 10);
+                    if (sl > 32) sl = 32;
+                    memcpy(ssid, p + 10, sl);
+                    ssid[sl] = '\0';
+                    wifiscan::ingest(p, ssid, p[6], static_cast<int8_t>(p[7]), p[8], p[9]);
+                    ++g_wifiNets;
+                }
+            } else if (t == link::WifiEnd && l.master) {
+                g_wifiDoneMs = now;
             }
         }
     }
@@ -189,6 +229,21 @@ void cmdC5(int argc, const char* const argv[], Output& out, void*) {
     out.printf("  -> C5: %s\r\n", line);
 }
 
+// Fill the S3's Wi-Fi table from the C5's radio: clears the table, asks the C5 to scan, and the
+// networks stream back into wifiscan (see the WifiNet handler). Then 'wifi' shows the C5's networks,
+// 5 GHz included. Master only. This is the first screen-level tool migrated onto the link.
+void cmdC5Wifi(int, const char* const[], Output& out, void*) {
+    if (!hal::board().link.master) {
+        out.println("  this board is not the link master");
+        return;
+    }
+    wifiscan::clear();
+    g_wifiNets = 0;
+    const uint8_t cmd = kCmdWifiList;
+    sendFrame(link::Cmd, &cmd, 1);
+    out.println("  asked the C5 to scan; in ~15 s run 'wifi' to see its networks");
+}
+
 class LinkTool : public Tool {
 public:
     const char* id() const override { return "link"; }
@@ -201,6 +256,7 @@ public:
         commands.add({"link", "[info]", "S3<->C5 link: status, or 'link info' to ask the C5's info", cmdLink,
                       this});
         commands.add({"c5", "<command...>", "Run a console command on the C5 over the link", cmdC5, this});
+        commands.add({"c5wifi", "", "Scan Wi-Fi on the C5 and fill this board's table", cmdC5Wifi, this});
     }
     void loop() override { linkPoll(); }
 };
