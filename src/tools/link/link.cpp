@@ -12,6 +12,7 @@
 #include <HardwareSerial.h>
 
 #include <cstdio>
+#include <cstring>
 
 #include "core/log.h"
 #include "core/tool.h"
@@ -22,6 +23,8 @@ namespace mantis {
 
 namespace {
 
+constexpr uint8_t kCmdGetInfo = 0x01;  // Cmd payload[0]: "tell me your chip, heap and uptime"
+
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
 uint32_t g_lastPing = 0;  // when the master last sent a PING
@@ -29,11 +32,28 @@ uint32_t g_lastRx = 0;    // when a valid frame last arrived
 uint32_t g_pingSent = 0;
 uint32_t g_pingRecv = 0;
 uint32_t g_pongRecv = 0;
+uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
+char g_lastResp[64] = "";  // the other board's last reply (the master side)
+uint32_t g_lastRespMs = 0;
 
-void sendFrame(uint8_t type) {
-    uint8_t out[8];
-    const size_t n = link::encode(type, nullptr, 0, out, sizeof(out));
+void sendFrame(uint8_t type, const uint8_t* payload = nullptr, uint8_t len = 0) {
+    uint8_t out[80];
+    const size_t n = link::encode(type, payload, len, out, sizeof(out));
     if (n && g_port) g_port->write(out, n);
+}
+
+// The slave answers a command from the master.
+void handleCmd(uint8_t cmd) {
+    ++g_cmdRecv;
+    if (cmd == kCmdGetInfo) {
+        char buf[64];
+        int n = snprintf(buf, sizeof(buf), "%s heap=%u up=%lus", ESP.getChipModel(),
+                         static_cast<unsigned>(ESP.getFreeHeap()),
+                         static_cast<unsigned long>(millis() / 1000));
+        if (n < 0) n = 0;
+        if (n > 63) n = 63;
+        sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(buf), static_cast<uint8_t>(n));
+    }
 }
 
 void linkBegin() {
@@ -63,6 +83,13 @@ void linkPoll() {
                 if (!l.master) sendFrame(link::Pong);  // the slave answers every ping
             } else if (t == link::Pong) {
                 ++g_pongRecv;
+            } else if (t == link::Cmd) {
+                if (g_parser.length() >= 1) handleCmd(g_parser.payload()[0]);  // the slave executes it
+            } else if (t == link::Resp) {
+                const uint8_t n = g_parser.length() < 63 ? g_parser.length() : 63;  // the master keeps the reply
+                memcpy(g_lastResp, g_parser.payload(), n);
+                g_lastResp[n] = '\0';
+                g_lastRespMs = now;
             }
         }
     }
@@ -70,8 +97,18 @@ void linkPoll() {
 
 bool linkUp() { return g_lastRx != 0 && millis() - g_lastRx < 3000; }
 
-void cmdLink(int, const char* const[], Output& out, void*) {
+void cmdLink(int argc, const char* const argv[], Output& out, void*) {
     const hal::LinkDef& l = hal::board().link;
+    if (argc >= 2 && (argv[1][0] == 'i' || argv[1][0] == 'I')) {  // "link info"
+        if (!l.master) {
+            out.println("  only the master requests info");
+            return;
+        }
+        const uint8_t cmd = kCmdGetInfo;
+        sendFrame(link::Cmd, &cmd, 1);
+        out.println("  info request sent to the C5; run 'link' to see the reply");
+        return;
+    }
     out.printf("  role      %s\r\n", l.master ? "master (sends PING)" : "slave (replies PONG)");
     out.printf("  uart%u     tx=%d rx=%d @ %lu baud\r\n", static_cast<unsigned>(l.uart), l.tx, l.rx,
                static_cast<unsigned long>(l.baud));
@@ -79,6 +116,11 @@ void cmdLink(int, const char* const[], Output& out, void*) {
     out.printf("  ping      sent %lu, received %lu\r\n", static_cast<unsigned long>(g_pingSent),
                static_cast<unsigned long>(g_pingRecv));
     out.printf("  pong      received %lu\r\n", static_cast<unsigned long>(g_pongRecv));
+    if (g_cmdRecv) out.printf("  cmd       handled %lu\r\n", static_cast<unsigned long>(g_cmdRecv));
+    if (g_lastRespMs) {
+        out.printf("  peer info %s (%lu ms ago)\r\n", g_lastResp,
+                   static_cast<unsigned long>(millis() - g_lastRespMs));
+    }
     if (g_lastRx) {
         out.printf("  last rx   %lu ms ago\r\n", static_cast<unsigned long>(millis() - g_lastRx));
     }
@@ -93,7 +135,8 @@ public:
 
     void begin(CommandTable& commands) override {
         linkBegin();
-        commands.add({"link", "", "Inter-board S3<->C5 link status (PING/PONG)", cmdLink, this});
+        commands.add({"link", "[info]", "S3<->C5 link: status, or 'link info' to ask the C5's info", cmdLink,
+                      this});
     }
     void loop() override { linkPoll(); }
 };

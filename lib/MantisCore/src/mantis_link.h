@@ -22,9 +22,10 @@ constexpr uint8_t kMaxPayload = 255;
 
 // Message types. PING/PONG validate the link; the rest are the control channel, added as built.
 enum Type : uint8_t {
-    Ping = 0x01,
-    Pong = 0x02,
-    // Cmd = 0x10, Resp = 0x11, Log = 0x12, ... (later)
+    Ping = 0x01,  // master -> slave, keep-alive
+    Pong = 0x02,  // slave -> master, reply to a ping
+    Cmd = 0x10,   // master -> slave, payload[0] is a command id, the rest its arguments
+    Resp = 0x11,  // slave -> master, the reply to a command (payload is the result)
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
