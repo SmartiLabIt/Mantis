@@ -71,6 +71,11 @@ void begin() {
         setLed(false);
         g_caps |= CapStatusLed;
     }
+#if defined(MANTIS_BOARD_ESP32C5)
+    // Battery device: turn the onboard WS2812 RGB LED (GPIO 27 on the Waveshare C5-WiFi6-KIT) off at
+    // boot so it does not sit lit and drain the pack. The power/charge LEDs are hardware (not here).
+    rgbLedWrite(27, 0, 0, 0);
+#endif
     const ButtonPins& b = kBoard.buttons;
     if (b.up != kNoPin && b.down != kNoPin && b.ok != kNoPin) {
         const uint8_t mode = b.activeLow ? INPUT_PULLUP : INPUT_PULLDOWN;

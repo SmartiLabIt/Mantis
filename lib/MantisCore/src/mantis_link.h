@@ -1,0 +1,59 @@
+// Mantis - framing for the S3<->C5 inter-board link.
+//
+// Pure logic, no hardware: encodes and decodes the small frames the two boards exchange over the
+// UART control channel. Framing is flag-delimited with byte stuffing (SLIP/HDLC style): a frame is
+// 0x7E | stuffed(type, len, payload, crc8) | 0x7E. crc8 covers type, len and the payload. Inside the
+// body a 0x7E or 0x7D byte is escaped as 0x7D followed by (byte XOR 0x20), so 0x7E only ever marks a
+// frame boundary - any 0x7E resynchronises the decoder cleanly. The UART wiring lives on each board;
+// this is shared and host-tested (test/test_link).
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace mantis::link {
+
+constexpr uint8_t kSof = 0x7E;  // frame flag
+constexpr uint8_t kEsc = 0x7D;  // escape byte for a 0x7E or 0x7D inside the body
+constexpr uint8_t kMaxPayload = 255;
+
+// Message types. PING/PONG validate the link; the rest are the control channel, added as built.
+enum Type : uint8_t {
+    Ping = 0x01,
+    Pong = 0x02,
+    // Cmd = 0x10, Resp = 0x11, Log = 0x12, ... (later)
+};
+
+// CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
+uint8_t crc8(const uint8_t* data, size_t n);
+
+// Writes a full frame for (type, payload) into out. Returns its length, or 0 if it does not fit in
+// cap or len is too large.
+size_t encode(uint8_t type, const uint8_t* payload, uint8_t len, uint8_t* out, size_t cap);
+
+// Incremental decoder: feed each received byte; feed() returns true the moment a valid frame is
+// complete, then type(), payload() and length() describe it until the next feed().
+class Parser {
+public:
+    void reset();
+    bool feed(uint8_t b);
+
+    uint8_t type() const { return type_; }
+    const uint8_t* payload() const { return payload_; }
+    uint8_t length() const { return len_; }
+
+private:
+    bool validate();                     // checks the collected body (len + crc), fills type_/len_/payload_
+    bool collecting_ = false;            // seen the opening flag
+    bool esc_ = false;                   // last body byte was the escape
+    uint16_t n_ = 0;                     // bytes collected into buf_ (counts past the end to mark overflow)
+    uint8_t buf_[2u + kMaxPayload + 1u]; // unstuffed body: type + len + payload + crc
+    uint8_t type_ = 0;
+    uint8_t len_ = 0;
+    uint8_t payload_[kMaxPayload];
+};
+
+}  // namespace mantis::link
