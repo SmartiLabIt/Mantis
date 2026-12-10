@@ -22,7 +22,7 @@ class BatteryScreen : public Screen {
 public:
     const char* title() const override { return "Battery"; }
     const char* subtitle() const override { return "Voltage and charge"; }
-    const char* section() const override { return "Diagnostics"; }
+    const char* section() const override { return "Battery"; }  // a single-tool function: opens directly
     const char* icon() const override { return "battery"; }
     uint16_t order() const override { return 20; }
 

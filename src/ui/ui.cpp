@@ -44,7 +44,7 @@ constexpr uint32_t kReleaseMs = 100;    // a resistive screen pressed lightly dr
                                         // the stylus is up only after this long without contact
 constexpr int16_t kTapSlop = 24;        // a finger moving less than this is a tap
 constexpr int16_t kBackZoneWidth = 120; // left part of the status bar: back
-constexpr int kMaxItems = 48;
+constexpr int kMaxItems = 72;  // headroom for every registered screen (and the planned modules)
 constexpr uint32_t kBar24 = 0x141414;   // theme::kBar in 24 bits
 
 Mode g_mode = Mode::Off;
@@ -143,10 +143,10 @@ int interfaceRank(const char* n) {
     return rankIn(kOrder, 7, n);
 }
 int sectionRank(const char* n) {
-    static const char* const kOrder[] = {"Scan",     "Attack",      "Defense",
-                                          "Settings", "Diagnostics", "Storage"};
+    static const char* const kOrder[] = {"Scan",        "Attack",  "Defense", "Settings",
+                                          "System info", "Battery", "I2C bus", "Storage"};
     if (n[0] == '\0') return 50;  // tools with no function go between the named ones and the unknown
-    return rankIn(kOrder, 6, n);
+    return rankIn(kOrder, 8, n);
 }
 
 void buildMenu() {
@@ -213,7 +213,9 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Attack") == 0) { iconName = "attack"; colour = theme::kError; }
     else if (strcmp(name, "Defense") == 0) { iconName = "shield"; colour = theme::kCyan; }
     else if (strcmp(name, "Settings") == 0) { iconName = "system"; colour = theme::kBlue; }
-    else if (strcmp(name, "Diagnostics") == 0) { iconName = "info"; colour = theme::kCyan; }
+    else if (strcmp(name, "System info") == 0) { iconName = "info"; colour = theme::kCyan; }
+    else if (strcmp(name, "Battery") == 0) { iconName = "battery"; colour = theme::kCyan; }
+    else if (strcmp(name, "I2C bus") == 0) { iconName = "device"; colour = theme::kCyan; }
     else if (strcmp(name, "Storage") == 0) { iconName = "sd"; colour = theme::kWarning; }
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
     else if (strcmp(name, "Modules") == 0) { iconName = "locate"; colour = theme::kCyan; }
@@ -265,45 +267,74 @@ void drawStatusBar(Gfx& g) {
     g.fillRect(0, 0, w, barH, theme::kBar);
     g.drawFastHLine(0, barH, w, theme::kAccent);
 
-    // Right side, from the edge: battery icon and level, SD card, clock.
-    const int16_t bx = w - 28;
+    // Right side, from the edge, moving left: battery, link, GPS, SD, clock.
+    int16_t rx = static_cast<int16_t>(w - 4);
+    char text[8];
+
+    // Battery: the fill shows the level; no percentage number, to save space.
     const battery::Reading bat = battery::read();
     uint16_t batColour = theme::kAccent;
     if (bat.present && bat.percent < 30) batColour = theme::kWarning;
     if (bat.present && bat.percent < 15) batColour = theme::kError;
-    g.drawRect(bx, 5, 22, 12, theme::kText);
-    g.fillRect(bx + 22, 8, 2, 6, theme::kText);
+    const uint16_t batEdge = bat.present ? theme::kText : theme::kTextDim;
+    const int16_t bx = static_cast<int16_t>(rx - 24);  // 22 body + 2 nub
+    g.drawRect(bx, 5, 22, 12, batEdge);
+    g.fillRect(bx + 22, 8, 2, 6, batEdge);
     if (bat.present) {
         const int16_t fill = static_cast<int16_t>((18 * bat.percent + 50) / 100);
         if (fill > 0) g.fillRect(bx + 2, 7, fill, 8, batColour);
     }
-    char text[8];
-    if (bat.present) {
-        snprintf(text, sizeof(text), "%d%%", bat.percent);
-    } else {
-        snprintf(text, sizeof(text), "--");
+    rx = static_cast<int16_t>(bx - 7);
+
+    // Link S3<->C5: a double arrow, green when the C5 answers, red when it has gone silent.
+    if (c5::available()) {
+        const uint16_t col = c5::linkUp() ? theme::kAccent : theme::kError;
+        const int16_t lx = static_cast<int16_t>(rx - 12);
+        g.drawFastHLine(lx, 8, 8, col);
+        g.fillTriangle(lx + 8, 5, lx + 8, 11, lx + 12, 8, col);   // top arrow, pointing right
+        g.drawFastHLine(lx + 4, 14, 8, col);
+        g.fillTriangle(lx + 4, 11, lx + 4, 17, lx, 14, col);      // bottom arrow, pointing left
+        rx = static_cast<int16_t>(lx - 7);
     }
-    g.setFont(theme::kFontSmall);
-    g.setTextDatum(lgfx::textdatum_t::middle_right);
-    g.setTextColor(bat.present ? theme::kText : theme::kTextDim);
-    g.drawString(text, bx - 4, 11);
-    int16_t leftOfIcons = static_cast<int16_t>(bx - 8 - g.textWidth(text));
+
+    // GPS: a locator ring coloured by state (grey = no data, orange = searching, green = fix) and the
+    // number of satellites used when fixed - the GPS state at a glance.
+    if (gps::begun()) {
+        const nmea::Fix& f = gps::fix();
+        uint16_t col = theme::kTextDim;
+        if (gps::receiving()) col = f.valid ? theme::kAccent : theme::kWarning;
+        const int16_t gcx = static_cast<int16_t>(rx - 5);
+        g.drawCircle(gcx, 11, 5, col);
+        g.fillCircle(gcx, 11, 2, col);
+        rx = static_cast<int16_t>(rx - 11);
+        if (gps::receiving() && f.valid) {
+            snprintf(text, sizeof(text), "%u", static_cast<unsigned>(f.satellites));
+            g.setFont(theme::kFontSmall);
+            g.setTextDatum(lgfx::textdatum_t::middle_right);
+            g.setTextColor(col);
+            g.drawString(text, rx, 11);
+            rx = static_cast<int16_t>(rx - g.textWidth(text) - 2);
+        }
+        rx = static_cast<int16_t>(rx - 5);
+    }
+
+    // SD card: the shared blue SD-card icon (same as in the menus), shown only when mounted.
     if (sdcard::mounted()) {
-        const int16_t sx = leftOfIcons - 20;
-        g.drawRoundRect(sx, 5, 19, 12, 2, theme::kText);
-        g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.setTextColor(theme::kText);
-        g.drawString("SD", sx + 10, 11);
-        leftOfIcons = sx - 6;
+        draw::icon(g, "sd", static_cast<int16_t>(rx - 5), 11, 7, theme::kBlue);
+        rx = static_cast<int16_t>(rx - 16);
     }
+
+    // Clock.
     struct tm now;
     if (clock::local(now)) {
         snprintf(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
+        g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_right);
         g.setTextColor(theme::kText);
-        g.drawString(text, leftOfIcons, 11);
-        leftOfIcons = static_cast<int16_t>(leftOfIcons - g.textWidth(text) - 6);
+        g.drawString(text, rx, 11);
+        rx = static_cast<int16_t>(rx - g.textWidth(text) - 6);
     }
+    int16_t leftOfIcons = rx;
 
     // Left side: a back arrow and a title in a screen or below the top menu level; the logo at the top.
     const bool inScreen = g_mode == Mode::Screen && g_screen != nullptr;
@@ -380,10 +411,15 @@ void drawMenu(Gfx& g) {
             drawMenuRow(g, r, selected, iconName, colour, iface.name, sub);
         } else if (g_level == 1) {
             const Section& sec = g_ifaces[g_iface].sections[index];
-            const char* label = sec.name[0] ? sec.name : g_ifaces[g_iface].name;
-            styleFor(label, iconName, colour);
-            snprintf(sub, sizeof(sub), "%d tool%s", sec.count, sec.count == 1 ? "" : "s");
-            drawMenuRow(g, r, selected, iconName, colour, label, sub);
+            if (sec.count == 1) {  // a single-tool function: show the tool itself (it opens directly)
+                const Screen* s = g_items[sec.first];
+                drawMenuRow(g, r, selected, s->icon(), toolColour(s), s->title(), s->subtitle());
+            } else {
+                const char* label = sec.name[0] ? sec.name : g_ifaces[g_iface].name;
+                styleFor(label, iconName, colour);
+                snprintf(sub, sizeof(sub), "%d tool%s", sec.count, sec.count == 1 ? "" : "s");
+                drawMenuRow(g, r, selected, iconName, colour, label, sub);
+            }
         } else {
             const Screen* s = g_items[currentSection().first + index];
             drawMenuRow(g, r, selected, s->icon(), toolColour(s), s->title(), s->subtitle());
@@ -497,10 +533,14 @@ void openEntry(int index) {
             g_level = 1;
         }
         g_dirty = true;
-    } else if (g_level == 1) {  // a function: show its tools
+    } else if (g_level == 1) {  // a function: show its tools, or open a single-tool function directly
         g_section = index;
-        g_level = 2;
-        g_dirty = true;
+        if (currentSection().count == 1) {
+            openScreen(g_items[currentSection().first]);  // keep g_level = 1 so back returns to this list
+        } else {
+            g_level = 2;
+            g_dirty = true;
+        }
     } else {  // a tool: open its screen
         openScreen(g_items[currentSection().first + index]);
     }

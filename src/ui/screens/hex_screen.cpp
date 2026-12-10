@@ -263,11 +263,21 @@ private:
     uint8_t buf_[kPage];
 };
 
+// The same hex viewer, also listed under Utilities. It is self-contained (its own SD browser), so it
+// works identically from either place.
+class HexScreenUtil : public HexScreen {
+public:
+    const char* group() const override { return "Utilities"; }
+    const char* section() const override { return ""; }
+};
+
 }  // namespace
 
 }  // namespace mantis::ui
 
 using mantis::ui::HexScreen;
+using mantis::ui::HexScreenUtil;
 MANTIS_SCREEN(HexScreen)
+MANTIS_SCREEN(HexScreenUtil)
 
 #endif  // MANTIS_HAS_DISPLAY

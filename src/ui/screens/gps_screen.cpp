@@ -37,7 +37,7 @@ public:
     const char* title() const override { return "GPS"; }
     const char* subtitle() const override { return "Position and UTC time (NEO-6M)"; }
     const char* group() const override { return "Modules"; }
-    const char* section() const override { return "GPS"; }
+    const char* section() const override { return ""; }  // flat list with the other modules
     const char* icon() const override { return "locate"; }
     uint32_t requiredCaps() const override { return hal::CapGps; }
     uint16_t order() const override { return 100; }
