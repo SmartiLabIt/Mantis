@@ -6,6 +6,9 @@ the bench, then documented here with its wiring. Until then it is listed as *pla
 All the modules below run at 3.3 V logic, the level of the ESP32, unless noted. **Never connect
 a 5 V signal directly to an ESP32 pin**: use the level converter.
 
+The complete pin-by-pin wiring of both boards is in the [wiring map](wiring.md), the source for the
+final schematic.
+
 ## Core of the device
 
 | Module | Role in Mantis | Bus | Status |
