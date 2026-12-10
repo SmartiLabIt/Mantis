@@ -9,8 +9,9 @@ the NMEA parsing is in [`lib/MantisCore/src/mantis_nmea`](../../lib/MantisCore/s
 
 The module streams NMEA sentences over its UART at 9600 baud; Mantis reads them continuously and keeps
 the latest fix. It parses GGA (fix quality, altitude, satellites used), RMC (position, speed, course,
-date) and GSV (satellites in view and their signal, C/N0). It is read-only: the module's RX line is
-not driven, so only its TX need be wired, to a free pin.
+date) and GSV (satellites in view and their signal, C/N0). The module's TX goes to the S3's RX
+(GPIO 18) for the data; the module's RX goes to the S3's TX (GPIO 8) so the S3 can send it power-save
+commands (see [Power save](#power-save)).
 
 A first fix from cold can take a few minutes, even outdoors with a clear sky, while the module
 downloads the satellites' orbit data; keep it still with the antenna facing the sky. "Satellites in
@@ -24,6 +25,8 @@ for a while to charge the cell.
 |---------|--------------|
 | `gps` | Shows the fix: satellites in view and used, position, altitude, speed, HDOP, UTC time |
 | `gps time` | Sets the clock from the GPS (UTC; shown in your time zone) |
+| `gps sleep` | Puts the module into backup mode (lowest power) |
+| `gps wake` | Brings it back; it reacquires over the next seconds |
 
 ```
 mantis> gps
@@ -42,8 +45,16 @@ satellites used in the fix, position, altitude, speed, HDOP and UTC time and dat
 clock from GPS** button sets the real-time clock. The screen shows UTC by design; the status bar keeps
 your local time (the time zone is applied there).
 
+## Power save
+
+With the module's RX wired to the S3's TX (GPIO 8), the S3 can command the module. `gps sleep` sends
+UBX-RXM-PMREQ to put it into backup mode - the lowest-power state, the radio off - and `gps wake` sends
+an edge on the line to bring it back (it then reacquires a fix over the next seconds, quickly if the
+backup cell kept the orbit data). The device-wide **Stand By** (the Power screen) sleeps the GPS this
+way as part of putting the whole system to sleep. Without the TX pin wired, `gps sleep` is a no-op.
+
 ## Notes
 
-Receive only. The screen appears only when the board profile has the GPS pins. With `log debug` the
-tool logs a diagnostic line every five seconds (sentences, in view, best SNR, used, quality). Used for
-wardriving ([wardrive](wardrive.md)) and as a time source. See [responsible use](../responsible-use.md).
+The screen appears only when the board profile has the GPS pins. With `log debug` the tool logs a
+diagnostic line every five seconds (sentences, in view, best SNR, used, quality). Used for wardriving
+([wardrive](wardrive.md)) and as a time source. See [responsible use](../responsible-use.md).

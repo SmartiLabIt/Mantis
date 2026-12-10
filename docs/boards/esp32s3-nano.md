@@ -38,14 +38,14 @@ does not use it until it is checked.
 | 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
 | 1 | Battery voltage, through a divider of two 100 kΩ resistors ([battery](../hardware/battery.md)) |
 | 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is moving to the C5, so on the S3 they now carry the link |
-| 8 | Ex-W5500 RST, free until the W5500 move is finished |
-| 9 | Free, analog input (ADC1) |
+| 8 | GPS **TX** → module RX (UART1): lets the S3 send power-save commands to the GPS (ex-W5500 RST) |
+| 9 | **C5 reset/wake** → C5 `EN`: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
 | 3, 45, 46 | Read at power-on (strapping): usable, but nothing that pulls them at start-up |
 | 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus; shared with the W5500 until the W5500 moves to the C5) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
 | 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
 | 15, 16 | Touch: CS, IRQ |
-| 18 | Free |
+| 18 | GPS **RX** ← module TX (UART1): NMEA from the GPS, 9600 baud |
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
