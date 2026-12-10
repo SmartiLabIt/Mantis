@@ -174,6 +174,13 @@ private:
     // Frames per second on each channel, on a logarithmic scale.
     void drawBars(Gfx& g, const Rect& r) {
         const int n = monitor::channelCount();
+        if (n <= 0) {  // the C5 has not streamed the band's channels yet (just entered or switched band)
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            g.drawString("measuring...", r.x, r.y);
+            return;
+        }
         uint32_t top = 50;
         for (int i = 0; i < n; ++i) top = monitor::channelRate(i) > top ? monitor::channelRate(i) : top;
         const float scale = std::log10(1.0f + top);
