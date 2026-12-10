@@ -311,14 +311,17 @@ void cmdDeauth(int argc, const char* const argv[], Output& out, void*) {
 
 void cmdHandshake(int argc, const char* const argv[], Output& out, void*) {
     if (argc < 2) {
-        if (g_hs == Hs::Listen) {
-            const int32_t left = static_cast<int32_t>(g_hsListenUntil - millis()) / 1000;
-            out.printf("  listening for the handshake on %s, %ld s left\r\n", g_hsPath,
-                       static_cast<long>(left < 0 ? 0 : left));
-            out.printf("  %lu EAPOL frames so far\r\n",
-                       static_cast<unsigned long>(monitor::eapolCount() - g_hsEapolBase));
-        } else if (g_hs == Hs::Kick) {
+        // Read the shared accessors, so it is right whether the handshake runs here or on the C5.
+        if (deauth::state() == deauth::State::Listening) {
+            out.printf("  listening for the handshake on %s, %lu s left\r\n", deauth::handshakePath(),
+                       static_cast<unsigned long>(deauth::secondsLeft()));
+            out.printf("  %lu EAPOL frames so far\r\n", static_cast<unsigned long>(deauth::handshakeEapol()));
+        } else if (deauth::state() == deauth::State::Kicking) {
             out.println("  kicking the clients...");
+        } else if (deauth::handshakeDone()) {
+            out.printf("  %s: %lu EAPOL frames saved to %s\r\n",
+                       deauth::handshakeCaptured() ? "captured a full WPA handshake" : "no full handshake",
+                       static_cast<unsigned long>(deauth::handshakeEapol()), deauth::handshakePath());
         } else {
             out.println("usage: handshake <bssid> [seconds]");
             out.println("  Kicks the clients of your access point, then captures the WPA handshake");
@@ -425,7 +428,8 @@ void ingestStatus(State st, uint32_t framesOrEapol, uint32_t secondsLeft) {
         case State::Listening: g_hs = Hs::Listen; g_running = true; g_hsEapol = framesOrEapol; break;
         case State::Idle:
             g_running = false;
-            if (g_hs != Hs::None) {  // a handshake just finished
+            if (g_hs != Hs::None) {  // a handshake just finished: this frame carries the final EAPOL count
+                g_hsEapol = framesOrEapol;
                 g_hsDone = true;
                 g_hsCaptured = g_hsEapol >= 4;
             }
