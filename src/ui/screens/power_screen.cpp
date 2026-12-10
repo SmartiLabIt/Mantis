@@ -1,7 +1,8 @@
-// Mantis - screen "Power": restart, power off (deep sleep), and the auto-sleep timeout.
+// Mantis - screen "Power": restart (both boards), stand by, and the auto-off timeout.
 //
-// Its own top-level entry in the main menu (not under System), so restart and power off are one tap
-// away. The deep sleep and the auto-sleep setting live in ui/ui (so the loop can sleep on its own).
+// Its own top-level entry in the main menu (not under System), so restart and stand by are one tap
+// away. Stand by (light sleep, a tap wakes it) and the auto-off setting live in ui/ui, so the loop
+// can stand by on its own when idle. A real power-off will be a physical switch on the battery.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -12,6 +13,7 @@
 #include <cstdio>
 
 #include "core/log.h"
+#include "tools/link/link.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
@@ -24,7 +26,7 @@ namespace {
 class PowerScreen : public Screen {
 public:
     const char* title() const override { return "Power"; }
-    const char* subtitle() const override { return "Restart, power off, auto-off"; }
+    const char* subtitle() const override { return "Restart, stand by, auto-off"; }
     const char* group() const override { return "Power"; }
     const char* icon() const override { return "battery"; }
     uint16_t order() const override { return 10; }
@@ -34,32 +36,49 @@ public:
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        draw::wrapped(g, "Restart reboots the device. Power off (deep sleep) is disabled on this "
-                         "prototype: the touch wake is not reliable on a breadboard. It returns with "
-                         "the final hardware.",
+        draw::wrapped(g, "Restart reboots both boards, the C5 first. Stand By sleeps the device; a "
+                         "tap wakes it.",
                       x, static_cast<int16_t>(area.y + 10), static_cast<int16_t>(area.w - 2 * x), 16);
 
+        char label[32];
+        snprintf(label, sizeof(label), "Auto-off: %s", sleepPresetLabel(sleepPreset()));
+        draw::button(g, autoOffBtn(area), label);
         draw::button(g, restartBtn(area), "Restart");
-        draw::button(g, powerBtn(area), "Power off", false);  // disabled until the final hardware
+        draw::button(g, standbyBtn(area), "Stand By");
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
+        if (autoOffBtn(area).contains(x, y)) {
+            cycleSleepPreset();  // Never -> 5 -> 10 -> 30 -> 60 -> Never
+            return true;
+        }
         if (restartBtn(area).contains(x, y)) {
             MLOGI("power", "restart from the screen");
+            if (c5::available()) {
+                c5::restart();  // the C5 (slave) reboots first
+                delay(150);     // ... then the S3 (master) follows, a step behind
+            }
             delay(60);
             ESP.restart();
             return true;
         }
-        // Power off is disabled on this prototype; ignore taps on it.
+        if (standbyBtn(area).contains(x, y)) {
+            MLOGI("power", "stand by from the screen");
+            standby();  // the whole device to light sleep; a tap wakes it (see ui::standby)
+            return true;
+        }
         return false;
     }
 
 private:
-    Rect restartBtn(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + 96), static_cast<int16_t>(a.w - 24), 44};
+    Rect autoOffBtn(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + 80), static_cast<int16_t>(a.w - 24), 40};
     }
-    Rect powerBtn(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + 150), static_cast<int16_t>(a.w - 24), 44};
+    Rect restartBtn(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + 128), static_cast<int16_t>(a.w - 24), 44};
+    }
+    Rect standbyBtn(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + 180), static_cast<int16_t>(a.w - 24), 44};
     }
 };
 

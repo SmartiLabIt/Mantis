@@ -39,18 +39,20 @@ inline constexpr BoardDef kEsp32s3Nano = {
     {TouchController::Xpt2046, 15, 16, 2500000},
     // SD card slot of the same module, on the secondary SPI bus, alone.
     {{SpiHost::Secondary, 7, 6, 5}, 17, 20000000},
-    // Ethernet: W5500, on the SD's secondary SPI bus (SCK 7, MOSI 6, MISO 5) with its own
-    // chip-select 2, interrupt 4 and reset 8. SPI at 20 MHz, as the SD on the same wiring.
-    {EthPhy::W5500, {SpiHost::Secondary, 7, 6, 5}, 2, 4, 8, 20000000},
-    // GPS: u-blox NEO-6M on a UART. rx = GPIO 18 (<- module TX); read-only, so tx is kNoPin (the
-    // module's RX stays unwired); 9600 baud. GPIO 18 is free and not a strapping pin.
-    {18, kNoPin, 9600},
+    // Ethernet: W5500 is moving to the C5. On the S3 its CS/INT pins (2/4) now carry the link and
+    // its ex-RST (GPIO 8) is the GPS TX, so the S3 W5500 is dismantled: reset is kNoPin.
+    {EthPhy::W5500, {SpiHost::Secondary, 7, 6, 5}, 2, 4, kNoPin, 20000000},
+    // GPS: u-blox NEO-6M on a UART. rx = GPIO 18 (<- module TX). tx = GPIO 8 (-> module RX), so the
+    // S3 can send UBX power-save commands and sleep the module; 9600 baud. GPIO 8 is the freed
+    // ex-W5500 RST: digital, not a strapping pin, not ADC. Wire S3 GPIO 8 -> GPS RX.
+    {18, 8, 9600},
     // nRF24L01+: SPI, pins assigned when wired. Planned on the C5, not the S3 (both S3 buses taken).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
     // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
     // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
-    // not on the Nano headers). Provisional.
-    {4, 2, 115200, true, 2},
+    // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first
+    // restart) and wakes it from deep sleep when the S3 leaves stand-by. Wire GPIO 9 -> C5 RST. Provisional.
+    {4, 2, 115200, true, 2, 9},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

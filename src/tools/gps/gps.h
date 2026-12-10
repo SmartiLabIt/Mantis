@@ -30,4 +30,11 @@ const nmea::Fix& fix();            // the latest fix (check fix().valid)
 // applied by core/clock when shown, so the status bar stays local. False if there is no valid fix.
 bool syncClock();
 
+// Power save (needs the TX pin wired, S3 -> module RX): sleep() puts the module into backup mode
+// (UBX-RXM-PMREQ), the lowest-power state; wake() sends an edge to bring it back (it then reacquires
+// over a few seconds). Used by the Power screen's power-off and by 'gps sleep' / 'gps wake'.
+void sleep();
+void wake();
+bool asleep();
+
 }  // namespace mantis::gps
