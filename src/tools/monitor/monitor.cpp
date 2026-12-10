@@ -494,6 +494,7 @@ void describe(const Alert& a, char* buf, size_t size) {
 void clearAlerts() {
     g_alertCount = 0;
     g_alertHead = 0;
+    g_remoteAlertCount = 0;  // in remote mode the screen reads this mirror, not the local list
 }
 
 }  // namespace monitor

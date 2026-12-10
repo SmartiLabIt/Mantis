@@ -63,6 +63,7 @@ constexpr uint8_t kCmdEapolStop = 0x14;  // Cmd payload[0]: "stop the handshake 
 constexpr uint8_t kCmdEapolSave = 0x15;  // Cmd payload[0]: "generate the hc22000 and stream it to me"
 constexpr uint8_t kCmdMonStart = 0x16;  // Cmd: [1]=band (1=2.4, 2=5 GHz): "monitor that band, stream the figures"
 constexpr uint8_t kCmdMonStop = 0x17;   // Cmd payload[0]: "stop the monitor"
+constexpr uint8_t kCmdMonClearAlerts = 0x18;  // Cmd payload[0]: "drop your alert list" (the Clear button)
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -469,6 +470,8 @@ void handleCmd(uint8_t cmd) {
         monitor::start();
     } else if (cmd == kCmdMonStop) {
         monitor::stop();
+    } else if (cmd == kCmdMonClearAlerts) {
+        monitor::clearAlerts();  // the C5 drops its own list, so the next stream carries none
     }
 }
 
@@ -925,6 +928,12 @@ void monitorStopInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void monitorClearAlertsInternal() {
+    const uint8_t cmd = kCmdMonClearAlerts;
+    sendFrame(link::Cmd, &cmd, 1);  // the C5 drops its list; its next stream refreshes ours to empty
+    monitor::clearAlerts();         // clear the local mirror now, so the screen updates at once
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -1046,6 +1055,7 @@ void eapolStop() { eapolStopInternal(); }
 bool eapolSave(char* path, size_t size) { return eapolSaveInternal(path, size); }
 void monitorStart(uint8_t band) { monitorStartInternal(band); }
 void monitorStop() { monitorStopInternal(); }
+void monitorClearAlerts() { monitorClearAlertsInternal(); }
 
 bool captureStart() {  // start a capture on the C5 (alongside a running Monitor), stream it to our SD
     if (!openCaptureFile()) return false;
