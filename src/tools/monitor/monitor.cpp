@@ -24,6 +24,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "mantis_detect.h"
+#include "tools/link/link.h"
 #include "tools/monitor/capture_feed.h"
 
 namespace mantis {
@@ -152,6 +153,32 @@ Alert g_alerts[kMaxAlerts];
 int g_alertCount = 0;
 int g_alertHead = 0;  // next slot to write
 
+// Band: the two-board Monitor runs on the C5 and shows one band at a time, 2.4 or 5 GHz, so it hops
+// only within that band's channels.
+int g_band = 1;              // 1 = 2.4 GHz, 2 = 5 GHz
+int g_bandLo = 0;
+int g_bandHi = kChannelCount;
+
+// Remote mode: this board (the S3) shows the Monitor the C5 runs; it mirrors the streamed figures.
+bool g_remote = false;
+constexpr int kMaxRemoteChannels = 40;
+Rates g_remoteRates {};
+uint8_t g_remoteChannels[kMaxRemoteChannels] = {};
+uint32_t g_remoteChanRates[kMaxRemoteChannels] = {};
+int g_remoteChanCount = 0;
+uint8_t g_remoteChannel = 1;
+uint32_t g_remoteEapol = 0;
+Alert g_remoteAlerts[kMaxAlerts];
+int g_remoteAlertCount = 0;
+
+// First channel-table index in the 5 GHz band, or kChannelCount if this chip has no 5 GHz.
+int band5Start() {
+    for (int i = 0; i < kChannelCount; ++i) {
+        if (kChannels[i] > 14) return i;
+    }
+    return kChannelCount;
+}
+
 static_assert(static_cast<int>(AlertKind::Deauth) == static_cast<int>(detect::Kind::Deauth) &&
                   static_cast<int>(AlertKind::BeaconFlood) == static_cast<int>(detect::Kind::BeaconFlood),
               "the alert kinds follow the detector's");
@@ -230,8 +257,22 @@ void resetHistory() {
 
 // ---- public -----------------------------------------------------------------------------------
 
+void clearRemote() {
+    g_remoteRates = Rates{};
+    g_remoteChanCount = 0;
+    g_remoteAlertCount = 0;
+    g_remoteEapol = 0;
+}
+
 void start() {
     if (g_running) return;
+    if (c5::available()) {  // the Monitor runs on the C5; this board shows what it streams
+        clearRemote();
+        g_remote = true;
+        g_running = true;
+        c5::monitorStart(static_cast<uint8_t>(g_band));
+        return;
+    }
     wifiradio::claim(&stop);  // stops the Wi-Fi scanner if it had the radio
     if (g_events == nullptr) g_events = xQueueCreate(64, sizeof(Event));
     wifi_promiscuous_filter_t filter {};
@@ -261,6 +302,12 @@ void start() {
 
 void stop() {
     if (!g_running) return;
+    if (g_remote) {
+        c5::monitorStop();
+        g_remote = false;
+        g_running = false;
+        return;
+    }
     capture::stop();
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
@@ -272,6 +319,7 @@ void stop() {
 bool running() { return g_running; }
 
 void poll() {
+    if (g_remote) return;  // the C5 runs the radio; our figures arrive over the link
     if (g_events != nullptr) {
         Event e;
         for (int i = 0; i < 32 && xQueueReceive(g_events, &e, 0) == pdTRUE; ++i) handle(e);
@@ -284,7 +332,7 @@ void poll() {
         const uint32_t frames = g_frames[g_index].load(std::memory_order_relaxed) - g_dwellFrames;
         g_rate[g_index] = frames * 1000 / elapsed;
         g_detector.channelWatched(g_index, elapsed, now);
-        tune((g_index + 1) % kChannelCount);
+        tune(g_index + 1 >= g_bandHi ? g_bandLo : g_index + 1);  // hop only within the selected band
     }
 
     if (now - g_secondStart >= 1000) {
@@ -313,6 +361,58 @@ void hop() {
     resetHistory();
 }
 
+void band(int b) {
+    if (b != 2) b = 1;
+    g_band = b;
+    if (c5::available()) {  // the C5 monitors the band - it has the 5 GHz channels this board may not
+        clearRemote();  // drop the old band's mirrored figures so the graph never shows stale bars
+        g_remote = true;
+        g_running = true;
+        c5::monitorStart(static_cast<uint8_t>(b));
+        return;
+    }
+    const int s5 = band5Start();  // local (the C5, or an S3 with no C5): restrict the hop to the band
+    if (b == 2 && s5 < kChannelCount) {
+        g_bandLo = s5;
+        g_bandHi = kChannelCount;
+    } else {
+        g_band = 1;
+        g_bandLo = 0;
+        g_bandHi = s5 < kChannelCount ? s5 : kChannelCount;
+    }
+    g_hopping = true;
+    resetHistory();
+    if (g_index < g_bandLo || g_index >= g_bandHi) {
+        if (g_running) tune(g_bandLo);
+        else g_index = g_bandLo;
+    }
+}
+
+int currentBand() { return g_band; }
+
+// ---- remote mode: the master mirrors what the C5 streams ----
+
+void ingestStats(const Rates& r, uint8_t channel, uint32_t eapol, uint8_t bandNow) {
+    g_remoteRates = r;
+    g_remoteChannel = channel;
+    g_remoteEapol = eapol;
+    g_band = bandNow == 2 ? 2 : 1;
+}
+
+void ingestChannels(const uint8_t* channels, const uint16_t* rates, int count) {
+    if (count > kMaxRemoteChannels) count = kMaxRemoteChannels;
+    for (int i = 0; i < count; ++i) {
+        g_remoteChannels[i] = channels[i];
+        g_remoteChanRates[i] = rates[i];
+    }
+    g_remoteChanCount = count;
+}
+
+void ingestAlertsBegin() { g_remoteAlertCount = 0; }
+void ingestAlert(const Alert& a) {
+    if (g_remoteAlertCount < kMaxAlerts) g_remoteAlerts[g_remoteAlertCount++] = a;
+}
+
 void lock(uint8_t ch) {
     const int idx = channelIndex(ch);
     if (idx < 0) return;
@@ -322,21 +422,26 @@ void lock(uint8_t ch) {
     else g_index = idx;
 }
 
-bool hopping() { return g_hopping; }
-uint8_t channel() { return kChannels[g_index]; }
-int channelCount() { return kChannelCount; }
-uint8_t channelAt(int index) { return kChannels[index]; }
+bool hopping() { return g_remote ? true : g_hopping; }
+uint8_t channel() { return g_remote ? g_remoteChannel : kChannels[g_index]; }
+int channelCount() { return g_remote ? g_remoteChanCount : kChannelCount; }
+uint8_t channelAt(int index) { return g_remote ? g_remoteChannels[index] : kChannels[index]; }
 
 int channelIndex(uint8_t ch) {
+    if (g_remote) {
+        for (int i = 0; i < g_remoteChanCount; ++i)
+            if (g_remoteChannels[i] == ch) return i;
+        return -1;
+    }
     for (int i = 0; i < kChannelCount; ++i) {
         if (kChannels[i] == ch) return i;
     }
     return -1;
 }
 
-uint32_t channelRate(int index) { return g_rate[index]; }
-Rates rates() { return g_rates; }
-uint32_t eapolCount() { return g_eapol.load(); }
+uint32_t channelRate(int index) { return g_remote ? g_remoteChanRates[index] : g_rate[index]; }
+Rates rates() { return g_remote ? g_remoteRates : g_rates; }
+uint32_t eapolCount() { return g_remote ? g_remoteEapol : g_eapol.load(); }
 
 int history(uint16_t* out, int max) {
     const int n = g_histCount < max ? g_histCount : max;
@@ -345,9 +450,12 @@ int history(uint16_t* out, int max) {
     return n;
 }
 
-int alertCount() { return g_alertCount; }
+int alertCount() { return g_remote ? g_remoteAlertCount : g_alertCount; }
 
-const Alert& alert(int index) { return g_alerts[(g_alertHead - 1 - index + kMaxAlerts) % kMaxAlerts]; }
+const Alert& alert(int index) {
+    if (g_remote) return g_remoteAlerts[index];  // the C5 streams them newest-first
+    return g_alerts[(g_alertHead - 1 - index + kMaxAlerts) % kMaxAlerts];
+}
 
 const char* alertName(AlertKind kind) {
     switch (kind) {
@@ -482,6 +590,10 @@ void cmdMonitor(int argc, const char* const argv[], Output& out, void*) {
     } else if (equalsIgnoreCase(sub, "hop")) {
         monitor::hop();
         printStatus(out);
+    } else if (equalsIgnoreCase(sub, "band") && argc > 2) {
+        monitor::band(atoi(argv[2]));       // 1 = 2.4 GHz, 2 = 5 GHz (the two-band Monitor, on the C5)
+        if (!monitor::running()) monitor::start();
+        printStatus(out);
     } else if (equalsIgnoreCase(sub, "channel") && argc > 2) {
         if (monitor::channelIndex(static_cast<uint8_t>(atoi(argv[2]))) < 0) {
             out.println("  not a channel of this board");
@@ -495,7 +607,7 @@ void cmdMonitor(int argc, const char* const argv[], Output& out, void*) {
         monitor::clearAlerts();
         out.println("  alerts cleared");
     } else {
-        out.println("usage: monitor [start [channel] | stop | hop | channel <n> | alerts | clear]");
+        out.println("usage: monitor [start [channel] | stop | hop | band <1|2> | channel <n> | alerts | clear]");
     }
 }
 
@@ -551,7 +663,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
-        commands.add({"monitor", "[start [channel] | stop | hop | channel <n> | alerts | clear]",
+        commands.add({"monitor", "[start [channel] | stop | hop | band <1|2> | channel <n> | alerts | clear]",
                       "Wi-Fi packet monitor and attack detection (receive only)", cmdMonitor, this});
         commands.add({"capture", "[start [channel] | stop | snap <bytes>]",
                       "Capture Wi-Fi frames to the SD card, PCAP for Wireshark", cmdCapture, this});
