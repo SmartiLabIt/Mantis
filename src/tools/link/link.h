@@ -10,11 +10,17 @@
 
 #include <stdint.h>
 
+#include "mantis_link.h"  // link::PeerInfo
+
 namespace mantis::c5 {
 
 // True when this board is the link master and the C5 is wired (CapLink): the screens should source
 // their radio data from the C5 instead of the local radio.
 bool available();
+
+// True when the C5 is answering on the link (a valid frame arrived in the last few seconds). False
+// when this board is not the master or the C5 has gone silent. For the status-bar link indicator.
+bool linkUp();
 
 // Ask the C5 to scan Wi-Fi and stream the networks into the local wifiscan table. Clears the table
 // first; the networks arrive over the next ~15 s (see the WifiNet handler in link.cpp).
@@ -93,5 +99,20 @@ uint32_t wifiDoneMs();
 // a spinner and disable their scan/action buttons until the result streams in (or a 20 s safety
 // deadline passes). Lets the field user tell "working" from "stuck".
 bool scanning();
+
+// The C5's hardware summary (model, chip, memory, firmware, uptime), as it last answered a "get info".
+// requestInfo() asks the C5 for a fresh one; peerInfoValid() is false until the first reply arrives;
+// peerInfoAgeMs() is how long ago it came. For the System screen's C5 panel.
+void requestInfo();
+const link::PeerInfo& peerInfo();
+bool peerInfoValid();
+uint32_t peerInfoAgeMs();
+
+// Link health for the System screen: pings sent, pongs received, and how long since any frame last
+// arrived from the C5 (everHeard() stays false until the first one).
+uint32_t pingSent();
+uint32_t pongRecv();
+uint32_t lastRxAgeMs();
+bool everHeard();
 
 }  // namespace mantis::c5

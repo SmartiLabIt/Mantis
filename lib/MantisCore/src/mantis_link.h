@@ -53,6 +53,23 @@ enum Type : uint8_t {
     MonAlert = 0x4D,     // slave -> master, one alert: kind(1) channel(1) mac[6] mac2[6] count(2) ssid...
 };
 
+// The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
+// Both boards build it with the same toolchain, so the layout matches on the wire.
+struct PeerInfo {
+    char model[16];       // "ESP32-C5"
+    char firmware[28];    // version string, e.g. "0.1.0+<hash>"
+    uint32_t heapFreeKB;
+    uint32_t heapMinKB;
+    uint32_t uptimeS;
+    uint16_t revision;    // major * 100 + minor
+    uint16_t cpuMhz;
+    uint16_t flashMB;
+    uint16_t psramMB;     // 0 = none
+    uint8_t mac[6];
+    uint8_t cores;
+    uint8_t caps;         // bit0 = Wi-Fi 2.4, bit1 = Wi-Fi 5, bit2 = BLE
+};
+
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
 uint8_t crc8(const uint8_t* data, size_t n);
 
