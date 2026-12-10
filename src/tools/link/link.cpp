@@ -25,6 +25,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
+#include "tools/deauth/deauth.h"
 #include "tools/hidden/hidden.h"
 #include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
@@ -50,6 +51,9 @@ constexpr uint8_t kCmdHoneypotStart = 0x08; // Cmd payload[0]: "put up the decoy
 constexpr uint8_t kCmdHoneypotStop = 0x09;  // Cmd payload[0]: "take the decoy down"
 constexpr uint8_t kCmdCaptureStart = 0x0C; // Cmd payload: [0]=id [1]=channel (0 = hop): "capture and stream me the PCAP"
 constexpr uint8_t kCmdCaptureStop = 0x0D;  // Cmd payload[0]: "stop the capture"
+constexpr uint8_t kCmdDeauth = 0x0E;    // Cmd: [1..6]=bssid [7]=ch [8]=sec [9]=hasClient [10..15]=client
+constexpr uint8_t kCmdHandshake = 0x0F; // Cmd: [1..6]=bssid [7]=ch [8]=kickSeconds
+constexpr uint8_t kCmdAttackStop = 0x10; // Cmd payload[0]: "stop deauth/handshake"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -113,6 +117,23 @@ void captureSink(const uint8_t* data, size_t len) {
 
 File g_capFile;        // the master writes the streamed PCAP here
 bool g_capOpen = false;
+char g_capPath[64] = "";  // the path the master opened, for the Deauth screen to show
+
+// Opens a fresh PCAP file on the master's SD to receive a stream. False without a card. Recovers a
+// stuck file (a previous CaptureEnd lost in a flood).
+bool openCaptureFile() {
+    if (g_capOpen) {
+        g_capFile.flush();
+        g_capFile.close();
+        g_capOpen = false;
+    }
+    if (!sdcard::mount()) return false;
+    if (!files::newPath("cap", "pcap", g_capPath, sizeof(g_capPath))) return false;
+    g_capFile = SD.open(g_capPath, FILE_WRITE);
+    if (!g_capFile) return false;
+    g_capOpen = true;
+    return true;
+}
 
 // ---- the slave's radio commands ----
 // Scans are NON-BLOCKING: handleCmd starts the tool and returns at once; the tool scans in the
@@ -126,6 +147,9 @@ uint32_t g_scanUntil = 0;   // the other scans: their deadline
 bool g_tracking = false;    // the slave is locked on one AP, streaming RssiSample frames
 uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
 uint32_t g_lastHoneypotSend = 0;  // when the slave last streamed the decoy's client list
+uint32_t g_lastAttackSend = 0;    // when the slave last sent deauth/handshake progress
+bool g_wasAttacking = false;      // deauth::busy() last turn, to detect the end
+bool g_wasCapturing = false;      // capture::running() last turn, to close the master's file
 
 void streamWifi() {
     for (int i = 0; i < wifiscan::count(); ++i) {
@@ -203,6 +227,15 @@ void streamHoneypot() {
     }
     const char* s = honeypot::ssid();  // the decoy's name rides the end marker
     sendFrame(link::HoneypotEnd, reinterpret_cast<const uint8_t*>(s), static_cast<uint8_t>(strlen(s)));
+}
+
+void sendAttackStat() {
+    const deauth::State st = deauth::state();
+    const uint32_t v = st == deauth::State::Listening ? deauth::handshakeEapol() : deauth::framesSent();
+    const uint32_t secs = deauth::secondsLeft();
+    const uint8_t p[4] = {static_cast<uint8_t>(st), static_cast<uint8_t>(v & 0xFF),
+                          static_cast<uint8_t>((v >> 8) & 0xFF), static_cast<uint8_t>(secs > 255 ? 255 : secs)};
+    sendFrame(link::AttackStat, p, sizeof(p));
 }
 
 void stopScan() {
@@ -288,9 +321,19 @@ void handleCmd(uint8_t cmd) {
         char path[64];
         capture::start(path, sizeof(path));  // the sink (set at linkBegin) streams the PCAP to the master
     } else if (cmd == kCmdCaptureStop) {
-        capture::stop();  // drains the ring buffer: the sink sends the last frames before returning
+        capture::stop();  // drains the ring: the sink sends the last frames; linkPoll sends CaptureEnd
         monitor::stop();
-        sendFrame(link::CaptureEnd);  // now the master can close the file
+    } else if (cmd == kCmdDeauth) {
+        const uint8_t* a = g_parser.payload();  // [1..6]=bssid [7]=ch [8]=sec [9]=hasClient [10..15]=client
+        if (g_parser.length() >= 16) deauth::remoteKick(a + 1, a[7], a[9] ? a + 10 : nullptr, a[8]);
+    } else if (cmd == kCmdHandshake) {
+        const uint8_t* a = g_parser.payload();  // [1..6]=bssid [7]=ch [8]=kickSeconds
+        if (g_parser.length() >= 9) {
+            capture::setEapolOnly(true);  // keep the capture tiny: only the handshake frames
+            deauth::remoteHandshake(a + 1, a[7], a[8]);
+        }
+    } else if (cmd == kCmdAttackStop) {
+        deauth::stop();
     }
 }
 
@@ -327,6 +370,15 @@ void linkPoll() {
             g_lastHoneypotSend = now;
             streamHoneypot();
         }
+        if (deauth::busy() && now - g_lastAttackSend >= 400) {  // deauth/handshake progress ~2x a second
+            g_lastAttackSend = now;
+            sendAttackStat();
+        }
+        if (g_wasAttacking && !deauth::busy()) sendAttackStat();  // the final state (Idle): it finished
+        g_wasAttacking = deauth::busy();
+        const bool capNow = capture::running();  // capture ended -> the master may close the file
+        if (g_wasCapturing && !capNow) sendFrame(link::CaptureEnd);
+        g_wasCapturing = capNow;
     }
     while (g_port && g_port->available()) {
         if (g_parser.feed(static_cast<uint8_t>(g_port->read()))) {
@@ -441,6 +493,12 @@ void linkPoll() {
                     g_capFile.close();
                     g_capOpen = false;
                 }
+            } else if (t == link::AttackStat && l.master) {
+                if (g_parser.length() >= 4) {  // state(1) framesOrEapol(2) secsLeft(1)
+                    const uint8_t* p = g_parser.payload();
+                    const uint32_t v = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8);
+                    deauth::ingestStatus(static_cast<deauth::State>(p[0]), v, p[3]);
+                }
             }
         }
     }
@@ -551,6 +609,33 @@ void honeypotStopInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void deauthKickInternal(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds) {
+    uint8_t p[16];
+    p[0] = kCmdDeauth;
+    memcpy(p + 1, bssid, 6);
+    p[7] = channel;
+    p[8] = seconds > 255 ? 255 : static_cast<uint8_t>(seconds);
+    p[9] = client ? 1 : 0;
+    if (client) memcpy(p + 10, client, 6);
+    else memset(p + 10, 0, 6);
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void handshakeInternal(const uint8_t* bssid, uint8_t channel, uint32_t kick) {
+    openCaptureFile();  // the C5 streams the handshake PCAP here; even if it fails, the C5 still kicks
+    uint8_t p[9];
+    p[0] = kCmdHandshake;
+    memcpy(p + 1, bssid, 6);
+    p[7] = channel;
+    p[8] = kick > 255 ? 255 : static_cast<uint8_t>(kick);
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void attackStopInternal() {
+    const uint8_t cmd = kCmdAttackStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -575,28 +660,10 @@ void cmdC5Cap(int argc, const char* const argv[], Output& out, void*) {
         out.println("  stopping: the C5 flushes the last frames, then the file closes");
         return;
     }
-    if (g_capOpen) {  // a previous capture never got its CaptureEnd (lost in a flood): recover
-        g_capFile.flush();
-        g_capFile.close();
-        g_capOpen = false;
-        const uint8_t stop = kCmdCaptureStop;
-        sendFrame(link::Cmd, &stop, 1);  // make sure the C5 is not still capturing
-    }
-    if (!sdcard::mount()) {
+    if (!openCaptureFile()) {
         out.println("  no SD card to write the capture to");
         return;
     }
-    char path[64];
-    if (!files::newPath("cap", "pcap", path, sizeof(path))) {
-        out.println("  could not make a file path");
-        return;
-    }
-    g_capFile = SD.open(path, FILE_WRITE);
-    if (!g_capFile) {
-        out.println("  could not open the capture file");
-        return;
-    }
-    g_capOpen = true;
     bool eapol = false;
     int chArg = 1;
     if (argc >= 2 && equalsIgnoreCase(argv[1], "eapol")) {
@@ -607,7 +674,7 @@ void cmdC5Cap(int argc, const char* const argv[], Output& out, void*) {
     const uint8_t p[3] = {kCmdCaptureStart, ch, static_cast<uint8_t>(eapol ? 1 : 0)};
     sendFrame(link::Cmd, p, sizeof(p));
     out.printf("  capturing on the C5%s%s -> %s ('c5cap stop' to end)\r\n", ch ? "" : " (hopping)",
-               eapol ? " [handshake/EAPOL only]" : "", path);
+               eapol ? " [handshake/EAPOL only]" : "", g_capPath);
 }
 
 // Track one AP's signal on the C5 and feed it into Signal/Locate on this board, the same path the
@@ -675,6 +742,14 @@ void trackStart(const uint8_t* bssid, uint8_t channel) { trackStartInternal(bssi
 void trackStop() { trackStopInternal(); }
 void honeypotStart() { honeypotStartInternal(); }
 void honeypotStop() { honeypotStopInternal(); }
+void deauthKick(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds) {
+    deauthKickInternal(bssid, channel, client, seconds);
+}
+void handshake(const uint8_t* bssid, uint8_t channel, uint32_t kickSeconds) {
+    handshakeInternal(bssid, channel, kickSeconds);
+}
+void attackStop() { attackStopInternal(); }
+const char* captureFile() { return g_capPath; }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 

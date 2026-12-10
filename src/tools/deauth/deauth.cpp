@@ -26,6 +26,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "tools/deauth/deauth.h"
+#include "tools/link/link.h"
 #include "tools/monitor/monitor.h"
 #include "tools/wifiscan/wifiscan.h"
 
@@ -54,6 +55,11 @@ uint32_t g_until = 0;
 uint32_t g_lastBurst = 0;
 uint32_t g_sent = 0;
 uint32_t g_failed = 0;  // frames the driver refused: if this stays 0, injection works
+
+// Remote mode (this board is the link master; the C5 does the radio work and streams the capture to
+// our SD). The accessors below mirror what the C5 reports in AttackStat frames.
+bool g_remote = false;
+uint32_t g_remoteSecs = 0;    // seconds left, as the C5 reports
 
 // handshake: kick the clients, then listen for the reconnection and capture the WPA handshake.
 enum class Hs { None, Kick, Listen };
@@ -136,19 +142,19 @@ void finishHandshake() {
     }
 }
 
-// Points the radio at `bssid` (its channel from the scanner) and starts sending. False if the
-// BSSID has not been scanned. `client` null for a broadcast deauth.
-bool beginDeauth(const uint8_t* bssid, const uint8_t* client, uint32_t seconds) {
-    wifiscan::Network net;
-    if (!wifiscan::find(bssid, net)) return false;
+// Local transmit: points this board's radio at `bssid` on `channel` and starts sending. `client`
+// null for a broadcast deauth. On the C5 this runs for real; on the S3 only when there is no C5.
+bool beginDeauthLocal(const uint8_t* bssid, const uint8_t* client, uint32_t seconds, uint8_t channel,
+                      const char* ssid) {
     if (seconds < 1) seconds = 1;
     if (seconds > kMaxSeconds) seconds = kMaxSeconds;
     memcpy(g_bssid, bssid, 6);
     g_hasClient = client != nullptr;
     if (client) memcpy(g_client, client, 6);
-    g_channel = net.channel;
-    strncpy(g_ssid, net.ssid, sizeof(g_ssid) - 1);
+    g_channel = channel;
+    strncpy(g_ssid, ssid ? ssid : "", sizeof(g_ssid) - 1);
     g_ssid[sizeof(g_ssid) - 1] = '\0';
+    g_remote = false;
     wifiradio::claim(&stopDeauth);  // takes the radio from the scanner or the monitor
     esp_wifi_set_channel(g_channel, WIFI_SECOND_CHAN_NONE);
     g_sent = 0;
@@ -162,16 +168,81 @@ bool beginDeauth(const uint8_t* bssid, const uint8_t* client, uint32_t seconds) 
     return true;
 }
 
+// Public start: aims at a scanned BSSID. When the C5 is on the link it transmits there (its antenna
+// reaches targets the S3 cannot even hear, 5 GHz included); otherwise this board transmits.
+bool beginDeauth(const uint8_t* bssid, const uint8_t* client, uint32_t seconds) {
+    wifiscan::Network net;
+    if (!wifiscan::find(bssid, net)) return false;
+    if (c5::available()) {
+        if (seconds < 1) seconds = 1;
+        if (seconds > kMaxSeconds) seconds = kMaxSeconds;
+        memcpy(g_bssid, bssid, 6);
+        g_hasClient = client != nullptr;
+        if (client) memcpy(g_client, client, 6);
+        g_channel = net.channel;
+        strncpy(g_ssid, net.ssid, sizeof(g_ssid) - 1);
+        g_ssid[sizeof(g_ssid) - 1] = '\0';
+        g_sent = 0;
+        g_failed = 0;
+        g_remoteSecs = seconds;
+        g_hs = Hs::None;
+        g_remote = true;
+        g_running = true;
+        c5::deauthKick(g_bssid, g_channel, client, seconds);
+        return true;
+    }
+    return beginDeauthLocal(bssid, client, seconds, net.channel, net.ssid);
+}
+
+// What the C5 runs when the master asks it to transmit a deauth: a local kick, channel given.
+bool kickLocal(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds) {
+    return beginDeauthLocal(bssid, client, seconds, channel, "");
+}
+
 bool beginHandshake(const uint8_t* bssid, uint32_t kick) {
-    if (!sdcard::mounted()) return false;
+    if (!sdcard::mounted()) return false;  // this board's SD receives and saves the capture
     if (kick < 1) kick = 1;
     if (kick > 10) kick = 10;
-    if (!beginDeauth(bssid, nullptr, kick)) return false;
+    wifiscan::Network net;
+    if (!wifiscan::find(bssid, net)) return false;
+    if (c5::available()) {  // the C5 kicks and captures the EAPOL (5 GHz included); it streams to our SD
+        memcpy(g_bssid, bssid, 6);
+        g_channel = net.channel;
+        strncpy(g_ssid, net.ssid, sizeof(g_ssid) - 1);
+        g_ssid[sizeof(g_ssid) - 1] = '\0';
+        g_hasClient = false;
+        g_sent = 0;
+        g_hsEapol = 0;
+        g_hsDone = false;
+        g_hsCaptured = false;
+        g_hs = Hs::Kick;
+        g_remoteSecs = kick;
+        g_remote = true;
+        g_running = true;
+        c5::handshake(g_bssid, g_channel, kick);  // opens the PCAP file on our SD, then asks the C5
+        strncpy(g_hsPath, c5::captureFile(), sizeof(g_hsPath) - 1);
+        g_hsPath[sizeof(g_hsPath) - 1] = '\0';
+        MLOGW("handshake", "handshake on \"%s\" channel %u via the C5 - authorized use only", g_ssid, g_channel);
+        return true;
+    }
+    if (!beginDeauthLocal(bssid, nullptr, kick, net.channel, net.ssid)) return false;
     g_hs = Hs::Kick;
     g_hsDone = false;
     g_hsCaptured = false;
     g_hsPath[0] = '\0';
     MLOGW("handshake", "handshake on \"%s\" channel %u - authorized use only", g_ssid, g_channel);
+    return true;
+}
+
+// What the C5 runs for a handshake: kick locally, then startListen() captures the EAPOL, which the
+// capture streams (EAPOL-only) to the master's SD. The master mirrors progress from AttackStat.
+bool handshakeLocal(const uint8_t* bssid, uint8_t channel, uint32_t kick) {
+    if (kick < 1) kick = 1;
+    if (kick > 10) kick = 10;
+    if (!beginDeauthLocal(bssid, nullptr, kick, channel, "")) return false;
+    g_hs = Hs::Kick;
+    g_hsDone = false;
+    g_hsCaptured = false;
     return true;
 }
 
@@ -294,6 +365,7 @@ public:
     }
     void loop() override {
         const uint32_t now = millis();
+        if (g_remote) return;  // the C5 transmits and captures; this board only mirrors its status
         if (g_running) {
             if (static_cast<int32_t>(now - g_until) >= 0) {
                 stopDeauth();
@@ -322,11 +394,50 @@ bool startHandshake(const uint8_t* bssid, uint32_t kickSeconds) {
     return beginHandshake(bssid, kickSeconds);
 }
 void stop() {
+    if (g_remote) {  // the C5 is doing the work: tell it to stop; our file closes on CaptureEnd
+        c5::attackStop();
+        g_running = false;
+        g_remote = false;
+        g_hs = Hs::None;
+        return;
+    }
     stopDeauth();
     if (g_hs != Hs::None) {
         if (g_hs == Hs::Listen) finishHandshake();
         g_hs = Hs::None;
     }
+}
+
+bool remoteKick(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds) {
+    return kickLocal(bssid, channel, client, seconds);
+}
+bool remoteHandshake(const uint8_t* bssid, uint8_t channel, uint32_t kick) {
+    return handshakeLocal(bssid, channel, kick);
+}
+
+// The master mirrors the C5's progress so the screen's accessors read right in remote mode.
+void ingestStatus(State st, uint32_t framesOrEapol, uint32_t secondsLeft) {
+    if (!g_remote) return;
+    g_remoteSecs = secondsLeft;
+    switch (st) {
+        case State::Deauth:    g_hs = Hs::None;  g_running = true;  g_sent = framesOrEapol; break;
+        case State::Kicking:   g_hs = Hs::Kick;  g_running = true; break;
+        case State::Listening: g_hs = Hs::Listen; g_running = true; g_hsEapol = framesOrEapol; break;
+        case State::Idle:
+            g_running = false;
+            if (g_hs != Hs::None) {  // a handshake just finished
+                g_hsDone = true;
+                g_hsCaptured = g_hsEapol >= 4;
+            }
+            g_hs = Hs::None;
+            g_remote = false;
+            break;
+    }
+}
+
+void setRemotePath(const char* path) {
+    strncpy(g_hsPath, path ? path : "", sizeof(g_hsPath) - 1);
+    g_hsPath[sizeof(g_hsPath) - 1] = '\0';
 }
 
 State state() {
@@ -340,11 +451,13 @@ const uint8_t* targetBssid() { return g_bssid; }
 uint8_t targetChannel() { return g_channel; }
 uint32_t framesSent() { return g_sent; }
 uint32_t secondsLeft() {
+    if (g_remote) return g_remoteSecs;  // the C5 reports it
     const uint32_t until = g_hs == Hs::Listen ? g_hsListenUntil : g_until;
     const int32_t left = static_cast<int32_t>(until - millis()) / 1000;
     return left < 0 ? 0 : static_cast<uint32_t>(left);
 }
 uint32_t handshakeEapol() {
+    if (g_remote) return g_hsEapol;  // mirrored from the C5
     if (g_hs == Hs::Listen) return monitor::eapolCount() - g_hsEapolBase;
     return g_hsEapol;
 }

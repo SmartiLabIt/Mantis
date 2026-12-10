@@ -40,6 +40,14 @@ void trackStop();
 void honeypotStart();
 void honeypotStop();
 
+// Deauth/handshake on the C5 (its radio reaches targets the S3 cannot hear, 5 GHz included).
+// deauthKick transmits a targeted deauth; handshake kicks then captures the WPA handshake (EAPOL),
+// which the C5 streams to this board's SD (captureFile() is the path). attackStop ends either.
+void deauthKick(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds);
+void handshake(const uint8_t* bssid, uint8_t channel, uint32_t kickSeconds);
+void attackStop();
+const char* captureFile();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

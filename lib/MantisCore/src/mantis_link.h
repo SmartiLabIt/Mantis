@@ -42,6 +42,7 @@ enum Type : uint8_t {
     HoneypotEnd = 0x42,  // slave -> master, the decoy client list is complete
     CapturePcap = 0x43,  // slave -> master, a chunk of raw PCAP bytes to append to the capture file
     CaptureEnd = 0x44,   // slave -> master, the capture is flushed: the master may close the file
+    AttackStat = 0x45,   // slave -> master, deauth/handshake progress: state(1) framesOrEapol(2) secsLeft(1)
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.
