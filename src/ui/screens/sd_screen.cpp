@@ -47,10 +47,33 @@ public:
     void enter() override {
         view_ = View::Browse;
         strcpy(path_, "/");
+        msgAt_ = 0;
+        mountAt_ = 0;
         if (sdcard::mounted()) {
             readDir();
             refreshInfo();
         }
+    }
+
+    bool update() override {
+        // The Mount button sets mountAt_; do the (blocking) mount a frame later so "Mounting..." is
+        // already on screen, then report the result - so a tap always gives visible feedback.
+        if (mountAt_ != 0 && static_cast<int32_t>(millis() - mountAt_) >= 0) {
+            mountAt_ = 0;
+            if (sdcard::mount()) {
+                strcpy(path_, "/");
+                readDir();
+                refreshInfo();
+                snprintf(msg_, sizeof(msg_), "Mounted");
+                msgOk_ = true;
+            } else {
+                snprintf(msg_, sizeof(msg_), "No answer from the card");
+                msgOk_ = false;
+            }
+            msgAt_ = millis();
+            return true;
+        }
+        return false;
     }
 
     void draw(Gfx& g, const Rect& area) override {
@@ -88,15 +111,21 @@ private:
         draw::wrapped(g, "Insert a FAT32 or exFAT card, then tap Mount.", 12, a.y + 42,
                       static_cast<int16_t>(a.w - 24), 16);
         draw::button(g, mountButton(a), "Mount");
+        if (msgAt_ != 0 && millis() - msgAt_ < 4000) {
+            const uint16_t col = mountAt_ != 0 ? theme::kTextDim : (msgOk_ ? theme::kAccent : theme::kError);
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(col);
+            g.setTextDatum(lgfx::textdatum_t::bottom_center);
+            g.drawString(msg_, static_cast<int16_t>(a.x + a.w / 2),
+                         static_cast<int16_t>(mountButton(a).y - 8));
+        }
     }
 
     bool tapNoCard(int16_t x, int16_t y, const Rect& a) {
         if (!mountButton(a).contains(x, y)) return false;
-        if (sdcard::mount()) {
-            strcpy(path_, "/");
-            readDir();
-            refreshInfo();
-        }
+        snprintf(msg_, sizeof(msg_), "Mounting...");  // shown now; the mount runs next frame (see update)
+        msgAt_ = millis();
+        mountAt_ = millis() + 80;  // a short delay so "Mounting..." is drawn before the blocking mount
         return true;
     }
 
@@ -265,6 +294,10 @@ private:
     ListLayout list_;
     sdcard::Info info_{};
     bool haveInfo_ = false;
+    char msg_[32] = "";       // Mount feedback: "Mounting...", "Mounted", or "No answer from the card"
+    uint32_t msgAt_ = 0;      // when the message was set (shown for a few seconds)
+    uint32_t mountAt_ = 0;    // when to run the deferred mount (0 = none)
+    bool msgOk_ = false;
 };
 
 }  // namespace
