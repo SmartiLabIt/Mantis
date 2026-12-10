@@ -48,6 +48,11 @@ void handshake(const uint8_t* bssid, uint8_t channel, uint32_t kickSeconds);
 void attackStop();
 const char* captureFile();
 
+// Ask the C5 to listen for Pwnagotchi units (channel 0 = hop) and stream the ones it hears into the
+// local pwnagotchi table (see the PwnPeer handler in link.cpp). pwnagotchiStop() ends it.
+void pwnagotchiStart(uint8_t channel);
+void pwnagotchiStop();
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

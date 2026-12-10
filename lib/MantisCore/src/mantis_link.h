@@ -43,6 +43,8 @@ enum Type : uint8_t {
     CapturePcap = 0x43,  // slave -> master, a chunk of raw PCAP bytes to append to the capture file
     CaptureEnd = 0x44,   // slave -> master, the capture is flushed: the master may close the file
     AttackStat = 0x45,   // slave -> master, deauth/handshake progress: state(1) framesOrEapol(2) secsLeft(1)
+    PwnPeer = 0x46,      // slave -> master, one Pwnagotchi unit: mac[6] ch rssi pwndTot(4) pwndRun(4) name\0 ver\0
+    PwnEnd = 0x47,       // slave -> master, the Pwnagotchi unit list is complete
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

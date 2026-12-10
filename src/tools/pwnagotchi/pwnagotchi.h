@@ -29,4 +29,9 @@ int count();                     // units heard
 const Peers::Peer& peer(int i);
 uint32_t advertsSeen();          // advertisement beacons seen since start
 
+// Remote mode: when the C5 holds the radio, it listens there and streams the units it hears over the
+// link; this board keeps the list through ingest() and start()/stop() drive the C5.
+void ingest(const uint8_t* mac, const char* name, const char* version, uint32_t pwndTot, uint32_t pwndRun,
+            uint8_t channel, int8_t rssi);
+
 }  // namespace mantis::pwnagotchi

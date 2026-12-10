@@ -32,6 +32,7 @@
 #include "tools/locate/locate.h"
 #include "tools/monitor/monitor.h"
 #include "tools/probes/probes.h"
+#include "tools/pwnagotchi/pwnagotchi.h"
 #include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
 #include "tools/wifiscan/wifiscan.h"
@@ -54,6 +55,8 @@ constexpr uint8_t kCmdCaptureStop = 0x0D;  // Cmd payload[0]: "stop the capture"
 constexpr uint8_t kCmdDeauth = 0x0E;    // Cmd: [1..6]=bssid [7]=ch [8]=sec [9]=hasClient [10..15]=client
 constexpr uint8_t kCmdHandshake = 0x0F; // Cmd: [1..6]=bssid [7]=ch [8]=kickSeconds
 constexpr uint8_t kCmdAttackStop = 0x10; // Cmd payload[0]: "stop deauth/handshake"
+constexpr uint8_t kCmdPwnStart = 0x11;  // Cmd: [1]=channel (0 = hop): "detect Pwnagotchi units, stream them"
+constexpr uint8_t kCmdPwnStop = 0x12;   // Cmd payload[0]: "stop the Pwnagotchi detector"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -147,6 +150,7 @@ uint32_t g_scanUntil = 0;   // the other scans: their deadline
 bool g_tracking = false;    // the slave is locked on one AP, streaming RssiSample frames
 uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
 uint32_t g_lastHoneypotSend = 0;  // when the slave last streamed the decoy's client list
+uint32_t g_lastPwnSend = 0;       // when the slave last streamed the Pwnagotchi unit list
 uint32_t g_lastAttackSend = 0;    // when the slave last sent deauth/handshake progress
 bool g_wasAttacking = false;      // deauth::busy() last turn, to detect the end
 bool g_wasCapturing = false;      // capture::running() last turn, to close the master's file
@@ -227,6 +231,25 @@ void streamHoneypot() {
     }
     const char* s = honeypot::ssid();  // the decoy's name rides the end marker
     sendFrame(link::HoneypotEnd, reinterpret_cast<const uint8_t*>(s), static_cast<uint8_t>(strlen(s)));
+}
+
+void streamPwnagotchi() {
+    for (int i = 0; i < pwnagotchi::count(); ++i) {
+        const pwnagotchi::Peers::Peer& pr = pwnagotchi::peer(i);
+        uint8_t p[16 + 33 + 24];
+        memcpy(p, pr.mac, 6);
+        p[6] = pr.channel;
+        p[7] = static_cast<uint8_t>(pr.rssi);
+        memcpy(p + 8, &pr.pwndTot, 4);
+        memcpy(p + 12, &pr.pwndRun, 4);
+        uint8_t k = 16;
+        for (const char* s = pr.name; *s != '\0' && k < 16 + 32; ++s) p[k++] = static_cast<uint8_t>(*s);
+        p[k++] = 0;
+        for (const char* s = pr.version; *s != '\0' && k < sizeof(p) - 1; ++s) p[k++] = static_cast<uint8_t>(*s);
+        p[k++] = 0;
+        sendFrame(link::PwnPeer, p, k);
+    }
+    sendFrame(link::PwnEnd);
 }
 
 void sendAttackStat() {
@@ -336,6 +359,12 @@ void handleCmd(uint8_t cmd) {
         }
     } else if (cmd == kCmdAttackStop) {
         deauth::stop();
+    } else if (cmd == kCmdPwnStart) {
+        const uint8_t ch = g_parser.length() >= 2 ? g_parser.payload()[1] : 0;
+        if (ch != 0) pwnagotchi::startOn(ch);
+        else pwnagotchi::start();
+    } else if (cmd == kCmdPwnStop) {
+        pwnagotchi::stop();
     }
 }
 
@@ -371,6 +400,10 @@ void linkPoll() {
         if (honeypot::running() && now - g_lastHoneypotSend >= 1000) {  // and the decoy's client list ~1x a second
             g_lastHoneypotSend = now;
             streamHoneypot();
+        }
+        if (pwnagotchi::running() && now - g_lastPwnSend >= 1000) {  // the Pwnagotchi units ~1x a second
+            g_lastPwnSend = now;
+            streamPwnagotchi();
         }
         if (deauth::busy() && now - g_lastAttackSend >= 400) {  // deauth/handshake progress ~2x a second
             g_lastAttackSend = now;
@@ -500,6 +533,24 @@ void linkPoll() {
                     const uint8_t* p = g_parser.payload();
                     const uint32_t v = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8);
                     deauth::ingestStatus(static_cast<deauth::State>(p[0]), v, p[3]);
+                }
+            } else if (t == link::PwnPeer && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 17) {  // mac[6] ch rssi pwndTot(4) pwndRun(4) name\0 ver\0
+                    uint32_t tot, run;
+                    memcpy(&tot, p + 8, 4);
+                    memcpy(&run, p + 12, 4);
+                    char name[33] = "", ver[24] = "";
+                    uint8_t k = 16;
+                    uint8_t j = 0;
+                    while (k < pn && p[k] != 0 && j < 32) name[j++] = static_cast<char>(p[k++]);
+                    name[j] = '\0';
+                    if (k < pn) ++k;  // skip the name's '\0'
+                    j = 0;
+                    while (k < pn && p[k] != 0 && j < 23) ver[j++] = static_cast<char>(p[k++]);
+                    ver[j] = '\0';
+                    pwnagotchi::ingest(p, name, ver, tot, run, p[6], static_cast<int8_t>(p[7]));
                 }
             }
         }
@@ -638,6 +689,16 @@ void attackStopInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void pwnagotchiStartInternal(uint8_t channel) {
+    const uint8_t p[2] = {kCmdPwnStart, channel};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void pwnagotchiStopInternal() {
+    const uint8_t cmd = kCmdPwnStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -752,6 +813,8 @@ void handshake(const uint8_t* bssid, uint8_t channel, uint32_t kickSeconds) {
 }
 void attackStop() { attackStopInternal(); }
 const char* captureFile() { return g_capPath; }
+void pwnagotchiStart(uint8_t channel) { pwnagotchiStartInternal(channel); }
+void pwnagotchiStop() { pwnagotchiStopInternal(); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 
