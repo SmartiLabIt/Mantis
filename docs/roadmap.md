@@ -152,8 +152,9 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | Multi-board HAL (ESP32-S3, ESP32-C5) | done |
 | Categorised interface with icons | done |
-| **Dual radio** (ESP32-S3 brain + ESP32-C5 5 GHz coprocessor) | planned, custom PCB |
-| GPS module for wardriving and time | planned, custom PCB |
+| **Two-board device** (ESP32-S3 brain + ESP32-C5 Wi-Fi radio over the UART link) | done |
+| **Simultaneous dual radio** (both radios at once) and the single custom PCB | planned |
+| GPS module for wardriving and time | done (on the S3; GPIO 18) |
 | Custom single PCB with everything | planned |
 | Install and update from the SmartiLab cloud (browser flash, OTA) | planned |
 | Automated recon missions (scripted Wi-Fi / BLE scan sequences) | planned |

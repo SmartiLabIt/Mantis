@@ -5,7 +5,9 @@ that listens for WPA handshakes and PMKIDs to collect them. Units announce thems
 with Wi-Fi beacon frames that carry a custom information element (ID 222) holding a JSON object: the
 unit's name, its version and how many handshakes it has captured. This tool reads those beacons, so
 you know a handshake-collecting device is in range. Needs Wi-Fi (every board). It is **passive** and
-never transmits. Source: [`src/tools/pwnagotchi/`](../../src/tools/pwnagotchi/); the parsing is in
+never transmits. With an **ESP32-C5** attached the detector runs on the C5 (5 GHz included) and
+streams the units to the S3 over the link. Source:
+[`src/tools/pwnagotchi/`](../../src/tools/pwnagotchi/); the parsing is in
 [`lib/MantisCore/src/mantis_pwnagotchi`](../../lib/MantisCore/src/), with host tests
 ([`test/test_pwnagotchi`](../../test/test_pwnagotchi/)).
 

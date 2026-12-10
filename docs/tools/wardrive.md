@@ -2,7 +2,9 @@
 
 Logs the Wi-Fi access points around, each tagged with the GPS position and time, to a WigleWifi-1.4
 CSV on the SD card - the format [wigle.net](https://wigle.net) and other maps import. Needs Wi-Fi, a
-GPS fix and an SD card. Source: [`src/tools/wardrive/`](../../src/tools/wardrive/); the CSV formatting
+GPS fix and an SD card. With an **ESP32-C5** attached the Wi-Fi scan runs on the C5 (5 GHz included),
+while the GPS and the SD card stay on the S3. Source:
+[`src/tools/wardrive/`](../../src/tools/wardrive/); the CSV formatting
 is in [`lib/MantisCore/src/mantis_wigle`](../../lib/MantisCore/src/) and the zone geometry in
 [`mantis_geo`](../../lib/MantisCore/src/), both with host tests.
 

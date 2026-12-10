@@ -1,32 +1,42 @@
-# Dual-radio architecture (planned)
+# Dual-radio architecture
 
-Mantis is built to grow into a **two-radio** device: an ESP32-S3 as the brain and an ESP32-C5 as
-a radio coprocessor. Two independent radios do what a single-radio tool (and most ESP gadgets)
-cannot: attack and capture at the same time, hunt on one channel while locked on another, and
-watch 2.4 GHz and 5 GHz at once.
+Mantis runs on **two boards**: an ESP32-S3 as the brain and an ESP32-C5 as the Wi-Fi radio. The
+S3 drives the display, touch, SD card, GPS and the wired-network tools; the C5 holds the Wi-Fi
+radio (2.4 GHz **and** 5 GHz) and does all the Wi-Fi work, streaming its results back to the S3 over
+a link. A standalone S3, with no C5 attached, falls back to its own 2.4 GHz radio and still runs the
+Wi-Fi tools on the air it can reach.
 
-This page is the plan. Today Mantis runs on one board; the firmware is written so the second radio
-slots in without rewriting the tools.
+Simultaneous use of both radios (attack while capturing, 2.4 and 5 GHz at once) and a single custom
+PCB are still ahead; see [What two radios will unlock](#what-two-radios-will-unlock).
 
 ## Roles
 
 | Board | Role |
 |-------|------|
-| **ESP32-S3** | The brain: display, touch, SD card, user interface, 16 MB flash, PSRAM, the tool logic, and **radio #1** (Wi-Fi 2.4 GHz + BLE) |
-| **ESP32-C5** | The radio coprocessor: **radio #2** with **5 GHz** (and 2.4 GHz + BLE). Runs a small "radio firmware"; the S3 drives it |
-
-The C5 alone already covers 5 GHz on one radio, time-sliced. The second board adds **simultaneity**.
+| **ESP32-S3** | The brain: display, touch, SD card, GPS, BLE, the wired-network tools, the user interface, 16 MB flash and 8 MB PSRAM. It is the **link master**, and the local 2.4 GHz radio when no C5 is attached. |
+| **ESP32-C5** | The Wi-Fi radio: **2.4 GHz and 5 GHz**. It runs the scans, the monitor, the attacks and the capture, and streams the results to the S3. It is the **link slave**. No PSRAM (~85 KB free heap), no SD card, no display. |
 
 ## The link
 
-Raw full-rate capture is too much for a UART. The plan:
+The two boards are joined by a **UART link only** — there is no inter-board SPI. The S3 is the
+master; the C5 answers.
 
-- **SPI** (S3 master, C5 slave) for the frame stream: tens of Mbit/s, enough for promiscuous capture.
-- **UART** for control: set channel, start/stop scan, set the promiscuous filter, inject.
-- Where the rate is high, the C5 does the work on board (scan, count, detect) and sends **results
-  and only the frames of interest**, not every frame.
+- **UART**, 115200 baud, S3 master. S3 side: UART2, TX GPIO 4 → C5 RX, RX GPIO 2 ← C5 TX. C5 side:
+  UART1, TX GPIO 24 → S3 RX, RX GPIO 23 ← S3 TX. Common ground. The framing (byte-stuffed frames
+  with a CRC-8) lives in [`lib/MantisCore/src/mantis_link.h`](../lib/MantisCore/src/mantis_link.h),
+  the link tool in [`src/tools/link/`](../src/tools/link/).
+- The C5 does the radio work on board (scan, count, detect, inject) and sends **results, not every
+  frame**: one small frame per network, station, probe, alert or RSSI sample.
+- A **capture** is the exception: the C5 writes the PCAP and streams the bytes over the link to the
+  S3's SD card (the C5 has no card). 115200 baud cannot carry a full-rate capture, so the handshake
+  and Monitor "Rec" paths capture **EAPOL only** — a handshake is a few hundred bytes and fits.
+- The C5's single GP-SPI (FSPI) is reserved for the C5's **own** modules (the planned W5500, CC1101
+  and LoRa), not for an inter-board stream.
 
-## What two radios unlock
+## What two radios will unlock
+
+Today the C5 does the Wi-Fi work and the S3 renders it; the two radios do not yet run at the same
+time. Running them together is what the next step adds:
 
 | Feature | Why one radio cannot |
 |---------|----------------------|
@@ -36,12 +46,15 @@ Raw full-rate capture is too much for a UART. The plan:
 | Monitor while connected | A test that joins a network blinds a single radio to the air |
 | Cross-band evil-twin detection in real time | A copy on another band is missed while the radio is elsewhere |
 
-## How the firmware stays ready
+## How the firmware routes the radio
 
-The tools never call the radio directly for ownership: they go through
-[`src/core/wifi_radio.h`](../src/core/wifi_radio.h), which hands the one radio to one tool at a
-time. That seam is where a second radio slots in: a tool will ask for "a radio" (local, or the C5
-over the link), and a second tool can hold the other at the same time. The tool code
-(`wifiscan`, `monitor`, `stations`, `deauth`) does not change — only the backend behind the seam.
+Each Wi-Fi screen asks the C5 for its data when a C5 is attached, and uses the local radio
+otherwise — the pattern is `c5::available() ? c5::requestWifi() : wifiscan::start()` (see
+[`src/tools/link/link.h`](../src/tools/link/link.h), namespace `mantis::c5`, and the
+`src/ui/screens/*_screen.cpp` files). On the C5 side the link tool runs the matching tool
+(`wifiscan`, `monitor`, `deauth`, …) and streams the table back. The local radio is still arbitrated
+by [`src/core/wifi_radio.h`](../src/core/wifi_radio.h), which hands the one on-board radio to one
+tool at a time; that is the fallback path, not the link.
 
-The dual-radio board is the headline of the planned custom PCB, together with the GPS module.
+The two-board device is the step before the planned single custom PCB, which carries both chips and
+the GPS module on one board.

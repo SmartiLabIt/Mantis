@@ -10,9 +10,13 @@ card. Source: [`src/tools/monitor/`](../../src/tools/monitor/); detection:
 ## How it listens
 
 The radio is put in **promiscuous mode**: it receives every frame on its channel, addressed to
-anyone, and sends nothing. It either **hops** over all the channels, 250 ms on each (a round of
-the 13 channels at 2.4 GHz takes about 3 seconds; on the ESP32-C5 the 5 GHz channels follow), or
-**stays** on one channel, where it misses nothing.
+anyone, and sends nothing, hopping over the channels 250 ms on each (a round of the 13 channels at
+2.4 GHz takes about 3 seconds).
+
+With an **ESP32-C5** attached the monitor runs on the C5 and shows **one band at a time** — the two
+buttons on the screen switch between 2.4 GHz (channels 1–13) and 5 GHz (channels 36–165); it hops
+within the chosen band and streams its figures and alerts to the S3 over the link. A standalone S3
+monitors its own 2.4 GHz band.
 
 Frames are counted by kind:
 
@@ -58,6 +62,12 @@ never transmits, so it cannot generate an attack to test itself on the air.
   one in promiscuous mode, and Wireshark would mark every frame as damaged.
 - Capturing on one channel misses nothing on it; hopping records a little of every channel.
 
+On the two-board device the capture runs on the **ESP32-C5** (no PSRAM, ~85 KB heap) and streams the
+PCAP over the 115200-baud link to the S3's SD card. A full-rate capture does not fit that link, so
+the Monitor's **Rec** button captures the **WPA handshake (EAPOL) only** — tiny, and the one thing
+worth catching over the link; it works on 5 GHz too. The full-frame capture above is the standalone
+path on a board with its own radio.
+
 Get the file without removing the card:
 
 ```sh
@@ -75,6 +85,7 @@ contains the traffic of everyone around.
 | `monitor start` | Starts, hopping over the channels |
 | `monitor start 6` | Starts on channel 6 |
 | `monitor hop` | Back to hopping |
+| `monitor band <1\|2>` | Monitors one band: 1 = 2.4 GHz, 2 = 5 GHz (the two-board monitor on the C5) |
 | `monitor channel 6` | Stays on channel 6 |
 | `monitor alerts` | The alerts, newest first |
 | `monitor clear` | Forgets the alerts (the file on the card stays) |
@@ -99,19 +110,21 @@ mantis> monitor
 
 ## Screen
 
-**Monitor** in the menu starts the monitor, hopping.
+**Monitor** in the menu starts the monitor on the 2.4 GHz band.
 
-- **Hopping**: one bar per channel, frames per second on a logarithmic scale, the channel being
-  listened to in white. Tap a bar to stay on that channel.
-- **On one channel**: frames per second of the last 60 seconds.
+- One bar per channel of the band being watched, frames per second on a logarithmic scale, the
+  channel being listened to in white. The header shows the band and the current channel.
 - Below: frames per second by kind, beacons, probe requests and deauthentication frames (red when
   there are any), and the number of alerts: tap it, or the red header, for the list.
 
 | Button | Action |
 |--------|--------|
-| ◀ ▶ | Previous or next channel, and stay there |
-| Hop | Back to hopping |
-| Rec / Stop | Starts or ends a capture; the header shows **REC** and the size |
+| 2.4 GHz | Watch the 2.4 GHz band (channels 1–13) |
+| 5 GHz | Watch the 5 GHz band (channels 36–165, needs the ESP32-C5) |
+| Rec / Stop | Starts or ends a capture; the header shows **REC**. On the two-board device this is a handshake (EAPOL) capture streamed to the SD |
+
+The highlighted band button is the one in use; the other switches to its band. Until the C5 has
+streamed the band's channels the graph shows *measuring…*.
 
 Going back to the menu stops the monitor, unless a capture is running: it then goes on in the
 background, until `capture stop`, **Stop**, or another tool takes the radio.

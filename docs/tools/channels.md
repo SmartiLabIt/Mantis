@@ -4,7 +4,8 @@ Shows how crowded each 2.4 GHz Wi-Fi channel is and which one to use. 2.4 GHz ch
 apart but about 20 MHz wide, so a channel overlaps its neighbours within roughly ±4; only **1, 6 and
 11** do not overlap each other. This tool counts the access points on each channel, weighs in the
 overlap, and points to the freest of 1, 6 and 11. Needs Wi-Fi. It is **passive**: a filtered view of
-the [Wi-Fi scanner](wifiscan.md), it never transmits. Source:
+the [Wi-Fi scanner](wifiscan.md), it never transmits; with an **ESP32-C5** attached the underlying
+scan runs on the C5. (The chart covers the 2.4 GHz channels.) Source:
 [`src/tools/channels/`](../../src/tools/channels/); the scoring is in
 [`lib/MantisCore/src/mantis_channels`](../../lib/MantisCore/src/), with host tests
 ([`test/test_channels`](../../test/test_channels/)).

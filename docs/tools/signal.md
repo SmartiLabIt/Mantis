@@ -2,7 +2,9 @@
 
 Watches one access point's signal (RSSI) over time and draws it as a line, so you can see whether it
 is steady, drifting or fading - useful while moving the device, checking an antenna, or watching a
-link. Needs Wi-Fi. It is **passive**: it locks on the access point's channel and only listens.
+link. Needs Wi-Fi. It is **passive**: it locks on the access point's channel and only listens. With an
+**ESP32-C5** attached the lock and the RSSI sampling run on the C5 — 5 GHz networks included — and
+the samples arrive over the link; a standalone S3 watches its own 2.4 GHz networks.
 Source: [`src/tools/signal/`](../../src/tools/signal/); the buffer and its statistics are in
 [`lib/MantisCore/src/mantis_signal`](../../lib/MantisCore/src/), with host tests
 ([`test/test_signal`](../../test/test_signal/)).

@@ -21,6 +21,10 @@ A board profile is a constant `BoardDef` in `src/hal/boards/<id>.h`:
 | `display` | Panel type and size, its SPI bus (controller and pins), CS, DC, RESET, backlight, clock |
 | `touch` | Touch controller on the display bus: CS and IRQ pins, clock |
 | `sd` | SD card: its SPI bus, CS, clock |
+| `eth` | Wired Ethernet (W5500): PHY type, its SPI bus, CS, INT, RST, clock |
+| `gps` | GPS on a UART: RX, TX, baud |
+| `nrf24` | nRF24L01+ radio: its SPI bus, CS, CE, IRQ |
+| `link` | Inter-board UART link to the other board: TX, RX, baud, `master`, UART number. This is how the S3 drives the C5's radio (`CapLink`) |
 | `reserved` | Pins that must never be wired: flash, PSRAM, USB |
 
 An SPI bus names its controller: `Primary` or `Secondary`. The ESP32-S3 has two general-purpose

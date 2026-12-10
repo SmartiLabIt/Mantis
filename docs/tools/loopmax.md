@@ -1,7 +1,8 @@
 # loopmax - LoopMaxPro device finder
 
 Finds the SmartiLab [LoopMaxPro](https://smartilab.it) devices around, by the two signatures of the
-LoopMaxPro firmware. Needs Wi-Fi. It only lists; it never attacks. Source:
+LoopMaxPro firmware. Needs Wi-Fi. It only lists; it never attacks. With an **ESP32-C5** attached the
+AP-mode scan runs on the C5; the LAN search uses the S3's joined network. Source:
 [`src/tools/loopmax/`](../../src/tools/loopmax/); the recognition and the device store are in
 [`lib/MantisCore/src/mantis_loopmax`](../../lib/MantisCore/src/), with host tests
 ([`test/test_loopmax`](../../test/test_loopmax/)).

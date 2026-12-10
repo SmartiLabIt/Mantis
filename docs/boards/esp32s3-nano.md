@@ -1,6 +1,9 @@
 # ESP32-S3 Nano N16R8
 
-The reference board of Mantis. Environment: `esp32s3_nano`. Profile:
+The reference board of Mantis: the **brain**. It drives the display, touch, SD card, GPS, BLE and the
+wired-network tools, runs the user interface, and is the **master** of the UART link to the ESP32-C5
+(see [the dual-radio architecture](../architecture-dual-radio.md)). With no C5 attached it also runs
+the Wi-Fi tools on its own 2.4 GHz radio. Environment: `esp32s3_nano`. Profile:
 [`src/hal/boards/esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h).
 
 ## The board
@@ -34,10 +37,11 @@ does not use it until it is checked.
 |------|---------------|
 | 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
 | 1 | Battery voltage, through a divider of two 100 kΩ resistors ([battery](../hardware/battery.md)) |
-| 2, 4, 8 | W5500 Ethernet: CS, INT, RST (on the SD's secondary SPI bus) |
+| 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is moving to the C5, so on the S3 they now carry the link |
+| 8 | Ex-W5500 RST, free until the W5500 move is finished |
 | 9 | Free, analog input (ADC1) |
 | 3, 45, 46 | Read at power-on (strapping): usable, but nothing that pulls them at start-up |
-| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus, shared with the W5500) |
+| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus; shared with the W5500 until the W5500 moves to the C5) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
 | 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
 | 15, 16 | Touch: CS, IRQ |

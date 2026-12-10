@@ -60,13 +60,14 @@ line is a target you are allowed to test, not the whole band. See
 
 ## Two boards, two radios
 
-Mantis is built to run across two boards: the **ESP32-S3** drives the display, the SD card and the
-interface and holds one 2.4 GHz Wi-Fi / Bluetooth radio, while the **ESP32-C5** adds a second radio
-with **5 GHz** Wi-Fi, linked to the S3 over SPI and UART. Two radios working at the same time reach
-what one radio cannot: watch one band while acting on another, follow a target on one channel while
-scanning on the other, or cover 2.4 and 5 GHz together. The two radio signals above the mantis in
-the logo stand for this. Each board also runs the firmware on its own. See
-[the dual-radio plan](docs/architecture-dual-radio.md).
+Mantis runs across two boards: the **ESP32-S3** drives the display, the SD card, GPS and the
+interface, while the **ESP32-C5** is the Wi-Fi radio with both **2.4 and 5 GHz** and does all the
+Wi-Fi work — scan, monitor, attacks and capture — streaming its results back to the S3 over a
+**UART link** (the S3 is the master). A standalone S3 falls back to its own 2.4 GHz radio. Running
+both radios at the same time — watch one band while acting on another, follow a target on one
+channel while scanning the other, cover 2.4 and 5 GHz together — is the next step; the two radio
+signals above the mantis in the logo stand for it. See
+[the dual-radio architecture](docs/architecture-dual-radio.md).
 
 ## Highlights
 
@@ -133,8 +134,8 @@ the logo stand for this. Each board also runs the firmware on its own. See
 
 | Board | Chip | Radios | Status | Guide |
 |-------|------|--------|--------|-------|
-| **ESP32-S3 Nano N16R8** | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Reference board | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
-| **ESP32-C5 mini boards** | ESP32-C5, 1 core | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Builds; pin map in progress | [esp32c5](docs/boards/esp32c5.md) |
+| **ESP32-S3 Nano N16R8** | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Brain and link master; runs standalone | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
+| **ESP32-C5 DevKit (WROOM-1)** | ESP32-C5, 1 core, no PSRAM | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Wi-Fi radio: runs the Wi-Fi tools and streams to the S3 over the link | [esp32c5](docs/boards/esp32c5.md) |
 
 Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 

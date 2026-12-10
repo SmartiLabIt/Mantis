@@ -24,7 +24,9 @@ known.
   has a PMKID, or both M1 and M2.
 - `eapol start` hops over the channels; `eapol start <channel>` stays on one, which is more
   reliable for a full handshake, since the four frames pass in about a tenth of a second.
-- It only hears the 2.4 GHz band on a 2.4 GHz board; a device that joins on 5 GHz is not seen.
+- With an **ESP32-C5** attached the sniffer runs on the C5, so it hears **5 GHz as well as 2.4 GHz**
+  and streams the records (and the hc22000 on save) to the S3's SD over the link — grabbing a 5 GHz
+  handshake is a headline capability. A standalone S3 hears only its own 2.4 GHz band.
 
 A handshake is only sent when a device joins or re-joins. On a network you own or are authorized
 to test, the [deauth tool](deauth.md) can make a device reconnect, so the handshake is sent again.
