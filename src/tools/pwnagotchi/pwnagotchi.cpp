@@ -18,6 +18,7 @@
 #include "core/tool.h"
 #include "core/wifi_radio.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 
 namespace mantis {
 
@@ -52,6 +53,7 @@ std::atomic<uint32_t> g_drops {0};
 // Read and written only by the main loop.
 Peers g_peers;
 bool g_running = false;
+bool g_remote = false;  // the C5 holds the radio; units arrive through ingest()
 bool g_hopping = true;
 int g_index = 0;
 uint32_t g_dwellStart = 0;
@@ -130,12 +132,28 @@ void begin() {
 void start() {
     g_hopping = true;
     if (g_running) return;
+    if (c5::available()) {  // the C5 listens (5 GHz included) and streams the units it hears
+        clear();
+        g_remote = true;
+        g_running = true;
+        c5::pwnagotchiStart(0);  // 0 = hop over the channels
+        return;
+    }
     begin();
 }
 
 void startOn(uint8_t ch) {
     const int idx = channelIndex(ch);
     if (idx < 0) return;
+    if (c5::available()) {
+        clear();
+        g_hopping = false;
+        g_remote = true;
+        g_running = true;
+        g_channelNow.store(ch, std::memory_order_relaxed);
+        c5::pwnagotchiStart(ch);
+        return;
+    }
     g_hopping = false;
     g_index = idx;
     if (g_running) tune(idx);
@@ -144,6 +162,12 @@ void startOn(uint8_t ch) {
 
 void stop() {
     if (!g_running) return;
+    if (g_remote) {
+        c5::pwnagotchiStop();
+        g_remote = false;
+        g_running = false;
+        return;
+    }
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
     g_running = false;
@@ -156,6 +180,7 @@ bool hopping() { return g_hopping; }
 uint8_t channel() { return g_channelNow.load(); }
 
 void poll() {
+    if (g_remote) return;  // the C5's units arrive over the link, not from a local beacon queue
     if (g_queue != nullptr) {
         RawBeacon b;
         for (int i = 0; i < 8 && xQueueReceive(g_queue, &b, 0) == pdTRUE; ++i) {
@@ -177,6 +202,22 @@ void clear() { g_peers.reset(); }
 int count() { return g_peers.count(); }
 const Peers::Peer& peer(int i) { return g_peers.at(i); }
 uint32_t advertsSeen() { return g_adverts.load(); }
+
+void ingest(const uint8_t* mac, const char* name, const char* version, uint32_t pwndTot, uint32_t pwndRun,
+            uint8_t channel, int8_t rssi) {
+    Advert a;
+    a.valid = true;
+    memcpy(a.mac, mac, 6);
+    strncpy(a.name, name, sizeof(a.name) - 1);
+    a.name[sizeof(a.name) - 1] = '\0';
+    strncpy(a.version, version, sizeof(a.version) - 1);
+    a.version[sizeof(a.version) - 1] = '\0';
+    a.hasPwndTot = true;
+    a.pwndTot = pwndTot;
+    a.hasPwndRun = true;
+    a.pwndRun = pwndRun;
+    g_peers.add(a, channel, rssi, millis());
+}
 
 }  // namespace pwnagotchi
 
