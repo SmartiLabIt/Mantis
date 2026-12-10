@@ -24,7 +24,7 @@ public:
     const char* title() const override { return "I2C bus"; }
     const char* subtitle() const override { return "Devices on the bus"; }
     uint32_t requiredCaps() const override { return hal::CapI2c; }
-    const char* section() const override { return "Diagnostics"; }
+    const char* section() const override { return "I2C bus"; }  // a single-tool function: opens directly
     const char* icon() const override { return "device"; }
     uint16_t order() const override { return 30; }
 

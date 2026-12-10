@@ -177,16 +177,24 @@ void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t 
         g.drawCircle(cx, cy, r - 1, c);
         line(0, 0, 0, -r * 0.6f);   // minute hand, up
         line(0, 0, r * 0.45f, 0);   // hour hand, right
-    } else if (strcmp(name, "sd") == 0) {  // a memory card with a cut corner
-        const int16_t w = static_cast<int16_t>(r + 3);
-        const int16_t x0 = static_cast<int16_t>(cx - w / 2), y0 = static_cast<int16_t>(cy - r);
-        const int16_t cut = 5;
-        line(0 - w / 2 + cut, -r, w / 2, -r + cut);  // the cut corner
-        line(w / 2, -r + cut, w / 2, r);
-        line(w / 2, r, -w / 2, r);
-        line(-w / 2, r, -w / 2, -r + cut);
-        line(-w / 2, -r + cut, -w / 2 + cut, -r);
-        for (int i = 0; i < 3; ++i) g.drawFastVLine(static_cast<int16_t>(x0 + 3 + i * 3), static_cast<int16_t>(y0 + 2), 3, c);
+    } else if (strcmp(name, "sd") == 0) {  // a blue SD memory card: cut top-left corner, contact pins
+        const int16_t cw = static_cast<int16_t>(r + 3);
+        const int16_t x0 = static_cast<int16_t>(cx - cw / 2), y0 = static_cast<int16_t>(cy - r);
+        const int16_t ch = static_cast<int16_t>(2 * r);
+        const int16_t cut = static_cast<int16_t>(r >= 6 ? r / 2 : 3);
+        // The body in three fills, so the top-left corner is cut without needing the background colour.
+        g.fillRect(x0, static_cast<int16_t>(y0 + cut), cw, static_cast<int16_t>(ch - cut), theme::kBlue);
+        g.fillRect(static_cast<int16_t>(x0 + cut), y0, static_cast<int16_t>(cw - cut), cut, theme::kBlue);
+        g.fillTriangle(x0, static_cast<int16_t>(y0 + cut), static_cast<int16_t>(x0 + cut),
+                       static_cast<int16_t>(y0 + cut), static_cast<int16_t>(x0 + cut), y0, theme::kBlue);
+        // Contact pins along the top edge.
+        const int16_t ph = static_cast<int16_t>(cut > 3 ? cut - 1 : 2);
+        for (int i = 0; i < 5; ++i) {
+            const int16_t px = static_cast<int16_t>(x0 + cut + 1 + i * 2);
+            if (px >= x0 + cw - 1) break;
+            g.fillRect(px, static_cast<int16_t>(y0 + 2), 1, ph, theme::kText);
+        }
+        (void)c;  // the SD card is always blue, for consistency across the UI
     } else if (strcmp(name, "info") == 0) {
         g.drawCircle(cx, cy, r - 1, c);
         g.fillCircle(cx, static_cast<int16_t>(cy - r / 2), 1, c);
