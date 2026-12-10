@@ -47,7 +47,10 @@ public:
     void enter() override {
         view_ = View::Browse;
         strcpy(path_, "/");
-        if (sdcard::mounted()) readDir();
+        if (sdcard::mounted()) {
+            readDir();
+            refreshInfo();
+        }
     }
 
     void draw(Gfx& g, const Rect& area) override {
@@ -92,6 +95,7 @@ private:
         if (sdcard::mount()) {
             strcpy(path_, "/");
             readDir();
+            refreshInfo();
         }
         return true;
     }
@@ -114,6 +118,11 @@ private:
         list_.reset();
     }
 
+    // Used/total space is read once here (SD.usedBytes() scans the whole FAT - seconds on a large
+    // card), never from draw(), so the periodic status-bar redraw cannot block the UI loop and starve
+    // touch sampling (which was losing the Back tap).
+    void refreshInfo() { haveInfo_ = sdcard::info(info_); }
+
     bool atRoot() const { return strcmp(path_, "/") == 0; }
 
     void drawBrowse(Gfx& g, const Rect& a) {
@@ -127,10 +136,9 @@ private:
         g.setTextDatum(lgfx::textdatum_t::middle_left);
         g.setTextColor(theme::kText);
         draw::fitted(g, path_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 90));
-        sdcard::Info info;
-        if (sdcard::info(info)) {
+        if (haveInfo_) {
             char v[24];
-            snprintf(v, sizeof(v), "%.1f/%.1f GB", info.usedBytes / 1e9, info.totalBytes / 1e9);
+            snprintf(v, sizeof(v), "%.1f/%.1f GB", info_.usedBytes / 1e9, info_.totalBytes / 1e9);
             g.setTextDatum(lgfx::textdatum_t::middle_right);
             g.setTextColor(theme::kTextDim);
             g.drawString(v, h.x + h.w - 6, h.y + h.h / 2);
@@ -238,6 +246,7 @@ private:
             sdcard::eraseAll();
             strcpy(path_, "/");
             readDir();
+            refreshInfo();
             view_ = View::Browse;
             return true;
         }
@@ -254,6 +263,8 @@ private:
     char path_[128] = "/";
     View view_ = View::Browse;
     ListLayout list_;
+    sdcard::Info info_{};
+    bool haveInfo_ = false;
 };
 
 }  // namespace
