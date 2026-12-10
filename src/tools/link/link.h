@@ -65,6 +65,10 @@ bool eapolSave(char* path, size_t size);
 void monitorStart(uint8_t band);
 void monitorStop();
 
+// Tell the C5 to drop its attack-alert list (the Threats screen's Clear button) and clear the local
+// mirror now, so the screen empties at once and the C5 does not re-stream the old alerts.
+void monitorClearAlerts();
+
 // Start/stop a PCAP capture on the C5 (alongside the running Monitor), streamed to this board's SD.
 bool captureStart();
 void captureStop();

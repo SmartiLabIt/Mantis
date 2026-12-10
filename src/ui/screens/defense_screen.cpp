@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/monitor/monitor.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -97,7 +98,8 @@ public:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            monitor::clearAlerts();
+            if (c5::available()) c5::monitorClearAlerts();  // also tells the C5 to drop its list
+            else monitor::clearAlerts();
             return true;
         }
         return false;
