@@ -4,8 +4,8 @@ Lists the access points around that leave **Wi-Fi Protected Setup (WPS)** on. WP
 a network without the passphrase, through a button or an 8-digit PIN; the PIN method is a known weak
 point (it can be guessed offline), so it is worth knowing which access points advertise WPS. Needs
 Wi-Fi. It is **passive**: it is a filtered view of the [Wi-Fi scanner](wifiscan.md), which already
-reads the WPS flag from the beacons, and never transmits. Source:
-[`src/tools/wps/`](../../src/tools/wps/).
+reads the WPS flag from the beacons, and never transmits — so with an **ESP32-C5** attached it covers
+the C5's dual-band scan (5 GHz included). Source: [`src/tools/wps/`](../../src/tools/wps/).
 
 ## How it works
 

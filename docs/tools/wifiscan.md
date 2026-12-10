@@ -10,8 +10,10 @@ The scan is **passive**: on each channel the radio only listens for the beacons 
 access point broadcasts about ten times a second, then moves to the next channel. Mantis never
 sends a probe request, so it is not seen by the networks it lists.
 
-- One pass over the 13 channels at 2.4 GHz takes about two seconds (150 ms per channel). On the
-  ESP32-C5 the pass also covers the 5 GHz channels and takes longer.
+- One pass over the 13 channels at 2.4 GHz takes about two seconds (150 ms per channel). With an
+  **ESP32-C5** attached the scan runs on the C5 and covers the **5 GHz channels too** (so a pass
+  takes longer), streaming the networks to the S3 over the link; the screen shows a spinner while it
+  runs. A standalone S3 scans its own 2.4 GHz band.
 - The scanner repeats the passes and keeps a table of up to 80 access points, with the last and
   the best signal, when each was first and last heard, and in how many passes.
 - An access point not heard for 30 seconds is shown as gone (dimmed); it stays in the table, and

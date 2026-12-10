@@ -3,7 +3,9 @@
 Puts up an open access point with **Mantis's own name** and logs the devices that connect to it.
 It does **not** copy another network's name, and it serves no page: it never collects anything a
 device types, only which device joined. A way to see who connects to open networks on your own
-turf (a known attack is a device that auto-joins any open network). Needs Wi-Fi (every board).
+turf (a known attack is a device that auto-joins any open network). Needs Wi-Fi (every board). With
+an **ESP32-C5** attached the decoy runs on the C5 and the devices that connect stream to the S3 over
+the link.
 Source: [`src/tools/honeypot/`](../../src/tools/honeypot/).
 
 ## What it is, and what it is not

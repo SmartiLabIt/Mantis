@@ -3,6 +3,12 @@
 Mantis is a PlatformIO project on the Arduino framework (Arduino core 3.3 on ESP-IDF 5.5).
 The firmware is split into layers; each layer only uses the ones below it.
 
+The same firmware runs on **two boards**: the ESP32-S3 (the brain, and the link master) and the
+ESP32-C5 (the Wi-Fi radio, the link slave). They are joined by a UART link — the `link` tool
+(`src/tools/link/`) — over which the S3 drives the C5's radio and reads back its results. A
+standalone S3 uses its own 2.4 GHz radio. See [the dual-radio architecture](architecture-dual-radio.md).
+The layers below describe one board's firmware; both boards build from this same tree.
+
 ```
  ┌──────────────────────────────┬────────────────────────────────┐
  │ ui           src/ui/         │ tools        src/tools/<id>/    │

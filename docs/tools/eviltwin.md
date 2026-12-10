@@ -24,8 +24,9 @@ uses the **same** security on every access point. The third is shown for awarene
 for a mesh, but it is also where a careful look belongs.
 
 For each finding the detector keeps the **suspect** (the weaker or closest copy) and a genuine
-reference access point, with their BSSID, security and channel. It only sees the 2.4 GHz band on a
-2.4 GHz board.
+reference access point, with their BSSID, security and channel. With an **ESP32-C5** attached it
+reads the C5's dual-band scan, so it compares networks across **2.4 and 5 GHz**; a standalone S3
+sees only its own 2.4 GHz band.
 
 ## Command `eviltwin`
 

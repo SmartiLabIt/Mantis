@@ -33,7 +33,7 @@ everything Mantis installed, delete that folder.
 | Environment | Board | Notes |
 |-------------|-------|-------|
 | `esp32s3_nano` | ESP32-S3 Nano N16R8 | Default. 16 MB flash, octal PSRAM |
-| `esp32c5` | ESP32-C5 boards | 4 MB partition table, runs on 4, 8 and 16 MB boards |
+| `esp32c5` | ESP32-C5 boards | Wi-Fi radio of the two-board device. Single-app table `mantis_c5.csv` (no OTA yet; the C5 image is larger) |
 | `native` | The PC | Host unit tests only |
 
 ## Build, flash, monitor
@@ -47,6 +47,19 @@ pio device monitor                      # console, 115200 baud (Ctrl+C to quit)
 In VS Code: choose the environment in the status bar, then *Build*, *Upload*, *Monitor*.
 
 The firmware ends up in `.pio/build/<environment>/firmware.bin`.
+
+### The two-board device
+
+Flash each board with its own environment and wire the UART link between them:
+
+```sh
+pio run -e esp32c5 -t upload --upload-port <C5 port>        # the Wi-Fi radio
+pio run -e esp32s3_nano -t upload --upload-port <S3 port>   # the brain / link master
+```
+
+Link wiring: S3 TX GPIO 4 → C5 RX GPIO 23, S3 RX GPIO 2 ← C5 TX GPIO 24, common ground (115200
+baud, S3 master). See [the dual-radio architecture](architecture-dual-radio.md). Each board also
+runs on its own: a standalone S3 uses its own 2.4 GHz radio.
 
 ### If the upload does not start or the board looks dead after it
 
@@ -83,9 +96,11 @@ version, the git commit and the date into the firmware: see
 
 | Table | Flash | App slots | LittleFS | Used by |
 |-------|-------|-----------|----------|---------|
-| `partitions/mantis_16mb.csv` | 16 MB | 2 × 4 MB | 7.9 MB | `esp32s3_nano` |
-| `partitions/mantis_4mb.csv` | 4 MB | 2 × 1.75 MB | 384 KB | `esp32c5` |
+| `partitions/mantis_16mb.csv` | 16 MB | 2 × 4 MB (OTA) | 7.9 MB | `esp32s3_nano` |
+| `partitions/mantis_c5.csv` | 4 MB | 1 × 2.5 MB (no OTA) | 1.375 MB | `esp32c5` |
 
-Both start the same way: `nvs` (20 KB, settings) at 0x9000, `otadata` (8 KB) at 0xE000, the
-first app slot at 0x10000. Two app slots allow over-the-air updates; the last 64 KB keep a core
-dump after a crash. Large data (captures, logs) goes to the SD card, not to the flash.
+The S3 table starts `nvs` (20 KB, settings) at 0x9000, `otadata` (8 KB) at 0xE000, the first app
+slot at 0x10000, with two app slots for over-the-air updates. The C5 table is **single-app**: its
+Wi-Fi 6 / 5 GHz image is larger than the S3's, so it needs a bigger app slot than the shared OTA
+scheme gives; OTA returns once a bigger flash is confirmed. Both end with a 64 KB core dump. Large
+data (captures, logs) goes to the SD card, not to the flash.

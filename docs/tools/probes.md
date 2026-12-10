@@ -3,7 +3,8 @@
 Lists the networks that the devices around are **looking for**. When a phone or laptop searches
 for a network it remembers, it broadcasts a *probe request* with the network name; listening to
 them (passive, no transmission) shows which networks nearby devices have joined before. Needs
-Wi-Fi (every board). Source: [`src/tools/probes/`](../../src/tools/probes/).
+Wi-Fi (every board). With an **ESP32-C5** attached the probe-request logging runs on the C5 and
+streams to the S3 over the link. Source: [`src/tools/probes/`](../../src/tools/probes/).
 
 ## What it shows
 

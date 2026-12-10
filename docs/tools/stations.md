@@ -2,7 +2,8 @@
 
 Lists the Wi-Fi **client devices** around (phones, laptops, smart devices), not the access points:
 their signal, the network each is joined to, and the networks each is looking for. Passive — it
-only listens. Needs Wi-Fi (every board). Source:
+only listens. Needs Wi-Fi (every board). With an **ESP32-C5** attached it runs on the C5 (5 GHz
+included) and streams the devices to the S3 over the link. Source:
 [`src/tools/stations/`](../../src/tools/stations/).
 
 ## How it listens

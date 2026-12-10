@@ -73,5 +73,10 @@ for deauth frames; Mantis overrides the check (`ieee80211_raw_frame_sanity_check
 `platformio.ini` passes `-Wl,--allow-multiple-definition`. The deauth and the capture take turns on
 the one radio: `handshake` kicks first, then listens, so nothing is missed.
 
+With an **ESP32-C5** attached the deauth and the handshake run on the C5 (`c5::deauthKick`,
+`c5::handshake`), whose radio **reaches targets the S3 cannot hear, 5 GHz included**; the captured
+handshake (EAPOL) streams over the link to the S3's SD card. A standalone S3 injects and captures on
+its own 2.4 GHz radio.
+
 A deauth works only on **WPA2** and open networks. **WPA3** and any network with 802.11w ignore
 it — which is exactly what the test checks.

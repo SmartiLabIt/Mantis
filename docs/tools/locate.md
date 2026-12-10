@@ -2,7 +2,9 @@
 
 Helps you physically find one access point: it locks on the network's channel and shows how
 strong its signal is, right now, on a large meter. Walk around and the number rises as you get
-closer. Passive. Needs Wi-Fi (every board). Source: [`src/tools/locate/`](../../src/tools/locate/).
+closer. Passive. Needs Wi-Fi (every board). With an **ESP32-C5** attached the lock and the RSSI sampling run
+on the C5 (5 GHz networks included) and arrive over the link. Source:
+[`src/tools/locate/`](../../src/tools/locate/).
 
 ## How it works
 
