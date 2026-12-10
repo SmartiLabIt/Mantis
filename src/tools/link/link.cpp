@@ -26,6 +26,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
+#include "mantis_version.h"
 #include "tools/deauth/deauth.h"
 #include "tools/eapol/eapol.h"
 #include "tools/hidden/hidden.h"
@@ -79,8 +80,8 @@ uint32_t g_pingSent = 0;
 uint32_t g_pingRecv = 0;
 uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
-char g_lastResp[64] = "";  // the other board's last reply (the master side)
-uint32_t g_lastRespMs = 0;
+link::PeerInfo g_peerInfo {};  // the C5's hardware summary (master side), from the "get info" Resp
+uint32_t g_peerInfoMs = 0;     // when it last arrived (0 = never)
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 bool g_c5Busy = false;         // a C5 scan/list request is in flight (for the UI spinner)
 uint32_t g_c5BusyUntil = 0;    // safety deadline: clear the busy flag even if an End frame is missed
@@ -386,13 +387,22 @@ void checkScan() {
 void handleCmd(uint8_t cmd) {
     ++g_cmdRecv;
     if (cmd == kCmdGetInfo) {
-        char buf[64];
-        int n = snprintf(buf, sizeof(buf), "%s heap=%u up=%lus", ESP.getChipModel(),
-                         static_cast<unsigned>(ESP.getFreeHeap()),
-                         static_cast<unsigned long>(millis() / 1000));
-        if (n < 0) n = 0;
-        if (n > 63) n = 63;
-        sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(buf), static_cast<uint8_t>(n));
+        const hal::SystemInfo s = hal::systemInfo();
+        link::PeerInfo pi{};
+        strncpy(pi.model, s.model, sizeof(pi.model) - 1);
+        strncpy(pi.firmware, MANTIS_VERSION_FULL, sizeof(pi.firmware) - 1);
+        memcpy(pi.mac, s.mac, 6);
+        pi.heapFreeKB = static_cast<uint32_t>(s.heapFreeBytes >> 10);
+        pi.heapMinKB = static_cast<uint32_t>(s.heapMinFreeBytes >> 10);
+        pi.uptimeS = static_cast<uint32_t>(s.uptimeMs / 1000);
+        pi.revision = s.revision;
+        pi.cpuMhz = static_cast<uint16_t>(s.cpuMhz);
+        pi.flashMB = static_cast<uint16_t>(s.flashBytes >> 20);
+        pi.psramMB = static_cast<uint16_t>(s.psramBytes >> 20);
+        pi.cores = s.cores;
+        pi.caps = static_cast<uint8_t>((hal::has(hal::CapWifi24) ? 1 : 0) |
+                                       (hal::has(hal::CapWifi5) ? 2 : 0) | (hal::has(hal::CapBle) ? 4 : 0));
+        sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(&pi), sizeof(pi));
     } else if (cmd == kCmdWifiList) {
         stopScan();
         wifiscan::start();
@@ -582,10 +592,10 @@ void linkPoll() {
             } else if (t == link::Cmd) {
                 if (g_parser.length() >= 1) handleCmd(g_parser.payload()[0]);  // the slave executes it
             } else if (t == link::Resp) {
-                const uint8_t n = g_parser.length() < 63 ? g_parser.length() : 63;  // the master keeps the reply
-                memcpy(g_lastResp, g_parser.payload(), n);
-                g_lastResp[n] = '\0';
-                g_lastRespMs = now;
+                if (g_parser.length() == sizeof(link::PeerInfo)) {  // the C5's hardware summary
+                    memcpy(&g_peerInfo, g_parser.payload(), sizeof(g_peerInfo));
+                    g_peerInfoMs = now;
+                }
             } else if (t == link::RemoteCmd && !l.master) {
                 static char line[160];  // the slave runs the command and streams its output back
                 uint8_t n = g_parser.length() < 159 ? g_parser.length() : 159;
@@ -816,9 +826,12 @@ void cmdLink(int argc, const char* const argv[], Output& out, void*) {
                static_cast<unsigned long>(g_pingRecv));
     out.printf("  pong      received %lu\r\n", static_cast<unsigned long>(g_pongRecv));
     if (g_cmdRecv) out.printf("  cmd       handled %lu\r\n", static_cast<unsigned long>(g_cmdRecv));
-    if (g_lastRespMs) {
-        out.printf("  peer info %s (%lu ms ago)\r\n", g_lastResp,
-                   static_cast<unsigned long>(millis() - g_lastRespMs));
+    if (g_peerInfoMs) {
+        out.printf("  peer      %s rev %u.%u, %u MHz, %u MB flash, heap %lu KB, up %lus (%lu ms ago)\r\n",
+                   g_peerInfo.model, g_peerInfo.revision / 100, g_peerInfo.revision % 100, g_peerInfo.cpuMhz,
+                   g_peerInfo.flashMB, static_cast<unsigned long>(g_peerInfo.heapFreeKB),
+                   static_cast<unsigned long>(g_peerInfo.uptimeS),
+                   static_cast<unsigned long>(millis() - g_peerInfoMs));
     }
     if (g_lastRx) {
         out.printf("  last rx   %lu ms ago\r\n", static_cast<unsigned long>(millis() - g_lastRx));
@@ -1099,6 +1112,7 @@ public:
 namespace c5 {
 
 bool available() { return hal::has(hal::CapLink) && hal::board().link.master; }
+bool linkUp() { return ::mantis::linkUp(); }  // the anonymous-namespace helper above
 void requestWifi() { requestWifiInternal(); }
 void requestStations() { requestStationsInternal(); }
 void requestProbes() { requestProbesInternal(); }
@@ -1149,6 +1163,18 @@ bool capturing() { return g_capOpen; }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 bool scanning() { return g_c5Busy && static_cast<int32_t>(millis() - g_c5BusyUntil) < 0; }
+
+void requestInfo() {
+    const uint8_t cmd = kCmdGetInfo;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+const link::PeerInfo& peerInfo() { return g_peerInfo; }
+bool peerInfoValid() { return g_peerInfoMs != 0; }
+uint32_t peerInfoAgeMs() { return g_peerInfoMs == 0 ? 0 : (millis() - g_peerInfoMs); }
+uint32_t pingSent() { return g_pingSent; }
+uint32_t pongRecv() { return g_pongRecv; }
+uint32_t lastRxAgeMs() { return g_lastRx == 0 ? 0 : (millis() - g_lastRx); }
+bool everHeard() { return g_lastRx != 0; }
 
 }  // namespace c5
 
