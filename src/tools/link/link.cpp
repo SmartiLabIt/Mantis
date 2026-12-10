@@ -231,7 +231,9 @@ void streamHoneypot() {
 
 void sendAttackStat() {
     const deauth::State st = deauth::state();
-    const uint32_t v = st == deauth::State::Listening ? deauth::handshakeEapol() : deauth::framesSent();
+    // Plain deauth reports frames sent; a handshake (kicking/listening/just-finished) reports EAPOL,
+    // so the master gets the final count even in the last frame before Idle.
+    const uint32_t v = st == deauth::State::Deauth ? deauth::framesSent() : deauth::handshakeEapol();
     const uint32_t secs = deauth::secondsLeft();
     const uint8_t p[4] = {static_cast<uint8_t>(st), static_cast<uint8_t>(v & 0xFF),
                           static_cast<uint8_t>((v >> 8) & 0xFF), static_cast<uint8_t>(secs > 255 ? 255 : secs)};
