@@ -53,6 +53,13 @@ const char* captureFile();
 void pwnagotchiStart(uint8_t channel);
 void pwnagotchiStop();
 
+// Ask the C5 to sniff WPA handshakes/PMKIDs (channel 0 = hop) and stream the record summaries into
+// the local eapol table. eapolSave() asks the C5 to generate the hc22000 and streams it to this
+// board's SD (path is written back). eapolStop() ends the sniffer.
+void eapolStart(uint8_t channel);
+void eapolStop();
+bool eapolSave(char* path, size_t size);
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

@@ -143,9 +143,7 @@ void start() {
 }
 
 void startOn(uint8_t ch) {
-    const int idx = channelIndex(ch);
-    if (idx < 0) return;
-    if (c5::available()) {
+    if (c5::available()) {  // the C5 validates the channel (it has 5 GHz, which the S3 cannot even list)
         clear();
         g_hopping = false;
         g_remote = true;
@@ -154,6 +152,8 @@ void startOn(uint8_t ch) {
         c5::pwnagotchiStart(ch);
         return;
     }
+    const int idx = channelIndex(ch);
+    if (idx < 0) return;
     g_hopping = false;
     g_index = idx;
     if (g_running) tune(idx);

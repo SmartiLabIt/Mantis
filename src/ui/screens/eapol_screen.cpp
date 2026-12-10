@@ -16,6 +16,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "tools/eapol/eapol.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -54,7 +55,8 @@ public:
         // Resume capture if the sniffer is already locked on a channel; otherwise pick a network.
         capturing_ = eapol::running() && !eapol::hopping();
         if (!capturing_) {
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();  // pick targets from the C5's radio (5 GHz included)
+            else wifiscan::start();
         }
         list_.reset();
     }
@@ -133,8 +135,11 @@ private:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            wifiscan::clear();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();
+            else {
+                wifiscan::clear();
+                wifiscan::start();
+            }
             return true;
         }
         const int i = list_.hit(x, y, n);
@@ -194,7 +199,8 @@ private:
             eapol::stop();
             capturing_ = false;
             list_.reset();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();
+            else wifiscan::start();
             return true;
         }
         if (list_.button(3, 4).contains(x, y)) {  // Save

@@ -26,6 +26,7 @@
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "tools/deauth/deauth.h"
+#include "tools/eapol/eapol.h"
 #include "tools/hidden/hidden.h"
 #include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
@@ -57,6 +58,9 @@ constexpr uint8_t kCmdHandshake = 0x0F; // Cmd: [1..6]=bssid [7]=ch [8]=kickSeco
 constexpr uint8_t kCmdAttackStop = 0x10; // Cmd payload[0]: "stop deauth/handshake"
 constexpr uint8_t kCmdPwnStart = 0x11;  // Cmd: [1]=channel (0 = hop): "detect Pwnagotchi units, stream them"
 constexpr uint8_t kCmdPwnStop = 0x12;   // Cmd payload[0]: "stop the Pwnagotchi detector"
+constexpr uint8_t kCmdEapolStart = 0x13; // Cmd: [1]=channel (0 = hop): "sniff handshakes, stream the records"
+constexpr uint8_t kCmdEapolStop = 0x14;  // Cmd payload[0]: "stop the handshake sniffer"
+constexpr uint8_t kCmdEapolSave = 0x15;  // Cmd payload[0]: "generate the hc22000 and stream it to me"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -122,21 +126,22 @@ File g_capFile;        // the master writes the streamed PCAP here
 bool g_capOpen = false;
 char g_capPath[64] = "";  // the path the master opened, for the Deauth screen to show
 
-// Opens a fresh PCAP file on the master's SD to receive a stream. False without a card. Recovers a
-// stuck file (a previous CaptureEnd lost in a flood).
-bool openCaptureFile() {
+// Opens a fresh file on the master's SD to receive a stream (a PCAP, or an hc22000). False without a
+// card. Recovers a stuck file (a previous CaptureEnd lost in a flood).
+bool openStreamFile(const char* prefix, const char* ext) {
     if (g_capOpen) {
         g_capFile.flush();
         g_capFile.close();
         g_capOpen = false;
     }
     if (!sdcard::mount()) return false;
-    if (!files::newPath("cap", "pcap", g_capPath, sizeof(g_capPath))) return false;
+    if (!files::newPath(prefix, ext, g_capPath, sizeof(g_capPath))) return false;
     g_capFile = SD.open(g_capPath, FILE_WRITE);
     if (!g_capFile) return false;
     g_capOpen = true;
     return true;
 }
+bool openCaptureFile() { return openStreamFile("cap", "pcap"); }
 
 // ---- the slave's radio commands ----
 // Scans are NON-BLOCKING: handleCmd starts the tool and returns at once; the tool scans in the
@@ -151,6 +156,7 @@ bool g_tracking = false;    // the slave is locked on one AP, streaming RssiSamp
 uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
 uint32_t g_lastHoneypotSend = 0;  // when the slave last streamed the decoy's client list
 uint32_t g_lastPwnSend = 0;       // when the slave last streamed the Pwnagotchi unit list
+uint32_t g_lastEapolSend = 0;     // when the slave last streamed the handshake record list
 uint32_t g_lastAttackSend = 0;    // when the slave last sent deauth/handshake progress
 bool g_wasAttacking = false;      // deauth::busy() last turn, to detect the end
 bool g_wasCapturing = false;      // capture::running() last turn, to close the master's file
@@ -250,6 +256,22 @@ void streamPwnagotchi() {
         sendFrame(link::PwnPeer, p, k);
     }
     sendFrame(link::PwnEnd);
+}
+
+void streamEapol() {
+    for (int i = 0; i < eapol::captureCount(); ++i) {
+        const eapol::Handshakes::Record& r = eapol::capture(i);
+        uint8_t p[14 + 33];
+        memcpy(p, r.ap, 6);
+        memcpy(p + 6, r.sta, 6);
+        p[12] = r.channel;
+        p[13] = r.keyVersion;
+        p[14] = static_cast<uint8_t>((r.hasPmkid ? 4 : 0) | (r.hasAnonce ? 2 : 0) | (r.hasM2 ? 1 : 0));
+        uint8_t k = 15;
+        for (const char* s = r.essid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+        sendFrame(link::EapolRec, p, k);
+    }
+    sendFrame(link::EapolEnd);
 }
 
 void sendAttackStat() {
@@ -365,6 +387,19 @@ void handleCmd(uint8_t cmd) {
         else pwnagotchi::start();
     } else if (cmd == kCmdPwnStop) {
         pwnagotchi::stop();
+    } else if (cmd == kCmdEapolStart) {
+        const uint8_t ch = g_parser.length() >= 2 ? g_parser.payload()[1] : 0;
+        if (ch != 0) eapol::startOn(ch);
+        else eapol::start();
+    } else if (cmd == kCmdEapolStop) {
+        eapol::stop();
+    } else if (cmd == kCmdEapolSave) {
+        static char line[2 * eapol::Handshakes::kMaxEapol + 256];  // one hc22000 line
+        for (int i = 0; i < eapol::captureCount(); ++i) {
+            const int n = eapol::Handshakes::toHc22000(eapol::capture(i), line, sizeof(line));
+            if (n > 0) captureSink(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(n));
+        }
+        sendFrame(link::CaptureEnd);  // the master closes the hc22000 file
     }
 }
 
@@ -404,6 +439,10 @@ void linkPoll() {
         if (pwnagotchi::running() && now - g_lastPwnSend >= 1000) {  // the Pwnagotchi units ~1x a second
             g_lastPwnSend = now;
             streamPwnagotchi();
+        }
+        if (eapol::running() && now - g_lastEapolSend >= 1000) {  // the handshake records ~1x a second
+            g_lastEapolSend = now;
+            streamEapol();
         }
         if (deauth::busy() && now - g_lastAttackSend >= 400) {  // deauth/handshake progress ~2x a second
             g_lastAttackSend = now;
@@ -552,6 +591,18 @@ void linkPoll() {
                     ver[j] = '\0';
                     pwnagotchi::ingest(p, name, ver, tot, run, p[6], static_cast<int8_t>(p[7]));
                 }
+            } else if (t == link::EapolRec && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 15) {  // ap[6] sta[6] ch keyVer flags essid...
+                    char essid[33];
+                    uint8_t sl = static_cast<uint8_t>(pn - 15);
+                    if (sl > 32) sl = 32;
+                    memcpy(essid, p + 15, sl);
+                    essid[sl] = '\0';
+                    const uint8_t fl = p[14];
+                    eapol::ingestRecord(p, p + 6, essid, p[12], p[13], (fl & 4) != 0, (fl & 2) != 0, (fl & 1) != 0);
+                }
             }
         }
     }
@@ -699,6 +750,27 @@ void pwnagotchiStopInternal() {
     sendFrame(link::Cmd, &cmd, 1);
 }
 
+void eapolStartInternal(uint8_t channel) {
+    const uint8_t p[2] = {kCmdEapolStart, channel};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void eapolStopInternal() {
+    const uint8_t cmd = kCmdEapolStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
+bool eapolSaveInternal(char* path, size_t size) {
+    if (!openStreamFile("handshakes", "hc22000")) return false;  // the C5 streams the hc22000 here
+    const uint8_t cmd = kCmdEapolSave;
+    sendFrame(link::Cmd, &cmd, 1);
+    if (path != nullptr && size > 0) {
+        strncpy(path, g_capPath, size - 1);
+        path[size - 1] = '\0';
+    }
+    return true;
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -815,6 +887,9 @@ void attackStop() { attackStopInternal(); }
 const char* captureFile() { return g_capPath; }
 void pwnagotchiStart(uint8_t channel) { pwnagotchiStartInternal(channel); }
 void pwnagotchiStop() { pwnagotchiStopInternal(); }
+void eapolStart(uint8_t channel) { eapolStartInternal(channel); }
+void eapolStop() { eapolStopInternal(); }
+bool eapolSave(char* path, size_t size) { return eapolSaveInternal(path, size); }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 
