@@ -15,6 +15,7 @@
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "tools/deauth/deauth.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -44,7 +45,8 @@ public:
         } else {
             view_ = View::Pick;
             list_.reset();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();  // pick targets from the C5's radio (5 GHz included)
+            else wifiscan::start();
         }
     }
     void leave() override {
@@ -128,8 +130,11 @@ private:
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
         if (list_.button(2, 3).contains(x, y)) {
-            wifiscan::clear();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();
+            else {
+                wifiscan::clear();
+                wifiscan::start();
+            }
             return true;
         }
         const int i = list_.hit(x, y, n);
@@ -272,7 +277,8 @@ private:
         } else {
             view_ = View::Pick;
             list_.reset();
-            wifiscan::start();
+            if (c5::available()) c5::requestWifi();
+            else wifiscan::start();
         }
         return true;
     }

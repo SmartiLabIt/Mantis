@@ -27,6 +27,14 @@ bool startHandshake(const uint8_t* bssid, uint32_t kickSeconds);
 
 void stop();
 
+// Remote mode: the C5 holds the radio and runs the deauth/handshake, streaming the capture to this
+// board's SD (see link.cpp). remoteKick()/remoteHandshake() are what the C5 runs locally when the
+// master asks; ingestStatus() feeds the C5's progress back so state()/framesSent()/etc. mirror it.
+bool remoteKick(const uint8_t* bssid, uint8_t channel, const uint8_t* client, uint32_t seconds);
+bool remoteHandshake(const uint8_t* bssid, uint8_t channel, uint32_t kickSeconds);
+void ingestStatus(State st, uint32_t framesOrEapol, uint32_t secondsLeft);
+void setRemotePath(const char* path);
+
 State state();
 bool busy();                 // deauthing, kicking or listening
 const char* targetSsid();
