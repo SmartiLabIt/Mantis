@@ -46,6 +46,10 @@ public:
 
     bool update() override {
         const uint32_t now = millis();
+        if (c5::scanning() && now - lastDraw_ > 150) {  // animate the scan spinner smoothly
+            lastDraw_ = now;
+            return true;
+        }
         if (wifiscan::passes() != lastPasses_ || now - lastDraw_ > 1000) {
             lastPasses_ = wifiscan::passes();
             lastDraw_ = now;
@@ -72,6 +76,7 @@ public:
         const int n = wifiscan::count();
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
+        if (c5::scanning()) return true;  // a scan is in flight: the Scan/Save/row buttons are disabled
         if (list_.button(2, 4).contains(x, y)) {
             if (c5::available()) c5::requestWifi();  // re-scan on the C5
             else if (wifiscan::running()) wifiscan::stop();
@@ -139,11 +144,13 @@ private:
             drawRow(g, list_.row(v), wifiscan::at(list_.first() + v));
         }
 
+        const bool scanning = c5::scanning();
+        if (scanning) draw::busySpinner(g, list_.header());
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 4), wifiscan::running() ? "Stop" : "Scan");
-        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && n > 0);
+        draw::button(g, list_.button(2, 4), wifiscan::running() ? "Stop" : "Scan", !scanning);
+        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && n > 0 && !scanning);
     }
 
     void drawRow(Gfx& g, const Rect& r, const wifiscan::Network& net) {

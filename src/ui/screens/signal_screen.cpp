@@ -54,7 +54,8 @@ public:
 
     bool update() override {
         const uint32_t now = millis();
-        if (now - lastDraw_ < (watching_ ? 300 : 1000)) return false;
+        const uint32_t period = watching_ ? 300 : (c5::scanning() ? 150 : 1000);
+        if (now - lastDraw_ < period) return false;
         lastDraw_ = now;
         return true;
     }
@@ -105,10 +106,11 @@ private:
             draw::signalBars(g, static_cast<int16_t>(r.x + r.w - 24), static_cast<int16_t>(r.y + 17), net.rssi, false);
             g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
         }
+        if (c5::scanning()) draw::busySpinner(g, list_.header());
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), "Rescan");
+        draw::button(g, list_.button(2, 3), "Rescan", !c5::scanning());
     }
 
     bool tapPick(int16_t x, int16_t y, const Rect& area) {
@@ -116,6 +118,7 @@ private:
         const int n = wifiscan::count();
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (c5::scanning()) return true;  // scan in flight: Rescan and row-select are disabled
         if (list_.button(2, 3).contains(x, y)) {
             if (c5::available()) {
                 c5::requestWifi();

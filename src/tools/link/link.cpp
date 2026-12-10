@@ -76,6 +76,8 @@ uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
 char g_lastResp[64] = "";  // the other board's last reply (the master side)
 uint32_t g_lastRespMs = 0;
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
+bool g_c5Busy = false;         // a C5 scan/list request is in flight (for the UI spinner)
+uint32_t g_c5BusyUntil = 0;    // safety deadline: clear the busy flag even if an End frame is missed
 uint32_t g_wifiDoneMs = 0; // when the C5's Wi-Fi list last finished
 uint32_t g_staDoneMs = 0;  // when the C5's station list last finished
 uint32_t g_probeDoneMs = 0;
@@ -577,6 +579,7 @@ void linkPoll() {
                 }
             } else if (t == link::WifiEnd && l.master) {
                 g_wifiDoneMs = now;
+                g_c5Busy = false;
             } else if (t == link::StaInfo && l.master) {
                 const uint8_t* p = g_parser.payload();
                 const uint8_t pn = g_parser.length();
@@ -590,6 +593,7 @@ void linkPoll() {
                 }
             } else if (t == link::StaEnd && l.master) {
                 g_staDoneMs = now;
+                g_c5Busy = false;
             } else if (t == link::ProbeInfo && l.master) {
                 const uint8_t* p = g_parser.payload();
                 const uint8_t pn = g_parser.length();
@@ -604,6 +608,7 @@ void linkPoll() {
                 }
             } else if (t == link::ProbeEnd && l.master) {
                 g_probeDoneMs = now;
+                g_c5Busy = false;
             } else if (t == link::HiddenInfo && l.master) {
                 const uint8_t* p = g_parser.payload();
                 const uint8_t pn = g_parser.length();
@@ -617,6 +622,7 @@ void linkPoll() {
                 }
             } else if (t == link::HiddenEnd && l.master) {
                 g_hiddenDoneMs = now;
+                g_c5Busy = false;
             } else if (t == link::RssiSample && l.master) {
                 if (g_parser.length() >= 2) {  // rssi(int8) heard(1/0): feed whichever screen is tracking
                     const int8_t r = static_cast<int8_t>(g_parser.payload()[0]);
@@ -792,27 +798,38 @@ void cmdC5(int argc, const char* const argv[], Output& out, void*) {
 // Fill the S3's Wi-Fi table from the C5's radio: clears the table, asks the C5 to scan, and the
 // networks stream back into wifiscan (see the WifiNet handler). Then 'wifi' shows the C5's networks,
 // 5 GHz included. Master only. This is the first screen-level tool migrated onto the link.
+// Mark a C5 scan/list request as in flight, so the screens can show a spinner and disable their
+// action buttons until the result streams in. Cleared by the matching End frame, or the deadline.
+void markC5Busy() {
+    g_c5Busy = true;
+    g_c5BusyUntil = millis() + 20000;  // safety: never leave the spinner stuck if an End is missed
+}
+
 void requestWifiInternal() {
     wifiscan::clear();
     g_wifiNets = 0;
+    markC5Busy();
     const uint8_t cmd = kCmdWifiList;
     sendFrame(link::Cmd, &cmd, 1);
 }
 
 void requestStationsInternal() {
     stations::clear();
+    markC5Busy();
     const uint8_t cmd = kCmdStations;
     sendFrame(link::Cmd, &cmd, 1);
 }
 
 void requestProbesInternal() {
     probes::clear();
+    markC5Busy();
     const uint8_t cmd = kCmdProbes;
     sendFrame(link::Cmd, &cmd, 1);
 }
 
 void requestHiddenInternal() {
     hidden::clear();
+    markC5Busy();
     const uint8_t cmd = kCmdHidden;
     sendFrame(link::Cmd, &cmd, 1);
 }
@@ -1030,19 +1047,28 @@ bool eapolSave(char* path, size_t size) { return eapolSaveInternal(path, size); 
 void monitorStart(uint8_t band) { monitorStartInternal(band); }
 void monitorStop() { monitorStopInternal(); }
 
-bool captureStart() {  // start a PCAP capture on the C5 (alongside a running Monitor), stream it to our SD
+bool captureStart() {  // start a capture on the C5 (alongside a running Monitor), stream it to our SD
     if (!openCaptureFile()) return false;
-    const uint8_t p[3] = {kCmdCaptureStart, 0, 0};  // channel 0 = keep the Monitor's band; full capture
+    // channel 0 = keep the Monitor's band; EAPOL-only: a full capture of a busy band would flood the
+    // 115200-baud link and starve the Monitor's own figures (and the CaptureEnd that ends it). The
+    // handshake frames are rare and tiny, so the link stays clear and the Monitor keeps updating.
+    const uint8_t p[3] = {kCmdCaptureStart, 0, 1};
     sendFrame(link::Cmd, p, sizeof(p));
     return true;
 }
 void captureStop() {
     const uint8_t cmd = kCmdCaptureStop;
     sendFrame(link::Cmd, &cmd, 1);
+    if (g_capOpen) {  // close here too, so the button recovers even if the C5's CaptureEnd is missed
+        g_capFile.flush();
+        g_capFile.close();
+        g_capOpen = false;
+    }
 }
 bool capturing() { return g_capOpen; }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
+bool scanning() { return g_c5Busy && static_cast<int32_t>(millis() - g_c5BusyUntil) < 0; }
 
 }  // namespace c5
 

@@ -74,4 +74,9 @@ bool capturing();  // a capture file is open on this board
 uint32_t wifiCount();
 uint32_t wifiDoneMs();
 
+// True while a C5 scan/list request (Wi-Fi, stations, probes, hidden) is in flight: the screens show
+// a spinner and disable their scan/action buttons until the result streams in (or a 20 s safety
+// deadline passes). Lets the field user tell "working" from "stuck".
+bool scanning();
+
 }  // namespace mantis::c5
