@@ -34,4 +34,9 @@ uint32_t eapolFrames();                   // EAPOL frames seen since start
 // Save every crackable record to /mantis/handshakes-<time>.hc22000; writes the name into `path`.
 bool save(char* path, size_t size);
 
+// Remote mode: the C5 sniffs and streams one record summary per (access point, client) here (no
+// crypto material - that stays on the C5, which generates the hc22000 on save).
+void ingestRecord(const uint8_t* ap, const uint8_t* sta, const char* essid, uint8_t channel,
+                  uint8_t keyVersion, bool hasPmkid, bool hasAnonce, bool hasM2);
+
 }  // namespace mantis::eapol

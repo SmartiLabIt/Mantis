@@ -21,6 +21,7 @@
 #include "core/wifi_radio.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
@@ -60,6 +61,13 @@ bool g_running = false;
 bool g_hopping = true;
 int g_index = 0;
 uint32_t g_dwellStart = 0;
+
+// Remote mode: the C5 sniffs and streams the record summaries here (crypto material stays on the C5;
+// the hc22000 is generated there on save). These mirror what the screen shows.
+bool g_remote = false;
+constexpr int kRemoteMax = 16;
+Handshakes::Record g_remoteRecs[kRemoteMax];
+int g_remoteCount = 0;
 
 void onFrame(void* buf, wifi_promiscuous_pkt_type_t type) {
     if (type != WIFI_PKT_DATA) return;
@@ -146,10 +154,26 @@ void begin() {
 void start() {
     g_hopping = true;
     if (g_running) return;
+    if (c5::available()) {
+        clearCaptures();
+        g_remote = true;
+        g_running = true;
+        c5::eapolStart(0);  // 0 = hop
+        return;
+    }
     begin();
 }
 
 void startOn(uint8_t ch) {
+    if (c5::available()) {  // the C5 locks on the channel (5 GHz included, which the S3 cannot even list)
+        clearCaptures();
+        g_hopping = false;
+        g_remote = true;
+        g_running = true;
+        g_channelNow.store(ch, std::memory_order_relaxed);
+        c5::eapolStart(ch);
+        return;
+    }
     const int idx = channelIndex(ch);
     if (idx < 0) return;
     g_hopping = false;
@@ -160,6 +184,12 @@ void startOn(uint8_t ch) {
 
 void stop() {
     if (!g_running) return;
+    if (g_remote) {
+        c5::eapolStop();
+        g_remote = false;
+        g_running = false;
+        return;
+    }
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
     g_running = false;
@@ -172,6 +202,7 @@ bool hopping() { return g_hopping; }
 uint8_t channel() { return g_channelNow.load(); }
 
 void poll() {
+    if (g_remote) return;  // the C5's records arrive over the link
     if (g_queue != nullptr) {
         RawEapol e;
         for (int i = 0; i < 16 && xQueueReceive(g_queue, &e, 0) == pdTRUE; ++i) {
@@ -190,18 +221,58 @@ void poll() {
     if (g_hopping && millis() - g_dwellStart >= kDwellMs) tune((g_index + 1) % kChannelCount);
 }
 
-void clearCaptures() { g_hs.reset(); }
-int captureCount() { return g_hs.count(); }
-const Handshakes::Record& capture(int i) { return g_hs.at(i); }
+void clearCaptures() {
+    g_hs.reset();
+    g_remoteCount = 0;
+}
+int captureCount() { return g_remote ? g_remoteCount : g_hs.count(); }
+const Handshakes::Record& capture(int i) { return g_remote ? g_remoteRecs[i] : g_hs.at(i); }
 uint32_t eapolFrames() { return g_frames.load(); }
 
 int crackableCount() {
+    if (g_remote) {
+        int n = 0;
+        for (int i = 0; i < g_remoteCount; ++i)
+            if (Handshakes::crackable(g_remoteRecs[i])) ++n;
+        return n;
+    }
     for (int i = 0; i < g_hs.count(); ++i) resolveEssid(const_cast<Handshakes::Record&>(g_hs.at(i)));
     return g_hs.crackableCount();
 }
 
+// The master fills a record summary from the C5's stream (no crypto material: that stays on the C5).
+void ingestRecord(const uint8_t* ap, const uint8_t* sta, const char* essid, uint8_t channel,
+                  uint8_t keyVersion, bool hasPmkid, bool hasAnonce, bool hasM2) {
+    Handshakes::Record* r = nullptr;
+    for (int i = 0; i < g_remoteCount; ++i) {
+        if (memcmp(g_remoteRecs[i].ap, ap, 6) == 0 && memcmp(g_remoteRecs[i].sta, sta, 6) == 0) {
+            r = &g_remoteRecs[i];
+            break;
+        }
+    }
+    if (r == nullptr) {
+        if (g_remoteCount >= kRemoteMax) return;
+        r = &g_remoteRecs[g_remoteCount++];
+        *r = Handshakes::Record{};
+        memcpy(r->ap, ap, 6);
+        memcpy(r->sta, sta, 6);
+    }
+    strncpy(r->essid, essid, sizeof(r->essid) - 1);
+    r->essid[sizeof(r->essid) - 1] = '\0';
+    r->channel = channel;
+    r->keyVersion = keyVersion;
+    r->hasPmkid = hasPmkid;
+    r->hasAnonce = hasAnonce;
+    r->hasM2 = hasM2;
+    r->used = true;
+}
+
 bool save(char* path, size_t size) {
     if (!sdcard::mounted()) return false;
+    if (g_remote) {  // the C5 holds the crypto: it generates the hc22000 and streams it to our SD
+        if (crackableCount() == 0) return false;
+        return c5::eapolSave(path, size);
+    }
     int ready = crackableCount();  // also resolves any ESSIDs now known to the scanner
     if (ready == 0) return false;
     char p[64];
