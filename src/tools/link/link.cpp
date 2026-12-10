@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <HardwareSerial.h>
 #include <SD.h>
+#include <esp_sleep.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -64,12 +65,16 @@ constexpr uint8_t kCmdEapolSave = 0x15;  // Cmd payload[0]: "generate the hc2200
 constexpr uint8_t kCmdMonStart = 0x16;  // Cmd: [1]=band (1=2.4, 2=5 GHz): "monitor that band, stream the figures"
 constexpr uint8_t kCmdMonStop = 0x17;   // Cmd payload[0]: "stop the monitor"
 constexpr uint8_t kCmdMonClearAlerts = 0x18;  // Cmd payload[0]: "drop your alert list" (the Clear button)
+constexpr uint8_t kCmdRestart = 0x19;   // Cmd payload[0]: "restart yourself" (dual-board Restart: C5 first)
+constexpr uint8_t kCmdSleep = 0x1A;     // Cmd payload[0]: "deep-sleep yourself" (power off; wake via EN)
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
 SemaphoreHandle_t g_txMutex = nullptr;  // one frame at a time: the capture task and the main loop share the UART
 uint32_t g_lastPing = 0;  // when the master last sent a PING
 uint32_t g_lastRx = 0;    // when a valid frame last arrived
+uint32_t g_bootMs = 0;    // when linkBegin ran (master: to time the wake-the-C5 pulse)
+bool g_peerWoke = false;  // master already pulsed the C5's EN once at boot (it was silent: a power-off wake)
 uint32_t g_pingSent = 0;
 uint32_t g_pingRecv = 0;
 uint32_t g_pongRecv = 0;
@@ -472,7 +477,27 @@ void handleCmd(uint8_t cmd) {
         monitor::stop();
     } else if (cmd == kCmdMonClearAlerts) {
         monitor::clearAlerts();  // the C5 drops its own list, so the next stream carries none
+    } else if (cmd == kCmdRestart) {
+        MLOGI("link", "restart requested by the master");
+        delay(30);           // let the log line flush
+        ESP.restart();       // the slave reboots first; the master follows (see restart())
+    } else if (cmd == kCmdSleep) {
+        MLOGI("link", "deep sleep requested by the master");
+        delay(30);
+        esp_deep_sleep_start();  // wakes only when the master pulses this board's EN line (see wake())
     }
+}
+
+// Pull the peer board's EN low for a moment, then release it to high-Z (the peer's own pull-up takes
+// EN back high). Resets a running peer, or wakes one from deep sleep - where the link is dead, so the
+// EN line is the only way back. Master only (resetPeer is kNoPin on the slave).
+void pulsePeerReset() {
+    const int8_t pin = hal::board().link.resetPeer;
+    if (pin == hal::kNoPin) return;
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+    delay(20);              // EN low long enough to reset the peer
+    pinMode(pin, INPUT);    // release: high-Z, the peer's pull-up runs it again
 }
 
 void linkBegin() {
@@ -481,6 +506,9 @@ void linkBegin() {
     g_port = &uart;
     g_port->begin(l.baud, SERIAL_8N1, l.rx, l.tx);
     g_parser.reset();
+    g_bootMs = millis();
+    if (l.master && l.resetPeer != hal::kNoPin)
+        pinMode(l.resetPeer, INPUT);  // high-Z: the C5's EN pull-up runs it; we only pulse LOW to reset
     if (g_txMutex == nullptr) g_txMutex = xSemaphoreCreateMutex();
     if (!l.master) capture::setSink(&captureSink);  // on the C5 the capture streams to the master
 
@@ -495,6 +523,13 @@ void linkPoll() {
         g_lastPing = now;
         sendFrame(link::Ping);
         ++g_pingSent;
+    }
+    // If the C5 is silent a few seconds after boot and we can reach its EN, it is probably in deep
+    // sleep from a power-off: pulse EN once to wake it. A C5 that is merely booting answers before this.
+    if (l.master && l.resetPeer != hal::kNoPin && !g_peerWoke && g_lastRx == 0 && now - g_bootMs > 3000) {
+        MLOGI("link", "C5 silent at boot: pulsing EN to wake it from deep sleep");
+        pulsePeerReset();
+        g_peerWoke = true;
     }
     if (!l.master) {
         checkScan();  // the slave streams a scan the moment it completes
@@ -758,6 +793,21 @@ void cmdLink(int argc, const char* const argv[], Output& out, void*) {
         out.println("  info request sent to the C5; run 'link' to see the reply");
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "sleep")) {  // test: put the C5 in deep sleep
+        if (!l.master) { out.println("  only the master commands the C5"); return; }
+        const uint8_t cmd = kCmdSleep;
+        sendFrame(link::Cmd, &cmd, 1);
+        if (g_port != nullptr) g_port->flush();
+        out.println("  C5 -> deep sleep ('link wake' to bring it back, or it wakes at the next S3 boot)");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "wake")) {   // test: pulse the C5's EN to reboot it
+        if (!l.master) { out.println("  only the master drives the EN line"); return; }
+        if (l.resetPeer == hal::kNoPin) { out.println("  no EN wire (link.resetPeer is kNoPin)"); return; }
+        pulsePeerReset();
+        out.println("  pulsed the C5's EN: it reboots now");
+        return;
+    }
     out.printf("  role      %s\r\n", l.master ? "master (sends PING)" : "slave (replies PONG)");
     out.printf("  uart%u     tx=%d rx=%d @ %lu baud\r\n", static_cast<unsigned>(l.uart), l.tx, l.rx,
                static_cast<unsigned long>(l.baud));
@@ -934,6 +984,22 @@ void monitorClearAlertsInternal() {
     monitor::clearAlerts();         // clear the local mirror now, so the screen updates at once
 }
 
+void restartC5Internal() {
+    if (hal::board().link.resetPeer != hal::kNoPin) {
+        pulsePeerReset();  // hardware reset via EN: robust, and the C5 reboots first
+        return;
+    }
+    const uint8_t cmd = kCmdRestart;  // no EN wire: ask over the link instead
+    sendFrame(link::Cmd, &cmd, 1);
+    if (g_port != nullptr) g_port->flush();  // the byte must be on the wire before the master reboots
+}
+
+void sleepPeerInternal() {
+    const uint8_t cmd = kCmdSleep;
+    sendFrame(link::Cmd, &cmd, 1);
+    if (g_port != nullptr) g_port->flush();  // the C5 must get the byte before it (and the master) sleeps
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -1015,7 +1081,8 @@ public:
 
     void begin(CommandTable& commands) override {
         linkBegin();
-        commands.add({"link", "[info]", "S3<->C5 link: status, or 'link info' to ask the C5's info", cmdLink,
+        commands.add({"link", "[info|sleep|wake]",
+                       "S3<->C5 link: status; 'link info' asks the C5; 'link sleep'/'wake' power the C5", cmdLink,
                       this});
         commands.add({"c5", "<command...>", "Run a console command on the C5 over the link", cmdC5, this});
         commands.add({"c5wifi", "", "Scan Wi-Fi on the C5 and fill this board's table", cmdC5Wifi, this});
@@ -1056,6 +1123,9 @@ bool eapolSave(char* path, size_t size) { return eapolSaveInternal(path, size); 
 void monitorStart(uint8_t band) { monitorStartInternal(band); }
 void monitorStop() { monitorStopInternal(); }
 void monitorClearAlerts() { monitorClearAlertsInternal(); }
+void restart() { restartC5Internal(); }
+void sleep() { sleepPeerInternal(); }
+void wake() { pulsePeerReset(); }
 
 bool captureStart() {  // start a capture on the C5 (alongside a running Monitor), stream it to our SD
     if (!openCaptureFile()) return false;

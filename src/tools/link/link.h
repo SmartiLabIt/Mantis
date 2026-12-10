@@ -69,6 +69,17 @@ void monitorStop();
 // mirror now, so the screen empties at once and the C5 does not re-stream the old alerts.
 void monitorClearAlerts();
 
+// Tell the C5 (slave) to restart. Used by the dual-board Restart: the master sends this (or pulses
+// the C5's EN line when wired), waits a moment so the C5 reboots first, then restarts itself.
+void restart();
+
+// Power off / wake the C5 (slave). sleep() tells the C5 to deep-sleep (the Power screen's power-off).
+// wake() pulses the C5's EN line (link.resetPeer) to reboot it - the only way back from deep sleep,
+// where the link is dead. The master also pulses EN by itself at boot if the C5 stays silent (a
+// power-off wake). Both are no-ops on a board that is not the link master.
+void sleep();
+void wake();
+
 // Start/stop a PCAP capture on the C5 (alongside the running Monitor), streamed to this board's SD.
 bool captureStart();
 void captureStop();

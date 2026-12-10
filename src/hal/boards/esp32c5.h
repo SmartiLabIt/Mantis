@@ -27,7 +27,9 @@ inline constexpr BoardDef kEsp32c5 = {
     {EthPhy::None, {SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin, 0},
     {kNoPin, kNoPin, 9600},                                                // GPS: pins set when wired
     {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},   // nRF24: pins set when wired
-    {24, 23, 115200, false, 1},  // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX.
+    // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer
+    // is kNoPin (the master, not the slave, drives the EN line; the S3's GPIO 9 goes to this board's EN).
+    {24, 23, 115200, false, 1, kNoPin},
     nullptr,
     0,
 };

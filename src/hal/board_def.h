@@ -144,7 +144,11 @@ struct LinkDef {
     int8_t rx;
     uint32_t baud;
     bool master;
-    uint8_t uart;  // which UART controller: must not clash with the GPS (UART1 on the S3)
+    uint8_t uart;      // which UART controller: must not clash with the GPS (UART1 on the S3)
+    int8_t resetPeer;  // master only: a GPIO wired to the peer board's EN, to reset/wake it (pulse
+                       // low, otherwise high-Z so the peer's own pull-up runs it). kNoPin if unwired.
+                       // Lets the master restart the slave and wake it from deep sleep (link is dead
+                       // in deep sleep). The slave leaves this kNoPin.
 };
 
 struct BoardDef {

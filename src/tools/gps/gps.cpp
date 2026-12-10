@@ -29,6 +29,16 @@ uint32_t g_lastFixMs = 0;
 uint32_t g_sentences = 0;
 uint32_t g_lastLogMs = 0;
 bool g_everFixed = false;
+bool g_asleep = false;
+
+// UBX-RXM-PMREQ: put the receiver into backup (lowest power) until woken. Payload = duration U4
+// (0 = infinite) + flags X4 (bit 1 = backup). The last two bytes are the 8-bit Fletcher checksum
+// over class..payload. Needs the TX pin wired (S3 -> module RX).
+constexpr uint8_t kUbxPmreqBackup[] = {
+    0xB5, 0x62, 0x02, 0x41, 0x08, 0x00,              // sync, class/id, length 8
+    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,  // duration 0, flags = backup
+    0x4D, 0x3B,                                       // checksum
+};
 
 }  // namespace
 
@@ -84,6 +94,28 @@ bool syncClock() {
     return clock::setUtc(utc);
 }
 
+void sleep() {
+    if (!g_begun) return;
+    if (hal::board().gps.tx == hal::kNoPin) {  // no wire to the module's RX: cannot command it
+        MLOGW("gps", "no TX pin wired (S3 -> GPS RX): cannot put the module to sleep");
+        return;
+    }
+    g_uart.write(kUbxPmreqBackup, sizeof(kUbxPmreqBackup));
+    g_uart.flush();
+    g_asleep = true;
+    MLOGI("gps", "backup mode requested (UBX-RXM-PMREQ)");
+}
+
+void wake() {
+    if (!g_begun) return;
+    g_uart.write(static_cast<uint8_t>(0xFF));  // any edge on the module's RX brings it out of backup
+    g_uart.flush();
+    g_asleep = false;
+    MLOGI("gps", "wake pulse sent");
+}
+
+bool asleep() { return g_asleep; }
+
 }  // namespace gps
 
 // ---- console ----------------------------------------------------------------------------------
@@ -98,6 +130,16 @@ void cmdGps(int argc, const char* const argv[], Output& out, void*) {
     if (argc >= 2 && equalsIgnoreCase(argv[1], "time")) {
         if (gps::syncClock()) out.println("  clock set from GPS (UTC; shown in your time zone)");
         else out.println("  no valid fix yet: cannot set the clock");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "sleep")) {
+        gps::sleep();
+        out.println("  GPS -> backup mode (needs S3 GPIO 8 -> module RX wired)");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "wake")) {
+        gps::wake();
+        out.println("  wake pulse sent; the module reacquires over the next seconds");
         return;
     }
     if (!gps::receiving()) {
@@ -133,7 +175,8 @@ public:
 
     void begin(CommandTable& commands) override {
         gps::begin();
-        commands.add({"gps", "[time]", "Show the GPS fix; 'gps time' sets the clock from it", cmdGps,
+        commands.add({"gps", "[time|sleep|wake]",
+                      "Show the GPS fix; 'gps time' sets the clock; 'gps sleep'/'wake' power-save", cmdGps,
                       this});
     }
     void loop() override { gps::poll(); }

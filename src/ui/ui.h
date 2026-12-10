@@ -18,9 +18,12 @@ void addCommands(CommandTable& commands);
 // Touch, refresh, screens. Never blocks.
 void loop();
 
-// Power: deep sleep now (wakes on a touch or RESET), and the auto-sleep-after-inactivity setting (a
-// list of presets, "Never" first), used by the Power screen. The loop() sleeps on its own when idle.
-void sleepNow();
+// Stand-by: the single place that puts the whole device to sleep - GPS to backup, the C5 to deep
+// sleep over the link, the display and backlight off - then light-sleeps the S3, which resumes in
+// place on a touch (polled over SPI) and wakes the C5 again. Not a real power-off (that will be a
+// physical switch on the battery). Called by the Power screen's Stand By button and by the auto-off
+// timeout. The auto-off setting is a list of presets ("Never" first). Future modules power down here.
+void standby();
 int sleepPresetCount();
 int sleepPreset();
 const char* sleepPresetLabel(int i);

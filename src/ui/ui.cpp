@@ -20,6 +20,8 @@
 #include "hal/hal.h"
 #include "mantis_buttons.h"
 #include "mantis_version.h"
+#include "tools/gps/gps.h"
+#include "tools/link/link.h"
 #include "ui/assets/font_heading.h"
 #include "ui/assets/logo.h"
 #include "ui/assets/wordmarks.h"
@@ -79,6 +81,8 @@ uint32_t g_lastTouchPoll = 0;
 bool g_touchDown = false;
 uint32_t g_lastContact = 0;  // last touch sample seen down - debounces the tap release (pollTouch only)
 uint32_t g_activeAt = 0;     // last activity - drives the auto-sleep timeout (must stay separate)
+uint32_t g_wokeAt = 0;       // when standby() last returned: the wake-touch is swallowed, not a tap
+uint32_t g_reenterAt = 0;    // when to re-enter the screen after a stand-by wake, so its tool restarts
 int16_t g_downX = 0, g_downY = 0, g_lastX = 0, g_lastY = 0;
 buttons::Debouncer g_buttons;  // debounce + auto-repeat for the navigation keys (dormant until wired)
 
@@ -533,6 +537,7 @@ void onTap(int16_t x, int16_t y) {
     // job cannot start and the user cannot navigate away in the middle of one. The guard lifts after
     // kBusyGuardMs, so a stuck job can never lock the interface until a reboot (the freeze we hit).
     if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
+    if (g_wokeAt != 0 && millis() - g_wokeAt < 400) return;  // the touch that woke us from stand-by
     MLOGD("ui", "tap %d,%d", x, y);
     switch (g_mode) {
         case Mode::Off:
@@ -768,7 +773,7 @@ struct SleepPreset {
     uint32_t seconds;
 };
 constexpr SleepPreset kSleepPresets[] = {
-    {"Never", 0}, {"5 min", 300}, {"15 min", 900}, {"30 min", 1800}, {"60 min", 3600},
+    {"Never", 0}, {"5 min", 300}, {"10 min", 600}, {"30 min", 1800}, {"60 min", 3600},
 };
 constexpr int kSleepPresetCount = static_cast<int>(sizeof(kSleepPresets) / sizeof(kSleepPresets[0]));
 constexpr const char* kPowerPrefs = "power";
@@ -793,14 +798,34 @@ void saveSleep() {
 
 }  // namespace
 
-void sleepNow() {
-    // Dormant on this prototype: the Power-off button and auto-sleep are disabled, so nothing calls
-    // this. Kept as a plain deep sleep that wakes on RESET. It deliberately does NOT touch the touch
-    // IRQ pin - the ext1 touch-wake and its RTC pad handling are deferred to the final hardware, where
-    // they can be wired and verified without destabilising the touch input.
-    display::setBacklight(false);  // backlight off WITHOUT saving the brightness (so it is kept on wake)
-    delay(400);
-    esp_deep_sleep_start();  // wakes on the RESET button
+void standby() {
+    // Stand-by - not a real power-off (that will be a physical switch cutting the battery). The S3
+    // light-sleeps and resumes in place, so the UI comes straight back; meanwhile the display, its
+    // backlight, the C5 and the GPS are turned off to save power. It wakes on a touch (and, when they
+    // are wired, the joystick buttons), polled over SPI in short light-sleep bursts - the touch IRQ
+    // line is unreliable here, so it is not used as a wake source and no RESET is needed. Both the
+    // Stand By button and the auto-off timeout call this. Future modules power down here too.
+    MLOGI("ui", "stand by: light sleep until a touch");
+    if (hal::has(hal::CapGps)) gps::sleep();
+    if (c5::available()) {
+        c5::sleep();   // the C5 deep-sleeps too
+        delay(50);     // let it receive the command before our UART falls quiet
+    }
+    display::setBacklight(false);  // without saving the brightness, so it is kept on wake
+    int16_t tx, ty;
+    do {
+        esp_sleep_enable_timer_wakeup(120000);  // 120 ms, then wake to poll
+        esp_light_sleep_start();
+    } while (!display::touched(tx, ty) &&
+             !(hal::has(hal::CapButtons) && hal::readButtons() != 0));
+    display::setBacklight(true);       // back on at the saved brightness
+    if (c5::available()) c5::wake();   // pulse the C5's EN -> it reboots (a couple of seconds)
+    if (hal::has(hal::CapGps)) gps::wake();
+    g_activeAt = millis();
+    g_wokeAt = millis();   // the wake-touch must not also count as a tap
+    if (g_mode == Mode::Screen && g_screen != nullptr)
+        g_reenterAt = millis() + 2500;  // once the C5 has rebooted, re-enter so the screen's tool restarts
+    g_dirty = true;
 }
 
 int sleepPresetCount() { return kSleepPresetCount; }
@@ -851,20 +876,28 @@ void loop() {
             if (fired != 0) onButtons(fired);
         }
     }
-    // Auto deep sleep after inactivity (power save). DISABLED on this prototype: deep-sleep wake is
-    // unreliable on the breadboard - a touch does not wake it, and a reset wake leaves the touch IRQ
-    // latched so the UI comes back frozen. It returns with the final hardware. sleepNow() and the
-    // presets stay defined (just unused) so the feature is ready to switch back on.
-    // When re-enabling: this must use g_activeAt, NOT the touch-release timer g_lastContact - sharing
-    // them froze every tool screen (the release never fired).
-    if (g_mode != Mode::Menu || busy) g_activeAt = now;
-    constexpr bool kAutoSleepEnabled = false;
-    const uint32_t sleepSecs = kAutoSleepEnabled ? kSleepPresets[g_sleepPreset].seconds : 0;
-    if (sleepSecs > 0 && g_mode == Mode::Menu && !busy &&
-        static_cast<uint32_t>(now - g_activeAt) >= sleepSecs * 1000) {
-        sleepNow();
+    // Auto stand-by after inactivity (power save): the auto-off preset on the Power screen. It fires
+    // from ANY screen after the set time with no touch - that is the whole point of power saving, so
+    // sitting idle on Monitor, Signal or any page sleeps just the same, not only on the menu. standby()
+    // light-sleeps and wakes on a touch, safe on the breadboard (unlike a deep-sleep/RESET wake). The
+    // idle timer g_activeAt is reset on any touch or button (NOT the touch-release timer g_lastContact -
+    // sharing them once froze every tool screen). Only a background worker job holds it off, so a finite
+    // job is never cut mid-run (those finish in seconds, so they never really block the auto-off).
+    if (busy) g_activeAt = now;
+    const uint32_t sleepSecs = kSleepPresets[g_sleepPreset].seconds;
+    if (sleepSecs > 0 && !busy && static_cast<uint32_t>(now - g_activeAt) >= sleepSecs * 1000) {
+        standby();
     }
     if (g_mode == Mode::Splash && static_cast<int32_t>(now - g_splashUntil) >= 0) showMenu();
+    // After a stand-by wake, the C5 was rebooted, so re-enter the screen once it has had time to come
+    // back: the tool restarts (a scan re-scans, Monitor re-starts), as a phone resumes its app.
+    if (g_reenterAt != 0 && static_cast<int32_t>(now - g_reenterAt) >= 0) {
+        g_reenterAt = 0;
+        if (g_mode == Mode::Screen && g_screen != nullptr) {
+            g_screen->enter();
+            g_dirty = true;
+        }
+    }
     if (g_mode == Mode::Screen && g_screen != nullptr) {
         if (g_screen->finished()) {
             showMenu();
