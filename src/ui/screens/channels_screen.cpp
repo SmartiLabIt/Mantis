@@ -46,7 +46,7 @@ public:
 
     bool update() override {
         const uint32_t now = millis();
-        if (now - lastDraw_ < 1500) return false;
+        if (now - lastDraw_ < (c5::scanning() ? 150u : 1500u)) return false;
         lastDraw_ = now;
         channels::refresh();
         return true;
@@ -67,7 +67,10 @@ public:
 
         button_ = Rect{static_cast<int16_t>(area.x + area.w - 76), static_cast<int16_t>(area.y + 4), 68, 26};
         const bool c5on = c5::available();
-        draw::button(g, button_, (!c5on && channels::running()) ? "Stop" : "Scan");
+        const bool scanning = c5::scanning();
+        draw::button(g, button_, (!c5on && channels::running()) ? "Stop" : "Scan", !scanning);
+        if (scanning) draw::spinner(g, static_cast<int16_t>(area.x + area.w - 96), static_cast<int16_t>(area.y + 17), 6,
+                                    theme::kAccent);
 
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
@@ -112,6 +115,7 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect&) override {
         if (button_.contains(x, y)) {
+            if (c5::scanning()) return true;  // a scan is already in flight: the button is disabled
             if (c5::available()) c5::requestWifi();  // re-scan on the C5
             else if (channels::running()) channels::stop();
             else channels::start();

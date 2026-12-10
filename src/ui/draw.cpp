@@ -116,6 +116,11 @@ void spinner(Gfx& g, int16_t cx, int16_t cy, int16_t r, uint16_t color) {
     }
 }
 
+void busySpinner(Gfx& g, const Rect& header) {
+    spinner(g, static_cast<int16_t>(header.x + header.w - 14), static_cast<int16_t>(header.y + header.h / 2), 6,
+            theme::kAccent);
+}
+
 void icon(Gfx& g, const char* name, int16_t cx, int16_t cy, int16_t r, uint16_t c) {
     auto line = [&](float x0, float y0, float x1, float y1) {
         g.drawLine(static_cast<int>(cx + x0), static_cast<int>(cy + y0), static_cast<int>(cx + x1),

@@ -41,7 +41,7 @@ public:
 
     bool update() override {
         const uint32_t now = millis();
-        if (now - lastDraw_ < 1000) return false;
+        if (now - lastDraw_ < (c5::scanning() ? 150u : 1000u)) return false;
         lastDraw_ = now;
         return true;
     }
@@ -61,6 +61,7 @@ public:
         const int n = hidden::count();
         if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (c5::scanning()) return true;  // scan in flight: Scan and row-select are disabled
         if (list_.button(2, 3).contains(x, y)) {
             if (c5::available()) c5::requestHidden();  // re-scan on the C5
             else if (hidden::running()) hidden::stop();
@@ -101,10 +102,11 @@ private:
             drawRow(g, list_.row(v), hidden::at(list_.first() + v));
         }
 
+        if (c5::scanning()) draw::busySpinner(g, list_.header());
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 3), hidden::running() ? "Stop" : "Scan");
+        draw::button(g, list_.button(2, 3), hidden::running() ? "Stop" : "Scan", !c5::scanning());
     }
 
     void drawRow(Gfx& g, const Rect& r, const hidden::Networks::Ap& a) {

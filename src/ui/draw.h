@@ -36,6 +36,10 @@ void signalBars(Gfx& g, int16_t x, int16_t y, int rssi, bool dim);
 // every frame (the screen's update() returning true) to show a slow or blocking job is working.
 void spinner(Gfx& g, int16_t cx, int16_t cy, int16_t r, uint16_t color);
 
+// A small spinner tucked into the right end of a list/scan header, to show a scan is in progress
+// (the C5 is working, not stuck). Call it while the scan runs; pair it with greyed-out buttons.
+void busySpinner(Gfx& g, const Rect& header);
+
 // A small vector icon of radius r centred on (cx, cy), in `color`. Known names: "wifi", "attack",
 // "bluetooth", "system", "clock", "sd", "info", "touch", "monitor", "battery", "ethernet"; others:
 // a dot.

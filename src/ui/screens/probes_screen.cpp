@@ -44,7 +44,7 @@ public:
 
     bool update() override {
         const uint32_t now = millis();
-        if (now - lastDraw_ < 1000) return false;
+        if (now - lastDraw_ < (c5::scanning() ? 150u : 1000u)) return false;
         lastDraw_ = now;
         return true;
     }
@@ -64,6 +64,7 @@ public:
         const int n = probes::count();
         if (list_.button(0, 4).contains(x, y)) return list_.page(-1, n);
         if (list_.button(1, 4).contains(x, y)) return list_.page(+1, n);
+        if (c5::scanning()) return true;  // scan in flight: Scan/Save and row-select are disabled
         if (list_.button(2, 4).contains(x, y)) {
             if (c5::available()) c5::requestProbes();  // re-scan on the C5
             else if (probes::running()) probes::stop();
@@ -118,11 +119,12 @@ private:
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
             drawRow(g, list_.row(v), probes::at(list_.first() + v));
         }
+        if (c5::scanning()) draw::busySpinner(g, list_.header());
         list_.drawFrame(g, n);
         draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, n));
         draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, n));
-        draw::button(g, list_.button(2, 4), probes::running() ? "Stop" : "Scan");
-        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && n > 0);
+        draw::button(g, list_.button(2, 4), probes::running() ? "Stop" : "Scan", !c5::scanning());
+        draw::button(g, list_.button(3, 4), "Save", sdcard::mounted() && n > 0 && !c5::scanning());
     }
 
     void drawRow(Gfx& g, const Rect& r, const probes::Probe& p) {
