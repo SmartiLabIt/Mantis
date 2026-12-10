@@ -60,6 +60,16 @@ void eapolStart(uint8_t channel);
 void eapolStop();
 bool eapolSave(char* path, size_t size);
 
+// Ask the C5 to run the packet Monitor on a band (1 = 2.4 GHz, 2 = 5 GHz) and stream its figures
+// (rates, per-channel rates, attack alerts) into the local monitor state. monitorStop() ends it.
+void monitorStart(uint8_t band);
+void monitorStop();
+
+// Start/stop a PCAP capture on the C5 (alongside the running Monitor), streamed to this board's SD.
+bool captureStart();
+void captureStop();
+bool capturing();  // a capture file is open on this board
+
 // Networks received from the C5 since the last requestWifi(), and when its list last completed.
 uint32_t wifiCount();
 uint32_t wifiDoneMs();

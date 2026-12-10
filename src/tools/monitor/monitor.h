@@ -27,6 +27,8 @@ void poll();
 
 void hop();                    // visit every channel in turn
 void lock(uint8_t channel);    // stay on one channel
+void band(int b);              // 1 = 2.4 GHz, 2 = 5 GHz: hop only within that band (the two-board Monitor)
+int currentBand();             // 1 or 2
 bool hopping();
 uint8_t channel();             // the channel the radio is on now
 
@@ -66,6 +68,12 @@ struct Alert {
 int alertCount();
 const Alert& alert(int index);   // newest first
 const char* alertName(AlertKind kind);
+
+// Remote mode: the master mirrors the figures the C5 streams (see link.cpp).
+void ingestStats(const Rates& r, uint8_t channel, uint32_t eapol, uint8_t band);
+void ingestChannels(const uint8_t* channels, const uint16_t* rates, int count);
+void ingestAlertsBegin();
+void ingestAlert(const Alert& a);
 // One line: "Deauth flood on channel 6: 42 frames/s from AA:BB:..., to everyone".
 void describe(const Alert& a, char* buf, size_t size);
 void clearAlerts();

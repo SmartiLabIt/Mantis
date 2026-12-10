@@ -12,6 +12,7 @@
 
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"
 #include "tools/monitor/monitor.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -59,13 +60,13 @@ public:
     void enter() override {
         alerts_ = false;
         if (!monitor::running()) {
-            monitor::hop();
-            monitor::start();
+            monitor::band(monitor::currentBand());  // start the Monitor on the C5 for the current band
+            monitor::start();                        // (a no-op if band() already started it)
         }
     }
     // A capture keeps running in the background; otherwise the radio is turned off.
     void leave() override {
-        if (!capture::running()) monitor::stop();
+        if (!recording()) monitor::stop();
     }
 
     bool update() override {
@@ -83,49 +84,33 @@ public:
         }
         drawHeader(g);
         const Rect graph = graphRect(area);
-        if (monitor::hopping()) drawBars(g, graph);
-        else drawHistory(g, graph);
+        drawBars(g, graph);  // the Monitor always hops within the selected band
         drawStats(g, area, graph);
         const Rect& f = list_.footer();
         g.drawFastHLine(f.x, f.y, f.w, theme::kSeparator);
-        draw::arrowButton(g, list_.button(0, 4), draw::Arrow::Left, true);
-        draw::arrowButton(g, list_.button(1, 4), draw::Arrow::Right, true);
-        draw::button(g, list_.button(2, 4), "Hop", !monitor::hopping());
-        draw::button(g, list_.button(3, 4), capture::running() ? "Stop" : "Rec", capture::running() || sdcard::mounted());
+        const bool rec = recording();
+        draw::button(g, list_.button(0, 3), "2.4 GHz", monitor::currentBand() == 1);
+        draw::button(g, list_.button(1, 3), "5 GHz", monitor::currentBand() == 2);
+        draw::button(g, list_.button(2, 3), rec ? "Stop" : "Rec", rec || sdcard::mounted());
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         list_.place(area);
         if (alerts_) return tapAlerts(x, y);
-        const int n = monitor::channelCount();
-        int idx = monitor::channelIndex(monitor::channel());
-        if (list_.button(0, 4).contains(x, y)) {  // previous channel, and stay there
-            monitor::lock(monitor::channelAt((idx + n - 1) % n));
+        if (list_.button(0, 3).contains(x, y)) {  // monitor the 2.4 GHz band
+            monitor::band(1);
             return true;
         }
-        if (list_.button(1, 4).contains(x, y)) {
-            monitor::lock(monitor::channelAt((idx + 1) % n));
+        if (list_.button(1, 3).contains(x, y)) {  // monitor the 5 GHz band
+            monitor::band(2);
             return true;
         }
-        if (list_.button(2, 4).contains(x, y)) {
-            monitor::hop();
-            return true;
-        }
-        if (list_.button(3, 4).contains(x, y)) {
-            if (capture::running()) {
-                capture::stop();
-            } else if (sdcard::mounted()) {
-                char path[64];
-                capture::start(path, sizeof(path));
-            }
+        if (list_.button(2, 3).contains(x, y)) {  // start/stop a capture to the SD
+            if (recording()) stopRecording();
+            else startRecording();
             return true;
         }
         const Rect graph = graphRect(area);
-        if (monitor::hopping() && graph.contains(x, y)) {  // tap a bar: stay on that channel
-            const int i = (x - graph.x) * n / graph.w;
-            if (i >= 0 && i < n) monitor::lock(monitor::channelAt(i));
-            return true;
-        }
         if (monitor::alertCount() > 0 && (list_.header().contains(x, y) || y > graph.y + graph.h + 40)) {
             alerts_ = true;
             alertList_.reset();
@@ -135,6 +120,21 @@ public:
     }
 
 private:
+    // A capture runs on the C5 (streamed to this board's SD) when it drives the radio, locally otherwise.
+    bool recording() const { return c5::available() ? c5::capturing() : capture::running(); }
+    void startRecording() {
+        if (c5::available()) {
+            c5::captureStart();
+        } else if (sdcard::mounted()) {
+            char path[64];
+            capture::start(path, sizeof(path));
+        }
+    }
+    void stopRecording() {
+        if (c5::available()) c5::captureStop();
+        else capture::stop();
+    }
+
     Rect graphRect(const Rect& a) const {
         return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + ListLayout::kHeaderHeight + 6),
                 static_cast<int16_t>(a.w - 16), kGraphHeight};
@@ -154,15 +154,16 @@ private:
             draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
             return;
         }
-        if (monitor::hopping()) {
-            snprintf(text, sizeof(text), "All channels, now %u", monitor::channel());
-        } else {
-            snprintf(text, sizeof(text), "Channel %u", monitor::channel());
-        }
+        snprintf(text, sizeof(text), "%s, channel %u", monitor::currentBand() == 2 ? "5 GHz" : "2.4 GHz",
+                 monitor::channel());
         g.setTextColor(theme::kText);
         g.drawString(text, h.x + 8, h.y + h.h / 2);
-        if (capture::running()) {
-            snprintf(text, sizeof(text), "REC %lu KB", static_cast<unsigned long>(capture::bytes() / 1024));
+        if (recording()) {
+            if (capture::running()) {  // a local capture knows its size; a C5 capture streams to the SD
+                snprintf(text, sizeof(text), "REC %lu KB", static_cast<unsigned long>(capture::bytes() / 1024));
+            } else {
+                snprintf(text, sizeof(text), "REC");
+            }
             g.setTextDatum(lgfx::textdatum_t::middle_right);
             g.setTextColor(theme::kError);
             g.drawString(text, h.x + h.w - 8, h.y + h.h / 2);
@@ -201,30 +202,6 @@ private:
         g.setTextDatum(lgfx::textdatum_t::top_right);
         g.setTextColor(theme::kTextFaint);
         g.drawString(text, r.x + r.w, r.y);
-    }
-
-    // Frames per second on the locked channel, the last 60 seconds.
-    void drawHistory(Gfx& g, const Rect& r) {
-        uint16_t v[monitor::kHistory];
-        const int n = monitor::history(v, monitor::kHistory);
-        uint32_t top = 10;
-        for (int i = 0; i < n; ++i) top = v[i] > top ? v[i] : top;
-        const int16_t h = r.h - 14;
-        g.drawFastHLine(r.x, r.y + h, r.w, theme::kSeparator);
-        const int16_t barW = static_cast<int16_t>(r.w / monitor::kHistory);
-        for (int i = 0; i < n; ++i) {
-            const int16_t x = static_cast<int16_t>(r.x + r.w - (n - i) * barW);
-            const int16_t bh = static_cast<int16_t>(static_cast<uint32_t>(h) * v[i] / top);
-            g.fillRect(x, r.y + h - bh, barW > 1 ? barW - 1 : 1, bh, theme::kAccent);
-        }
-        char text[24];
-        g.setFont(theme::kFontSmall);
-        g.setTextColor(theme::kTextFaint);
-        snprintf(text, sizeof(text), "%lu/s", static_cast<unsigned long>(top));
-        g.setTextDatum(lgfx::textdatum_t::top_right);
-        g.drawString(text, r.x + r.w, r.y);
-        g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.drawString(n ? "last 60 s" : "measuring...", r.x, r.y + h + 1);
     }
 
     void drawStats(Gfx& g, const Rect& a, const Rect& graph) {

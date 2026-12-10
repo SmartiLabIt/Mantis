@@ -47,6 +47,10 @@ enum Type : uint8_t {
     PwnEnd = 0x47,       // slave -> master, the Pwnagotchi unit list is complete
     EapolRec = 0x48,     // slave -> master, one handshake record summary: ap[6] sta[6] ch keyVer flags essid...
     EapolEnd = 0x49,     // slave -> master, the handshake record list is complete
+    MonStats = 0x4A,     // slave -> master, Monitor figures: 7 rates(2 each) channel(1) band(1) eapol(2)
+    MonChan = 0x4B,      // slave -> master, the band's channels: count(1) then [channel(1) rate(2)]*count
+    MonAlertBegin = 0x4C, // slave -> master, start of the alert list (clears it on the master)
+    MonAlert = 0x4D,     // slave -> master, one alert: kind(1) channel(1) mac[6] mac2[6] count(2) ssid...
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

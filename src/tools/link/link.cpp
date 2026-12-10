@@ -61,6 +61,8 @@ constexpr uint8_t kCmdPwnStop = 0x12;   // Cmd payload[0]: "stop the Pwnagotchi 
 constexpr uint8_t kCmdEapolStart = 0x13; // Cmd: [1]=channel (0 = hop): "sniff handshakes, stream the records"
 constexpr uint8_t kCmdEapolStop = 0x14;  // Cmd payload[0]: "stop the handshake sniffer"
 constexpr uint8_t kCmdEapolSave = 0x15;  // Cmd payload[0]: "generate the hc22000 and stream it to me"
+constexpr uint8_t kCmdMonStart = 0x16;  // Cmd: [1]=band (1=2.4, 2=5 GHz): "monitor that band, stream the figures"
+constexpr uint8_t kCmdMonStop = 0x17;   // Cmd payload[0]: "stop the monitor"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -157,6 +159,8 @@ uint32_t g_lastTrackSend = 0;  // when the slave last sent an RssiSample
 uint32_t g_lastHoneypotSend = 0;  // when the slave last streamed the decoy's client list
 uint32_t g_lastPwnSend = 0;       // when the slave last streamed the Pwnagotchi unit list
 uint32_t g_lastEapolSend = 0;     // when the slave last streamed the handshake record list
+uint32_t g_lastMonSend = 0;       // when the slave last streamed the Monitor figures
+uint32_t g_lastMonAlertSend = 0;  // when the slave last streamed the alert list
 uint32_t g_lastAttackSend = 0;    // when the slave last sent deauth/handshake progress
 bool g_wasAttacking = false;      // deauth::busy() last turn, to detect the end
 bool g_wasCapturing = false;      // capture::running() last turn, to close the master's file
@@ -274,6 +278,63 @@ void streamEapol() {
     sendFrame(link::EapolEnd);
 }
 
+void put16(uint8_t* p, uint32_t v) {
+    const uint16_t c = v > 65535 ? 65535 : static_cast<uint16_t>(v);
+    p[0] = static_cast<uint8_t>(c & 0xFF);
+    p[1] = static_cast<uint8_t>(c >> 8);
+}
+
+void streamMonStats() {
+    const monitor::Rates r = monitor::rates();
+    uint8_t p[18];
+    put16(p + 0, r.total);
+    put16(p + 2, r.mgmt);
+    put16(p + 4, r.ctrl);
+    put16(p + 6, r.data);
+    put16(p + 8, r.beacons);
+    put16(p + 10, r.probes);
+    put16(p + 12, r.deauths);
+    p[14] = monitor::channel();
+    p[15] = static_cast<uint8_t>(monitor::currentBand());
+    put16(p + 16, monitor::eapolCount());
+    sendFrame(link::MonStats, p, sizeof(p));
+}
+
+void streamMonChan() {
+    // Stream only the channels of the band the Monitor is on (1 = 2.4 GHz is ch 1-13, 2 = 5 GHz is
+    // ch 36-165), so the S3 shows just that band's bars, not the whole 38-channel table.
+    uint8_t p[1 + 40 * 3];
+    const bool want5 = monitor::currentBand() == 2;
+    const int total = monitor::channelCount();
+    uint8_t k = 1, n = 0;
+    for (int i = 0; i < total && n < 40; ++i) {
+        const uint8_t ch = monitor::channelAt(i);
+        if ((ch > 14) != want5) continue;
+        p[k++] = ch;
+        put16(p + k, monitor::channelRate(i));
+        k += 2;
+        ++n;
+    }
+    p[0] = n;
+    sendFrame(link::MonChan, p, k);
+}
+
+void streamMonAlerts() {
+    sendFrame(link::MonAlertBegin);
+    for (int i = 0; i < monitor::alertCount(); ++i) {
+        const monitor::Alert& a = monitor::alert(i);
+        uint8_t p[16 + 33];
+        p[0] = static_cast<uint8_t>(a.kind);
+        p[1] = a.channel;
+        memcpy(p + 2, a.mac, 6);
+        memcpy(p + 8, a.mac2, 6);
+        put16(p + 14, a.count);
+        uint8_t k = 16;
+        for (const char* s = a.ssid; *s != '\0' && k < sizeof(p); ++s) p[k++] = static_cast<uint8_t>(*s);
+        sendFrame(link::MonAlert, p, k);
+    }
+}
+
 void sendAttackStat() {
     const deauth::State st = deauth::state();
     // Plain deauth reports frames sent; a handshake (kicking/listening/just-finished) reports EAPOL,
@@ -363,7 +424,7 @@ void handleCmd(uint8_t cmd) {
         const uint8_t ch = g_parser.length() >= 2 ? g_parser.payload()[1] : 0;
         const bool eapol = g_parser.length() >= 3 && g_parser.payload()[2] != 0;
         if (ch != 0) monitor::lock(ch);
-        else monitor::hop();
+        else if (!monitor::running()) monitor::hop();  // keep the Monitor's band if it is already running
         capture::setEapolOnly(eapol);  // handshake mode: keep only EAPOL -> tiny, fits the link + C5 RAM
         char path[64];
         capture::start(path, sizeof(path));  // the sink (set at linkBegin) streams the PCAP to the master
@@ -400,6 +461,12 @@ void handleCmd(uint8_t cmd) {
             if (n > 0) captureSink(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(n));
         }
         sendFrame(link::CaptureEnd);  // the master closes the hc22000 file
+    } else if (cmd == kCmdMonStart) {
+        const uint8_t b = g_parser.length() >= 2 ? g_parser.payload()[1] : 1;
+        monitor::band(b);  // on the slave this sets the band locally
+        monitor::start();
+    } else if (cmd == kCmdMonStop) {
+        monitor::stop();
     }
 }
 
@@ -443,6 +510,15 @@ void linkPoll() {
         if (eapol::running() && now - g_lastEapolSend >= 1000) {  // the handshake records ~1x a second
             g_lastEapolSend = now;
             streamEapol();
+        }
+        if (monitor::running() && now - g_lastMonSend >= 500) {  // Monitor figures ~2x a second
+            g_lastMonSend = now;
+            streamMonStats();
+            streamMonChan();
+        }
+        if (monitor::running() && now - g_lastMonAlertSend >= 2000) {  // the alert list ~every 2 s
+            g_lastMonAlertSend = now;
+            streamMonAlerts();
         }
         if (deauth::busy() && now - g_lastAttackSend >= 400) {  // deauth/handshake progress ~2x a second
             g_lastAttackSend = now;
@@ -602,6 +678,57 @@ void linkPoll() {
                     essid[sl] = '\0';
                     const uint8_t fl = p[14];
                     eapol::ingestRecord(p, p + 6, essid, p[12], p[13], (fl & 4) != 0, (fl & 2) != 0, (fl & 1) != 0);
+                }
+            } else if (t == link::MonStats && l.master) {
+                if (g_parser.length() >= 18) {  // 7 rates(2) channel(1) band(1) eapol(2)
+                    const uint8_t* p = g_parser.payload();
+                    monitor::Rates r;
+                    r.total = static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8);
+                    r.mgmt = static_cast<uint32_t>(p[2]) | (static_cast<uint32_t>(p[3]) << 8);
+                    r.ctrl = static_cast<uint32_t>(p[4]) | (static_cast<uint32_t>(p[5]) << 8);
+                    r.data = static_cast<uint32_t>(p[6]) | (static_cast<uint32_t>(p[7]) << 8);
+                    r.beacons = static_cast<uint32_t>(p[8]) | (static_cast<uint32_t>(p[9]) << 8);
+                    r.probes = static_cast<uint32_t>(p[10]) | (static_cast<uint32_t>(p[11]) << 8);
+                    r.deauths = static_cast<uint32_t>(p[12]) | (static_cast<uint32_t>(p[13]) << 8);
+                    const uint32_t eap = static_cast<uint32_t>(p[16]) | (static_cast<uint32_t>(p[17]) << 8);
+                    monitor::ingestStats(r, p[14], eap, p[15]);
+                }
+            } else if (t == link::MonChan && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 1) {
+                    int n = p[0];
+                    if (n > 40) n = 40;
+                    uint8_t chs[40];
+                    uint16_t rts[40];
+                    int k = 1;
+                    int got = 0;
+                    for (int i = 0; i < n && k + 2 < pn; ++i) {
+                        chs[got] = p[k];
+                        rts[got] = static_cast<uint16_t>(p[k + 1] | (p[k + 2] << 8));
+                        ++got;
+                        k += 3;
+                    }
+                    monitor::ingestChannels(chs, rts, got);
+                }
+            } else if (t == link::MonAlertBegin && l.master) {
+                monitor::ingestAlertsBegin();
+            } else if (t == link::MonAlert && l.master) {
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 16) {  // kind channel mac[6] mac2[6] count(2) ssid...
+                    monitor::Alert a {};
+                    a.kind = static_cast<monitor::AlertKind>(p[0]);
+                    a.channel = p[1];
+                    memcpy(a.mac, p + 2, 6);
+                    memcpy(a.mac2, p + 8, 6);
+                    a.count = static_cast<uint32_t>(p[14]) | (static_cast<uint32_t>(p[15]) << 8);
+                    uint8_t sl = static_cast<uint8_t>(pn - 16);
+                    if (sl > 32) sl = 32;
+                    memcpy(a.ssid, p + 16, sl);
+                    a.ssid[sl] = '\0';
+                    a.at = now;
+                    monitor::ingestAlert(a);
                 }
             }
         }
@@ -771,6 +898,16 @@ bool eapolSaveInternal(char* path, size_t size) {
     return true;
 }
 
+void monitorStartInternal(uint8_t band) {
+    const uint8_t p[2] = {kCmdMonStart, band};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+
+void monitorStopInternal() {
+    const uint8_t cmd = kCmdMonStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+
 void cmdC5Wifi(int, const char* const[], Output& out, void*) {
     if (!hal::board().link.master) {
         out.println("  this board is not the link master");
@@ -890,6 +1027,20 @@ void pwnagotchiStop() { pwnagotchiStopInternal(); }
 void eapolStart(uint8_t channel) { eapolStartInternal(channel); }
 void eapolStop() { eapolStopInternal(); }
 bool eapolSave(char* path, size_t size) { return eapolSaveInternal(path, size); }
+void monitorStart(uint8_t band) { monitorStartInternal(band); }
+void monitorStop() { monitorStopInternal(); }
+
+bool captureStart() {  // start a PCAP capture on the C5 (alongside a running Monitor), stream it to our SD
+    if (!openCaptureFile()) return false;
+    const uint8_t p[3] = {kCmdCaptureStart, 0, 0};  // channel 0 = keep the Monitor's band; full capture
+    sendFrame(link::Cmd, p, sizeof(p));
+    return true;
+}
+void captureStop() {
+    const uint8_t cmd = kCmdCaptureStop;
+    sendFrame(link::Cmd, &cmd, 1);
+}
+bool capturing() { return g_capOpen; }
 uint32_t wifiCount() { return g_wifiNets; }
 uint32_t wifiDoneMs() { return g_wifiDoneMs; }
 
