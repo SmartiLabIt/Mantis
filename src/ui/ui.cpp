@@ -925,7 +925,11 @@ void loop() {
     // job is never cut mid-run (those finish in seconds, so they never really block the auto-off).
     if (busy) g_activeAt = now;
     const uint32_t sleepSecs = kSleepPresets[g_sleepPreset].seconds;
-    if (sleepSecs > 0 && !busy && static_cast<uint32_t>(now - g_activeAt) >= sleepSecs * 1000) {
+    // Signed difference: a touch handled earlier in THIS loop iteration (e.g. the Auto-off button,
+    // whose cycleSleepPreset writes to NVS) sets g_activeAt to a millis() past the `now` captured at
+    // the top, so an unsigned (now - g_activeAt) would underflow to a huge value and stand by at once.
+    if (sleepSecs > 0 && !busy &&
+        static_cast<int32_t>(now - g_activeAt) >= static_cast<int32_t>(sleepSecs * 1000)) {
         standby();
     }
     if (g_mode == Mode::Splash && static_cast<int32_t>(now - g_splashUntil) >= 0) showMenu();
