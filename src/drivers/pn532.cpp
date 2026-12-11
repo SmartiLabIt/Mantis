@@ -45,18 +45,13 @@ bool writeCommand(const uint8_t* cmd, uint8_t len) {
     return Wire.endTransmission() == 0;
 }
 
-// True once the PN532 has a frame ready: the IRQ line goes low, or (no IRQ wired) the status byte's
-// low bit is set. Waits up to timeout.
+// True once the PN532 has a frame ready. Checks the IRQ line (fast) AND the I2C status byte, so it
+// does not depend on the IRQ being driven - the chip only drives it after SAMConfiguration, so the
+// very first handshake must not rely on it. Waits up to timeout.
 bool waitReady(uint32_t timeout) {
     const uint32_t start = millis();
-    if (g_irq != hal::kNoPin) {
-        while (digitalRead(g_irq) != LOW) {
-            if (millis() - start >= timeout) return false;
-            delayMicroseconds(200);
-        }
-        return true;
-    }
     while (millis() - start < timeout) {
+        if (g_irq != hal::kNoPin && digitalRead(g_irq) == LOW) return true;
         if (Wire.requestFrom(static_cast<uint16_t>(kAddr), static_cast<size_t>(1), true) == 1 &&
             (Wire.read() & 0x01)) {
             return true;
@@ -66,11 +61,22 @@ bool waitReady(uint32_t timeout) {
     return false;
 }
 
-// Is a frame ready right now (non-blocking)?
+// Is a frame ready right now (non-blocking)? Checks the IRQ and the status byte.
 bool ready() {
-    if (g_irq != hal::kNoPin) return digitalRead(g_irq) == LOW;
+    if (g_irq != hal::kNoPin && digitalRead(g_irq) == LOW) return true;
     return Wire.requestFrom(static_cast<uint16_t>(kAddr), static_cast<size_t>(1), true) == 1 &&
            (Wire.read() & 0x01);
+}
+
+// Throw away any frame the reader is already holding. The PN532 has no reset line here, so it can keep
+// a response (or a half-read frame) from before an ESP reset; a stale one would be mistaken for our
+// handshake reply. Read and discard while one is pending.
+void drainStale() {
+    for (int i = 0; i < 4 && ready(); ++i) {
+        uint8_t junk[40];
+        const size_t n = Wire.requestFrom(static_cast<uint16_t>(kAddr), sizeof(junk), true);
+        for (size_t k = 0; k < n; ++k) Wire.read();
+    }
 }
 
 // Read the 6-byte ACK (00 00 FF 00 FF 00), preceded by the I2C status byte.
@@ -119,6 +125,25 @@ bool command(const uint8_t* cmd, uint8_t len, uint8_t* resp, uint8_t maxResp, ui
     return readResponseNow(resp, maxResp, respLen);
 }
 
+// InDataExchange (0x40) with logical target 1: send `req` to the selected tag, return the bytes after
+// the status. False unless the exchange status is 0.
+bool dataExchange(const uint8_t* req, uint8_t reqLen, uint8_t* out, uint8_t maxOut, uint8_t& outLen) {
+    if (reqLen > 24) return false;
+    uint8_t cmd[2 + 24];
+    cmd[0] = 0x40;  // InDataExchange
+    cmd[1] = 0x01;  // target 1
+    memcpy(cmd + 2, req, reqLen);
+    uint8_t resp[28];
+    uint8_t rlen = 0;
+    if (!command(cmd, static_cast<uint8_t>(reqLen + 2), resp, sizeof(resp), rlen, 60, 200)) return false;
+    if (rlen < 2 || resp[0] != 0x41 || resp[1] != 0x00) return false;  // code 0x41, status 0
+    uint8_t n = static_cast<uint8_t>(rlen - 2);
+    if (n > maxOut) n = maxOut;
+    memcpy(out, resp + 2, n);
+    outLen = n;
+    return true;
+}
+
 // Parse an InListPassiveTarget response (code 0x4B) into the target fields. Returns true on one target.
 bool parseTarget(const uint8_t* resp, uint8_t rlen, uint8_t uid[10], uint8_t& uidLen, uint8_t& sak,
                  uint16_t& atqa) {
@@ -147,8 +172,19 @@ bool begin() {
     uint8_t resp[20];
     uint8_t rlen = 0;
     const uint8_t fwCmd = 0x02;  // GetFirmwareVersion
-    if (!command(&fwCmd, 1, resp, sizeof(resp), rlen, 60, 120)) return false;
-    if (rlen < 5 || resp[0] != 0x03) return false;  // response code 0x03: IC, Ver, Rev, Support
+    // Resynchronise: drain any stale frame, then retry the handshake. The first try may still consume
+    // leftover bytes, so a couple of attempts make detection deterministic whatever state the unreset
+    // reader was left in.
+    bool got = false;
+    for (int t = 0; t < 4 && !got; ++t) {
+        drainStale();
+        if (command(&fwCmd, 1, resp, sizeof(resp), rlen, 80, 160) && rlen >= 5 && resp[0] == 0x03) {
+            got = true;
+        } else {
+            delay(20);
+        }
+    }
+    if (!got) return false;  // no PN532
     g_fw = (static_cast<uint32_t>(resp[1]) << 24) | (static_cast<uint32_t>(resp[2]) << 16) |
            (static_cast<uint32_t>(resp[3]) << 8) | resp[4];
 
@@ -191,6 +227,34 @@ bool readTargetA(uint8_t uid[10], uint8_t& uidLen, uint8_t& sak, uint16_t& atqa,
         delay(10);
     }
     return false;  // no card within the timeout (a listen stays armed on the PN532)
+}
+
+bool mifareAuth(uint8_t block, bool keyB, const uint8_t key[6], const uint8_t* uid, uint8_t uidLen) {
+    uint8_t req[2 + 6 + 4];
+    req[0] = keyB ? 0x61 : 0x60;  // MIFARE Authenticate with key B / key A
+    req[1] = block;
+    memcpy(req + 2, key, 6);
+    const uint8_t n = uidLen < 4 ? uidLen : 4;  // auth takes the 4-byte UID/NUID
+    memcpy(req + 8, uid, n);
+    uint8_t out[4];
+    uint8_t ol = 0;
+    return dataExchange(req, static_cast<uint8_t>(8 + n), out, sizeof(out), ol);
+}
+
+bool read16(uint8_t addr, uint8_t out[16]) {
+    const uint8_t req[2] = {0x30, addr};  // MIFARE / NTAG READ
+    uint8_t len = 0;
+    return dataExchange(req, sizeof(req), out, 16, len) && len == 16;
+}
+
+bool mifareWrite(uint8_t block, const uint8_t data[16]) {
+    uint8_t req[2 + 16];
+    req[0] = 0xA0;  // MIFARE WRITE (16 bytes)
+    req[1] = block;
+    memcpy(req + 2, data, 16);
+    uint8_t out[4];
+    uint8_t ol = 0;
+    return dataExchange(req, sizeof(req), out, sizeof(out), ol);
 }
 
 }  // namespace mantis::pn532

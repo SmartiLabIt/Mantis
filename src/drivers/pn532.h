@@ -32,6 +32,17 @@ bool listen();
 int poll(uint8_t uid[10], uint8_t& uidLen, uint8_t& sak, uint16_t& atqa);
 
 // Convenience for the console: listen(), then wait up to timeoutMs for a card. True if one was read.
+// On success the tag stays selected (logical target 1), ready for the data-exchange calls below.
 bool readTargetA(uint8_t uid[10], uint8_t& uidLen, uint8_t& sak, uint16_t& atqa, uint32_t timeoutMs);
+
+// Data exchange with the selected tag, for dumping. Authenticate a MIFARE Classic sector with a
+// 6-byte key (A, or B when keyB) before reading its blocks; read16 reads one 16-byte MIFARE Classic
+// block, or four Ultralight/NTAG pages, at `addr`. False on any error or if no tag is selected.
+bool mifareAuth(uint8_t block, bool keyB, const uint8_t key[6], const uint8_t* uid, uint8_t uidLen);
+bool read16(uint8_t addr, uint8_t out[16]);
+
+// Write a 16-byte MIFARE Classic block (the sector must be authenticated first). False on any error
+// (a read-only block such as the manufacturer block, or a wrong key) - the card is left untouched.
+bool mifareWrite(uint8_t block, const uint8_t data[16]);
 
 }  // namespace mantis::pn532

@@ -32,6 +32,7 @@ bool running();
 void poll();         // picks up a tag when the IRQ fires; non-blocking
 
 bool begun();        // a PN532 answered on the I2C bus
+bool ensureBegun();  // re-probe the reader if the boot probe missed; true once it answers
 int count();         // distinct tags seen since the last reset
 const Card& at(int i);
 const Card* last();  // the most recent tag, or null
@@ -43,6 +44,12 @@ bool readOnce(Card& out, uint32_t timeoutMs);
 // Ultralight/NTAG page read. Waits up to timeoutMs for a tag. Fills path and the byte counts.
 enum class DumpResult { NoTag, Empty, NoSd, Saved };
 DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint32_t timeoutMs);
+
+// Write the last dump onto a presented writable MIFARE Classic (a blank or "magic" card): it copies
+// each sector's data blocks where the target still has the default key, so used cards (whose auth
+// fails) are left untouched. The UID block and the sector keys are not written. Waits up to timeoutMs.
+enum class WriteResult { NoTag, NotClassic, Empty, Done };
+WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs);
 
 // The bytes of the last dump, for the on-screen hex/ASCII view. dumpData() is valid for dumpLen()
 // bytes; dumpLen() is 0 until the first dump of the session. dumpIsClassic() marks a 16-byte-block
