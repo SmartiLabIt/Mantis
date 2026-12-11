@@ -195,6 +195,15 @@ private:
         snprintf(line, sizeof(line), "SAK 0x%02X   ATQA 0x%04X   %u B", c.sak, c.atqa, c.uidLen);
         g.setTextColor(theme::kTextDim);
         g.drawString(line, x, y);
+        const char* ndef = nfc::lastNdef();
+        if (ndef[0]) {  // a decoded URL / text from the last NTAG dump
+            y += 22;
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.drawString("NDEF", x, y);
+            g.setTextColor(theme::kAccent);
+            draw::fitted(g, ndef, x, static_cast<int16_t>(y + 14), static_cast<int16_t>(a.w - 2 * x));
+        }
     }
 
     void drawView(Gfx& g, const Rect& a) {

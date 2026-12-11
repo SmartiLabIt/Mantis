@@ -34,6 +34,7 @@ volatile bool g_dumping = false;  // a dump owns the reader: the background poll
 uint8_t g_dump[kDumpMax];
 int g_dumpLen = 0;
 bool g_dumpClassic = false;  // the last dump is a 16-byte-block MIFARE Classic layout
+char g_ndef[128] = "";       // decoded NDEF text/URL of the last Ultralight/NTAG dump
 
 // Record a tag, deduped by UID. Updates g_last to the matching slot (or -1 if the table is full).
 void record(const uint8_t* uid, uint8_t uidLen, uint8_t sak, uint16_t atqa) {
@@ -233,6 +234,8 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
         g_dumpClassic = true;
     }
     g_dumpLen = n;
+    g_ndef[0] = '\0';
+    if (!g_dumpClassic && n > 16) ndefDecode(g_dump + 16, n - 16, g_ndef, sizeof(g_ndef));
     g_dumping = false;
     if (n == 0) return DumpResult::Empty;
     if (!sdcard::mounted()) return DumpResult::NoSd;
@@ -293,6 +296,68 @@ WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs) {
     return WriteResult::Done;
 }
 
+const char* lastNdef() { return g_ndef; }
+
+bool readNdef(char* out, size_t size, uint32_t timeoutMs) {
+    if (out && size) out[0] = '\0';
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return false;
+    }
+    bool ok = false;
+    if (sak == 0x00) {  // NDEF lives on an Ultralight / NTAG
+        int rd = 0;
+        const int n = dumpUltralight(rd);  // g_dump now holds the pages
+        g_dumpLen = n;
+        g_dumpClassic = false;
+        ok = n > 16 && ndefDecode(g_dump + 16, n - 16, g_ndef, sizeof(g_ndef));
+    }
+    g_dumping = false;
+    if (out && size) snprintf(out, size, "%s", g_ndef);
+    return ok;
+}
+
+// Write a built NDEF message to a presented NTAG, 4 bytes per page from page 4.
+WriteResult writeNdef(const uint8_t* ndef, int len, uint32_t timeoutMs) {
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    if (sak != 0x00) {  // NDEF write targets an Ultralight / NTAG
+        g_dumping = false;
+        return WriteResult::NotClassic;
+    }
+    int written = 0;
+    for (int off = 0; off < len; off += 4) {
+        uint8_t page[4] = {0, 0, 0, 0};
+        for (int b = 0; b < 4 && off + b < len; ++b) page[b] = ndef[off + b];
+        if (!pn532::ntagWrite(static_cast<uint8_t>(4 + off / 4), page)) break;
+        written += 4;
+    }
+    g_dumping = false;
+    return written > 0 ? WriteResult::Done : WriteResult::NotClassic;
+}
+
+WriteResult writeNdefUri(const char* uri, uint32_t timeoutMs) {
+    uint8_t ndef[128];
+    const int len = ndefBuildUri(uri, ndef, sizeof(ndef));
+    if (len == 0) return WriteResult::Empty;
+    return writeNdef(ndef, len, timeoutMs);
+}
+
+WriteResult writeNdefText(const char* text, uint32_t timeoutMs) {
+    uint8_t ndef[128];
+    const int len = ndefBuildText(text, ndef, sizeof(ndef));
+    if (len == 0) return WriteResult::Empty;
+    return writeNdef(ndef, len, timeoutMs);
+}
+
 }  // namespace nfc
 
 // ---- console ----------------------------------------------------------------------------------
@@ -342,6 +407,32 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         }
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "ndef")) {
+        out.println("  present an NTAG to read its NDEF (4 s)...");
+        char text[128];
+        if (nfc::readNdef(text, sizeof(text), 4000)) out.printf("  NDEF: %s\r\n", text);
+        else out.println("  no NDEF record (or not an NTAG/Ultralight)");
+        return;
+    }
+    if (argc >= 3 && (equalsIgnoreCase(argv[1], "url") || equalsIgnoreCase(argv[1], "text"))) {
+        const bool url = equalsIgnoreCase(argv[1], "url");
+        char text[96];
+        int k = 0;
+        for (int i = 2; i < argc && k < static_cast<int>(sizeof(text)) - 1; ++i) {  // join the words
+            if (i > 2) text[k++] = ' ';
+            for (const char* p = argv[i]; *p && k < static_cast<int>(sizeof(text)) - 1; ++p) text[k++] = *p;
+        }
+        text[k] = '\0';
+        out.printf("  present an NTAG to write the %s...\r\n", url ? "URL" : "text");
+        const nfc::WriteResult r = url ? nfc::writeNdefUri(text, 4000) : nfc::writeNdefText(text, 4000);
+        switch (r) {
+            case nfc::WriteResult::Done: out.printf("  wrote %s\r\n", text); break;
+            case nfc::WriteResult::NoTag: out.println("  no tag"); break;
+            case nfc::WriteResult::NotClassic: out.println("  present an NTAG/Ultralight (NDEF is not for Classic)"); break;
+            case nfc::WriteResult::Empty: out.println("  too long for this tag"); break;
+        }
+        return;
+    }
     out.println("  present a tag to the reader (4 s)...");
     nfc::Card c;
     if (!nfc::readOnce(c, 4000)) {
@@ -364,8 +455,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[list | dump | clone]", "Read / dump / clone a 13.56 MHz tag (PN532)",
-                      cmdNfc, this});
+        commands.add({"nfc", "[dump|clone|ndef|url <u>|text <t>]",
+                      "Read / dump / clone / NDEF a 13.56 MHz tag (PN532)", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

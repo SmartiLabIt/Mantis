@@ -58,4 +58,12 @@ const uint8_t* dumpData();
 int dumpLen();
 bool dumpIsClassic();
 
+// NDEF (the URL / text format on NTAG stickers). lastNdef() is the decoded content of the last
+// Ultralight/NTAG dump ("" if none). readNdef reads a tag now and decodes it. writeNdefUri/Text build
+// an NDEF message and write it to a presented NTAG (NotClassic here means "present an NTAG").
+const char* lastNdef();
+bool readNdef(char* out, size_t size, uint32_t timeoutMs);
+WriteResult writeNdefUri(const char* uri, uint32_t timeoutMs);
+WriteResult writeNdefText(const char* text, uint32_t timeoutMs);
+
 }  // namespace mantis::nfc

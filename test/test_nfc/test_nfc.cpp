@@ -10,6 +10,9 @@
 #include "mantis_nfc.h"
 
 using mantis::nfc::formatUid;
+using mantis::nfc::ndefBuildText;
+using mantis::nfc::ndefBuildUri;
+using mantis::nfc::ndefDecode;
 using mantis::nfc::tagTypeName;
 
 void setUp() {}
@@ -44,10 +47,38 @@ void test_format_uid() {
     TEST_ASSERT_EQUAL_STRING("(none)", b);
 }
 
+void test_ndef_uri_roundtrip() {
+    uint8_t buf[128];
+    const int len = ndefBuildUri("https://example.com/x", buf, sizeof(buf));
+    TEST_ASSERT_GREATER_THAN(0, len);
+    char out[128];
+    TEST_ASSERT_TRUE(ndefDecode(buf, len, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("https://example.com/x", out);
+}
+
+void test_ndef_text_roundtrip() {
+    uint8_t buf[128];
+    const int len = ndefBuildText("Hello NFC", buf, sizeof(buf));
+    TEST_ASSERT_GREATER_THAN(0, len);
+    char out[128];
+    TEST_ASSERT_TRUE(ndefDecode(buf, len, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("Hello NFC", out);
+}
+
+void test_ndef_decode_nothing() {
+    const uint8_t empty[8] = {0x00, 0x00, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00};
+    char out[32];
+    TEST_ASSERT_FALSE(ndefDecode(empty, sizeof(empty), out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("", out);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_tag_types);
     RUN_TEST(test_iso14443_4_dominates);
     RUN_TEST(test_format_uid);
+    RUN_TEST(test_ndef_uri_roundtrip);
+    RUN_TEST(test_ndef_text_roundtrip);
+    RUN_TEST(test_ndef_decode_nothing);
     return UNITY_END();
 }
