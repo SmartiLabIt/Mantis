@@ -257,4 +257,14 @@ bool mifareWrite(uint8_t block, const uint8_t data[16]) {
     return dataExchange(req, sizeof(req), out, sizeof(out), ol);
 }
 
+bool ntagWrite(uint8_t page, const uint8_t data[4]) {
+    uint8_t req[2 + 4];
+    req[0] = 0xA2;  // Ultralight / NTAG WRITE (4 bytes)
+    req[1] = page;
+    memcpy(req + 2, data, 4);
+    uint8_t out[4];
+    uint8_t ol = 0;
+    return dataExchange(req, sizeof(req), out, sizeof(out), ol);
+}
+
 }  // namespace mantis::pn532

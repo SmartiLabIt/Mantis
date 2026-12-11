@@ -45,4 +45,8 @@ bool read16(uint8_t addr, uint8_t out[16]);
 // (a read-only block such as the manufacturer block, or a wrong key) - the card is left untouched.
 bool mifareWrite(uint8_t block, const uint8_t data[16]);
 
+// Write a 4-byte Ultralight/NTAG page (no authentication). False on any error (a locked or read-only
+// page). Used to write an NDEF message page by page.
+bool ntagWrite(uint8_t page, const uint8_t data[4]);
+
 }  // namespace mantis::pn532
