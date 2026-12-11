@@ -195,6 +195,20 @@ private:
         snprintf(line, sizeof(line), "SAK 0x%02X   ATQA 0x%04X   %u B", c.sak, c.atqa, c.uidLen);
         g.setTextColor(theme::kTextDim);
         g.drawString(line, x, y);
+        // Recognition: have we dumped this UID before? Cached so the SD is scanned once per card.
+        if (c.uidLen != knownLen_ || memcmp(c.uid, knownUid_, c.uidLen) != 0) {
+            memcpy(knownUid_, c.uid, c.uidLen);
+            knownLen_ = c.uidLen;
+            known_ = nfc::recognize(c.uid, c.uidLen, knownName_, sizeof(knownName_));
+        }
+        if (known_) {
+            y += 20;
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kCyan);
+            char kl[52];
+            snprintf(kl, sizeof(kl), "Seen before: %s", knownName_);
+            draw::fitted(g, kl, x, y, static_cast<int16_t>(a.w - 2 * x));
+        }
         const char* ndef = nfc::lastNdef();
         if (ndef[0]) {  // a decoded URL / text from the last NTAG dump
             y += 22;
@@ -296,6 +310,10 @@ private:
     int offset_ = 0;
     char message_[72] = "";
     uint32_t messageAt_ = 0;
+    uint8_t knownUid_[10] = {};  // recognition cache (so the SD is scanned once per card)
+    uint8_t knownLen_ = 0;
+    bool known_ = false;
+    char knownName_[40] = "";
 };
 
 }  // namespace

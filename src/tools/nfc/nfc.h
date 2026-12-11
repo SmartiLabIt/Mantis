@@ -66,4 +66,8 @@ bool readNdef(char* out, size_t size, uint32_t timeoutMs);
 WriteResult writeNdefUri(const char* uri, uint32_t timeoutMs);
 WriteResult writeNdefText(const char* text, uint32_t timeoutMs);
 
+// Recognition: is there already a saved dump of this UID in /mantis/nfc? (The dumps are named by UID.)
+// Fills name with the matching file, if any. False if no SD card or no match.
+bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize);
+
 }  // namespace mantis::nfc

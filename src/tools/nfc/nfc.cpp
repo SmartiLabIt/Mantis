@@ -251,6 +251,37 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
     if (!fp) return DumpResult::NoSd;
     fp.write(g_dump, static_cast<size_t>(n));
     fp.close();
+
+    // A readable .txt report alongside the raw .bin: the identity, then a hex + ASCII table.
+    char txtPath[48];
+    strncpy(txtPath, path, sizeof(txtPath) - 1);
+    txtPath[sizeof(txtPath) - 1] = '\0';
+    if (char* dot = strrchr(txtPath, '.')) strncpy(dot, ".txt", 5);
+    File tf = SD.open(txtPath, FILE_WRITE);
+    if (tf) {
+        char uidbuf[32];
+        formatUid(uid, uidLen, uidbuf, sizeof(uidbuf));
+        tf.print("Mantis NFC dump\r\n");
+        tf.printf("UID:  %s\r\n", uidbuf);
+        tf.printf("Type: %s\r\n", tagTypeName(sak, atqa));
+        tf.printf("SAK:  0x%02X   ATQA: 0x%04X\r\n", sak, atqa);
+        if (g_dumpClassic) tf.printf("Read: %d bytes, %d/16 sectors (default/known keys)\r\n", rd, rd / 64);
+        else tf.printf("Read: %d bytes\r\n", n);
+        if (g_ndef[0]) tf.printf("NDEF: %s\r\n", g_ndef);
+        tf.print("\r\n");
+        for (int off = 0; off < n; off += 16) {
+            tf.printf("%03X  ", off);
+            for (int b = 0; b < 16; ++b) tf.printf("%02X ", g_dump[off + b]);
+            tf.print(" ");
+            for (int b = 0; b < 16; ++b) {
+                const uint8_t v = g_dump[off + b];
+                tf.write((v >= 0x20 && v < 0x7F) ? v : '.');
+            }
+            tf.print("\r\n");
+        }
+        tf.close();
+    }
+
     bytes = n;
     readable = rd;
     MLOGI("nfc", "dumped %d bytes (%d readable) to %s", n, rd, path);
@@ -358,6 +389,35 @@ WriteResult writeNdefText(const char* text, uint32_t timeoutMs) {
     return writeNdef(ndef, len, timeoutMs);
 }
 
+bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize) {
+    if (name && nameSize) name[0] = '\0';
+    if (!sdcard::mounted()) return false;
+    char uidhex[22];
+    int k = 0;
+    for (uint8_t i = 0; i < uidLen && k + 2 < static_cast<int>(sizeof(uidhex)); ++i) {
+        k += snprintf(uidhex + k, sizeof(uidhex) - static_cast<size_t>(k), "%02X", uid[i]);
+    }
+    if (k == 0) return false;
+    File d = SD.open("/mantis/nfc");
+    if (!d || !d.isDirectory()) {
+        if (d) d.close();
+        return false;
+    }
+    bool found = false;
+    for (File f = d.openNextFile(); f && !found; f = d.openNextFile()) {
+        const char* fn = f.name();
+        const char* slash = strrchr(fn, '/');
+        const char* base = slash ? slash + 1 : fn;  // the SD core may give a path or a basename
+        if (strncmp(base, uidhex, static_cast<size_t>(k)) == 0 && strstr(base, ".bin")) {
+            if (name && nameSize) snprintf(name, nameSize, "%s", base);
+            found = true;
+        }
+        f.close();
+    }
+    d.close();
+    return found;
+}
+
 }  // namespace nfc
 
 // ---- console ----------------------------------------------------------------------------------
@@ -444,6 +504,8 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
     out.printf("  UID   %s  (%u bytes)\r\n", uidbuf, c.uidLen);
     out.printf("  type  %s\r\n", nfc::tagTypeName(c.sak, c.atqa));
     out.printf("  SAK 0x%02X  ATQA 0x%04X\r\n", c.sak, c.atqa);
+    char known[40];
+    if (nfc::recognize(c.uid, c.uidLen, known, sizeof(known))) out.printf("  known: dumped before (%s)\r\n", known);
 }
 
 class NfcTool : public Tool {
