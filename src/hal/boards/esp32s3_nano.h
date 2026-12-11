@@ -50,6 +50,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // so the UI shows the nrf24/mousejack tools here; they proxy to the C5 over the link and never
     // drive SPI on the S3 (the driver is skipped when the C5 is available, like the Ethernet tools).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 3, 4, kNoPin},
+    // PN532 NFC on the shared I2C bus (address 0x24), found at run time. IRQ on GPIO 40 (free,
+    // exposed, not strapping): the reader pulls it low when a tag/result is ready, so no polling.
+    {40},
     // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
     // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
     // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first
