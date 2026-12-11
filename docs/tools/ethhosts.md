@@ -17,8 +17,8 @@ address and mask the link was given) and, after a short settle, lists the sender
 frames are built and parsed in lib/MantisCore (`mantis_arp`), with host tests (`test/test_arp`).
 
 The sweep is capped so a large subnet does not take too long; a home /24 (254 addresses) takes a
-couple of seconds. The link is brought up through the [ethernet](ethernet.md) tool - the W5500 shares
-the SD card's SPI bus, so **the card must be unmounted first** (`sd unmount`).
+couple of seconds. The W5500 is on the C5; this tool runs there, driven from the S3 over the link.
+Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
 
 ## Command `ethhosts`
 
@@ -28,13 +28,12 @@ the SD card's SPI bus, so **the card must be unmounted first** (`sd unmount`).
 | `ethhosts scan` | Sweeps the local subnet with ARP and lists the hosts |
 
 ```
-mantis> sd unmount
-  unmounted: the card can be removed
 mantis> eth up
-  got 192.168.1.80
+  bringing the C5's wired link up... (run 'eth' for the result)
 mantis> ethhosts scan
-  sweeping the subnet with ARP...
-  23 hosts on the wire
+  sweeping on the C5... (run 'ethhosts' for the result)
+mantis> ethhosts
+  20 hosts
   192.168.1.1     C8:54:4B:xx:xx:xx
   192.168.1.28    B4:3A:45:xx:xx:xx
   ...

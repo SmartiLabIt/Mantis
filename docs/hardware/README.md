@@ -26,12 +26,20 @@ final schematic.
 | AT24C256 EEPROM, 32 KB | - | I2C | Not used: settings live in the flash of the ESP32 (NVS), files on the SD card |
 | DS1302 real-time clock | - | 3-wire | Not supported: drifts seconds a day and takes three pins; the DS3231 does better on the I2C bus |
 
-## Radio
+## Radio and sensor modules
+
+Listed under **Modules** in the menu. Each becomes a working tool when its chip is wired; until then
+it shows as planned. Most of the radios go on the C5's FSPI bus (see [the C5 board](../boards/esp32c5.md)).
 
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
-| nRF24L01+ with PA and LNA | 2.4 GHz spectrum view: activity on each of 126 channels, **receive only** | SPI | Planned |
-| GPS module | Position of the networks found (wardriving), exact time | UART | Planned, for the dedicated board |
+| GPS (u-blox NEO-6M) | Position for wardriving, exact time; power-save over its TX | UART | **Supported** (on the S3): [gps](../tools/gps.md) |
+| nRF24L01+ with PA and LNA | 2.4 GHz: channel activity, Mousejack on wireless keyboards/mice | SPI | Planned (C5) |
+| PN532 | NFC / RFID: read, write, emulate 13.56 MHz tags | I2C/SPI | Planned |
+| IR receiver (VS1838B, 38 kHz) + IR LED | Capture and replay infrared remotes | GPIO | Planned |
+| CC1101 | Sub-GHz (433/868 MHz): capture and replay remotes and fobs (OOK/FSK) | SPI | Planned (C5) |
+| SX1262 | LoRa: long-range, low-power radio | SPI | Planned (C5) |
+| W5500 | Wired Ethernet | SPI | Planned (moving to the C5) |
 
 ## Utilities
 

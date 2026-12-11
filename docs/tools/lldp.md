@@ -17,8 +17,8 @@ An **unmanaged** switch (a plain home switch or router) sends nothing, so the to
 "listening" - that is the network, not a fault. The frame counter in the status confirms the link is
 live while you wait.
 
-The link comes up through the [ethernet](ethernet.md) tool - the W5500 shares the SD card's SPI bus,
-so **the card must be unmounted first**.
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
+up first with the [ethernet](ethernet.md) tool (`eth up`).
 
 ## Command `lldp`
 

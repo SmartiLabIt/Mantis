@@ -21,8 +21,9 @@ With the link up, the tool runs three passes over the wired interface:
 It records one row per endpoint - the name, a friendly kind label, the IP and the port. The whole scan
 takes about twenty seconds.
 
-The link is brought up through the [ethernet](ethernet.md) tool - the W5500 shares the SD card's SPI
-bus, so **the card must be unmounted first**.
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
+up first with the [ethernet](ethernet.md) tool (`eth up`). Discovery takes about forty seconds; it
+runs on the C5 so the inter-board link stays live while it works.
 
 ## Command `services`
 

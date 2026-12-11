@@ -23,12 +23,11 @@ each), then:
 3. **Heal** (on stop): ARP replies with the real MACs, so the caches correct themselves.
 
 The ARP frames are built in lib/MantisCore (`mantis_arp`), with host tests. The detection side is
-[arpwatch](arpwatch.md). The link comes up through the [ethernet](ethernet.md) tool - the W5500
-shares the SD card's SPI bus, so **the card must be unmounted first**.
+[arpwatch](arpwatch.md). The W5500 is on the C5; this tool runs there, driven from the S3 over the
+link. Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
 
-Capturing the relayed traffic to the SD card is **not** possible here: the W5500 and the SD share the
-SPI bus, so the card is unmounted while Ethernet is up. That is a job for the two-board build, where
-Ethernet and the SD do not share a bus.
+The MITM runs on the C5 while the SD card stays mounted on the S3 — the two boards no longer share a
+bus — so capturing the relayed traffic to the SD card is now possible (on the roadmap).
 
 ## Command `mitm`
 

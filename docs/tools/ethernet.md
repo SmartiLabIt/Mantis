@@ -8,11 +8,11 @@ Nobody else on the ESP32 does wired network tools: this is the first of them.
 
 ## How it works
 
-The W5500 is a wired Ethernet controller on an SPI bus. On the Nano it sits on the SD card's bus
-(the secondary SPI bus) with its own chip-select, so the SD card and the W5500 share the three bus
-lines. Only one of the two can own the bus at a time, though: the SD card is driven by the Arduino
-SPI driver and the W5500 by the ESP-IDF `esp_eth` driver, so the **card must be unmounted before
-the link comes up** (and the link brought down to use the card again). See the wiring below.
+The W5500 is a wired Ethernet controller on an SPI bus. It is on the **ESP32-C5**, on that board's
+own SPI bus (the C5 has no SD card to share it with), so there is nothing to unmount. The S3 has no
+wired interface of its own: this tool, its screen and the other wired tools run **on the C5**, and
+the S3 drives them over the inter-board link — `eth up` on the S3 brings the C5's link up and mirrors
+its state back, so the screen and the `eth` command look the same as if the controller were local.
 
 Mantis brings the controller up through the Arduino `ETH` class, which drives it with the ESP-IDF
 `esp_eth` driver. That makes the wired link a **real network interface** in the TCP/IP stack: DHCP
@@ -24,20 +24,21 @@ controller's MAC address.
 Bringing the link up blocks for a few seconds (install the driver, wait for the cable and DHCP); on
 the screen a **"working"** indicator shows first.
 
-## Wiring (ESP32-S3 Nano)
+## Wiring (ESP32-C5)
 
-| W5500 | Nano GPIO | Note |
-|-------|-----------|------|
-| SCK | 7 | shared with the SD card |
-| MISO (SO) | 5 | shared with the SD card |
-| MOSI (SI) | 6 | shared with the SD card |
-| SCS (CS) | 2 | the W5500's own chip-select |
-| INT | 4 | frame interrupt |
-| RST | 8 | hardware reset |
+| W5500 | C5 GPIO | Note |
+|-------|---------|------|
+| SCK | 9 | shared SPI clock (with the nRF24) |
+| MOSI (SI) | 8 | shared |
+| MISO (SO) | 1 | shared |
+| SCS (CS) | 10 | the W5500's own chip-select |
+| INT | 0 | frame interrupt |
+| RST | 5 | hardware reset |
 | 3V3, GND | 3V3, GND | the W5500 draws more than a bare sensor; use the board's 3V3 |
 
-The pins are in the board profile ([`esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h),
-`ethernet`). On another board, set them there.
+The pins are in the board profile ([`esp32c5.h`](../../src/hal/boards/esp32c5.h), `ethernet`); the
+full pinout and the gotchas (not GPIO 6 — it is the battery ADC) are on the
+[ESP32-C5 board page](../boards/esp32c5.md).
 
 ## Command `eth`
 
@@ -59,22 +60,20 @@ mantis> eth
   DNS     192.168.1.1
 ```
 
-If a card is mounted it prints `unmount the SD card first (shared SPI bus)`: run `sd unmount`, then
-bring the link up. If it prints `W5500 not found (check wiring)`, the controller did not answer on
-the SPI bus: check the chip-select, the bus lines and the 3V3 supply.
+If `eth up` prints `no answer from the C5`, the C5 is not responding on the link (check the link and
+that the C5 is powered). If it prints `W5500 not found`, the controller did not answer on the C5's
+SPI bus: check the chip-select, the bus lines and the 3V3 supply (see the board page).
 
 ## Screen
 
-**Ethernet**, in the **Ethernet** interface. Tap **Connect** to bring the link up (unmount the SD
-card first — they share the bus); the link speed, MAC and the IP info (address, gateway, subnet,
-DNS) then show. **Refresh** re-reads the state (a cable plugged in, a DHCP address arriving);
-**Down** stops the interface and hands the bus back to the SD card.
+**Ethernet**, in the **Ethernet** interface (on the S3). Tap **Connect** to bring the C5's link up;
+the link speed, MAC and the IP info (address, gateway, subnet, DNS) then show. **Refresh** re-reads
+the state (a cable plugged in, a DHCP address arriving); **Down** stops the interface.
 
 ## Notes
 
-The W5500 shares the SPI bus with the SD card, and only one of the two can be up at a time (they use
-different SPI drivers): unmount the card before bringing the link up, and bring the link down to use
-the card again. A board that splits the work across two chips can move Ethernet off this bus. The
-interface is for a network you own or are authorized to use. More wired tools (host and port scan
-over the wire, LLDP, packet capture) build on this one. See
+The W5500 is on the C5 (its own SPI bus, no SD card to share it with), driven from the S3 over the
+link. The interface is for a network you own or are authorized to use. The other wired tools — host
+discovery and port scan over the wire, service discovery, LLDP/CDP, ARP-watch and the targeted ARP
+man-in-the-middle — run on the C5 too and build on this one. See
 [responsible use](../responsible-use.md).
