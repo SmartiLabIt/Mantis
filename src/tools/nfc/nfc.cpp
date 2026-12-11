@@ -118,24 +118,67 @@ bool readOnce(Card& out, uint32_t timeoutMs) {
 
 namespace {
 
-// Dump a MIFARE Classic 1K with the default key (A, then B after the halt a failed auth causes).
-// Unreadable blocks are left as zeros. Returns the byte count; readable is the part that authenticated.
+// Well-known MIFARE Classic keys, tried in order (the factory default first). Many access, transport
+// and NDEF cards use one of these; a sector with an unknown key is left as zeros in the dump.
+const uint8_t kKeys[][6] = {
+    {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},  // factory default
+    {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5},  // MAD / public
+    {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7},  // NDEF public
+    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+    {0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5},
+    {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF},
+    {0x4D, 0x3A, 0x99, 0xC3, 0x51, 0xDD},
+    {0x1A, 0x98, 0x2C, 0x7E, 0x45, 0x9A},
+    {0x71, 0x4C, 0x5C, 0x88, 0x6E, 0x97},
+    {0x58, 0x7E, 0xE5, 0xF9, 0x35, 0x0F},
+    {0xA0, 0x47, 0x8C, 0xC3, 0x90, 0x91},
+    {0x53, 0x3C, 0xB6, 0xC7, 0x23, 0xF6},
+};
+constexpr int kNumKeys = static_cast<int>(sizeof(kKeys) / sizeof(kKeys[0]));
+
+// Dump a MIFARE Classic 1K, trying the key dictionary (A and B) on each sector. A key that just worked
+// is tried first on the next sector (most cards reuse one key). A failed auth halts the card, so each
+// attempt re-selects it. Unreadable sectors are left as zeros. readable is the authenticated bytes.
 int dumpClassic(const uint8_t* uid, uint8_t uidLen, int& readable) {
-    static const uint8_t kDefault[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     int n = 0;
     readable = 0;
-    for (int s = 0; s < 16 && n + 64 <= kDumpMax; ++s) {  // 16 sectors of 4 blocks
+    int lastKey = -1;
+    bool lastB = false;
+    bool gone = false;
+    for (int s = 0; s < 16 && n + 64 <= kDumpMax && !gone; ++s) {  // 16 sectors of 4 blocks
         const uint8_t first = static_cast<uint8_t>(s * 4);
-        uint8_t u[10], ul, sk;
-        uint16_t aq;
-        if (!pn532::readTargetA(u, ul, sk, aq, 400)) break;  // (re)select; stop if the card left
-        bool authed = pn532::mifareAuth(first, false, kDefault, uid, uidLen);
-        if (!authed && pn532::readTargetA(u, ul, sk, aq, 400)) {  // a failed auth halts the card
-            authed = pn532::mifareAuth(first, true, kDefault, uid, uidLen);
+        int foundKey = -1;
+        bool foundB = false;
+        // Candidates: the last working key (cand -1), then every dictionary key as A, then as B.
+        for (int cand = -1; cand < 2 * kNumKeys && foundKey < 0; ++cand) {
+            int ki;
+            bool kb;
+            if (cand == -1) {
+                if (lastKey < 0) continue;
+                ki = lastKey;
+                kb = lastB;
+            } else {
+                ki = cand % kNumKeys;
+                kb = cand >= kNumKeys;
+            }
+            uint8_t u[10], ul, sk;
+            uint16_t aq;
+            if (!pn532::readTargetA(u, ul, sk, aq, 400)) {  // re-select after the previous halt
+                gone = true;
+                break;
+            }
+            if (pn532::mifareAuth(first, kb, kKeys[ki], uid, uidLen)) {
+                foundKey = ki;
+                foundB = kb;
+            }
+        }
+        if (foundKey >= 0) {
+            lastKey = foundKey;
+            lastB = foundB;
         }
         for (int b = 0; b < 4; ++b) {
             uint8_t blk[16] = {0};
-            if (authed && pn532::read16(static_cast<uint8_t>(first + b), blk)) readable += 16;
+            if (foundKey >= 0 && pn532::read16(static_cast<uint8_t>(first + b), blk)) readable += 16;
             memcpy(g_dump + n, blk, 16);
             n += 16;
         }
@@ -179,7 +222,7 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
     } else if (sak == 0x00) {
         n = dumpUltralight(rd);  // Ultralight / NTAG
     } else {
-        n = dumpClassic(uid, uidLen, rd);  // MIFARE Classic (default keys)
+        n = dumpClassic(uid, uidLen, rd);  // MIFARE Classic (key dictionary)
         g_dumpClassic = true;
     }
     g_dumpLen = n;
@@ -234,7 +277,8 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
             case nfc::DumpResult::Empty: out.println("  nothing to dump (a protected ISO 14443-4 card?)"); break;
             case nfc::DumpResult::NoSd: out.println("  no SD card mounted"); break;
             case nfc::DumpResult::Saved:
-                out.printf("  saved %d bytes (%d readable with default keys) to %s\r\n", bytes, readable, path);
+                out.printf("  saved %d bytes (%d readable, %d/16 sectors) to %s\r\n", bytes, readable,
+                           readable / 64, path);
                 break;
         }
         return;
