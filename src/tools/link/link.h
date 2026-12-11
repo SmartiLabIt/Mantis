@@ -144,6 +144,15 @@ void arpwatchClear();
 void mitmStart(const uint8_t victimIp[4]);
 void mitmStop();
 
+// Continuous 2.4 GHz nRF24 tools that run on the C5 (where the radio is) and stream a snapshot ~1x a
+// second into the local tool (the screens render it unchanged). start/stop forward the command; the
+// ingest happens in the link's poll. nrf24 is the channel-activity scanner, mousejack the dongle
+// detector. The C5 keeps the W5500 and the nRF24 off the shared SPI bus at the same time.
+void nrf24Start();
+void nrf24Stop();
+void mousejackStart();
+void mousejackStop();
+
 // Link health for the System screen: pings sent, pongs received, and how long since any frame last
 // arrived from the C5 (everHeard() stays false until the first one).
 uint32_t pingSent();

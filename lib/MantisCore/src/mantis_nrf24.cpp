@@ -15,6 +15,10 @@ void Spectrum::reset() {
     for (int i = 0; i < kChannels; ++i) level_[i] = 0;
 }
 
+void Spectrum::loadLevels(const uint8_t levels[kChannels]) {
+    for (int i = 0; i < kChannels; ++i) level_[i] = levels[i];
+}
+
 void Spectrum::sample(int channel, bool hit) {
     if (channel < 0 || channel >= kChannels || !hit) return;
     const int v = level_[channel] + kHitStep;

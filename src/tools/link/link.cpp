@@ -41,7 +41,9 @@
 #include "tools/link/link.h"
 #include "tools/locate/locate.h"
 #include "tools/monitor/monitor.h"
+#include "tools/mousejack/mousejack.h"
 #include "tools/neighbor/neighbor.h"
+#include "tools/nrf24/nrf24.h"
 #include "tools/probes/probes.h"
 #include "tools/pwnagotchi/pwnagotchi.h"
 #include "tools/services/services.h"
@@ -90,6 +92,10 @@ constexpr uint8_t kCmdNbrStart = 0x24;  // Cmd payload[0]: "listen for LLDP/CDP,
 constexpr uint8_t kCmdNbrStop = 0x25;   // Cmd payload[0]: "stop the LLDP/CDP listen"
 constexpr uint8_t kCmdMitmStart = 0x26; // Cmd: [1..4]=victim IP: "ARP-MITM this host, stream me snapshots"
 constexpr uint8_t kCmdMitmStop = 0x27;  // Cmd payload[0]: "stop the ARP MITM, heal the caches"
+constexpr uint8_t kCmdNrf24Start = 0x28; // Cmd payload[0]: "sweep 2.4 GHz (nRF24 RPD), stream me snapshots"
+constexpr uint8_t kCmdNrf24Stop = 0x29;  // Cmd payload[0]: "stop the 2.4 GHz scanner"
+constexpr uint8_t kCmdMouseStart = 0x2A; // Cmd payload[0]: "detect Mousejack dongles, stream me snapshots"
+constexpr uint8_t kCmdMouseStop = 0x2B;  // Cmd payload[0]: "stop the Mousejack detector"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -113,6 +119,8 @@ bool g_pendingServices = false;  // slave: an async service discovery is running
 uint32_t g_lastArpSend = 0;      // slave: when the arpwatch snapshot was last pushed
 uint32_t g_lastNbrSend = 0;      // slave: when the lldp snapshot was last pushed
 uint32_t g_lastMitmSend = 0;     // slave: when the mitm snapshot was last pushed
+uint32_t g_lastNrf24Send = 0;    // slave: when the 2.4 GHz scanner snapshot was last pushed
+uint32_t g_lastMouseSend = 0;    // slave: when the Mousejack snapshot was last pushed
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 bool g_c5Busy = false;         // a C5 scan/list request is in flight (for the UI spinner)
 uint32_t g_c5BusyUntil = 0;    // safety deadline: clear the busy flag even if an End frame is missed
@@ -481,6 +489,40 @@ void streamMitm() {
     sendFrame(link::MitmSnap, p, sizeof(p));
 }
 
+void streamNrf24() {
+    uint8_t p[1 + 4 + nrf24::kChannels];  // present(1) sweeps(4) level[126]
+    p[0] = nrf24::present() ? 1 : 0;
+    const uint32_t sw = nrf24::sweeps();
+    p[1] = (uint8_t)(sw & 0xFF);
+    p[2] = (uint8_t)(sw >> 8);
+    p[3] = (uint8_t)(sw >> 16);
+    p[4] = (uint8_t)(sw >> 24);
+    const nrf24::Spectrum& s = nrf24::spectrum();
+    for (int c = 0; c < nrf24::kChannels; ++c) p[5 + c] = s.level(c);
+    sendFrame(link::Nrf24Snap, p, sizeof(p));
+}
+
+void streamMouse() {
+    const mousejack::Registry& r = mousejack::registry();
+    int n = r.count();
+    if (n > mousejack::Registry::kMax) n = mousejack::Registry::kMax;
+    uint8_t p[3 + mousejack::Registry::kMax * 9];  // present(1) channel(1) n(1) [addr[5] ch packets(2) maxLen]*n
+    p[0] = mousejack::present() ? 1 : 0;
+    p[1] = mousejack::channel();
+    p[2] = (uint8_t)n;
+    uint8_t k = 3;
+    for (int i = 0; i < n; ++i) {
+        const mousejack::Device& d = r.at(i);
+        memcpy(p + k, d.address, 5);
+        k += 5;
+        p[k++] = d.channel;
+        p[k++] = (uint8_t)(d.packets & 0xFF);
+        p[k++] = (uint8_t)(d.packets >> 8);
+        p[k++] = d.maxLen;
+    }
+    sendFrame(link::MouseSnap, p, k);
+}
+
 // Stream the discovered services to the master and end the list. Called from the loop once the C5's
 // async discovery task has finished, so the link is not frozen for the ~40 s scan.
 void streamServices() {
@@ -611,6 +653,10 @@ void handleCmd(uint8_t cmd) {
         ESP.restart();       // the slave reboots first; the master follows (see restart())
     } else if (cmd == kCmdSleep) {
         MLOGI("link", "deep sleep requested by the master");
+        if (hal::has(hal::CapNrf24)) {  // stop any 2.4 GHz tool so the nRF24 is not left receiving
+            nrf24::stop();              // drops CE (Standby-I) and frees the shared SPI bus
+            mousejack::stop();
+        }
         if (hal::has(hal::CapEthernet)) {  // power the W5500 down before we sleep
             ethernet::down();              // stop the driver and free its SPI
             const int8_t rst = hal::board().ethernet.rst;
@@ -687,6 +733,14 @@ void handleCmd(uint8_t cmd) {
     } else if (cmd == kCmdMitmStop) {
         char st[48];
         arpmitm::stop(st, sizeof(st));
+    } else if (cmd == kCmdNrf24Start) {
+        nrf24::start();  // takes the shared SPI host (brings the W5500 down); streamed by linkPoll
+    } else if (cmd == kCmdNrf24Stop) {
+        nrf24::stop();
+    } else if (cmd == kCmdMouseStart) {
+        mousejack::start();
+    } else if (cmd == kCmdMouseStop) {
+        mousejack::stop();
     }
 }
 
@@ -773,6 +827,14 @@ void linkPoll() {
         if (arpmitm::running() && now - g_lastMitmSend >= 1000) {  // the MITM snapshot ~1x a second
             g_lastMitmSend = now;
             streamMitm();
+        }
+        if (nrf24::running() && now - g_lastNrf24Send >= 1000) {  // the 2.4 GHz scanner snapshot ~1x a second
+            g_lastNrf24Send = now;
+            streamNrf24();
+        }
+        if (mousejack::running() && now - g_lastMouseSend >= 1000) {  // the Mousejack snapshot ~1x a second
+            g_lastMouseSend = now;
+            streamMouse();
         }
         if (g_pendingServices && !services::scanBusy()) {  // the async service discovery finished: stream it
             g_pendingServices = false;
@@ -874,6 +936,33 @@ void linkPoll() {
                     memcpy(&s.toGateway, p + 21, 4);
                     memcpy(&s.toHost, p + 25, 4);
                     arpmitm::ingestSnapshot(p[0] != 0, p + 1, p + 5, p + 11, p + 15, s);
+                }
+            } else if (t == link::Nrf24Snap && l.master) {  // the C5's 2.4 GHz scanner snapshot
+                const uint8_t* p = g_parser.payload();
+                if (g_parser.length() >= 5 + nrf24::kChannels) {
+                    const uint32_t sw = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
+                                        (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
+                    nrf24::ingestSnapshot(p[0] != 0, sw, p + 5);
+                }
+            } else if (t == link::MouseSnap && l.master) {  // the C5's Mousejack snapshot
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 3) {
+                    int n = p[2];
+                    if (n > mousejack::Registry::kMax) n = mousejack::Registry::kMax;
+                    mousejack::Device devs[mousejack::Registry::kMax];
+                    uint8_t k = 3;
+                    int got = 0;
+                    for (int i = 0; i < n && k + 9 <= pn; ++i) {
+                        memcpy(devs[got].address, p + k, 5);
+                        k += 5;
+                        devs[got].channel = p[k++];
+                        devs[got].packets = static_cast<uint16_t>(p[k] | (p[k + 1] << 8));
+                        k += 2;
+                        devs[got].maxLen = p[k++];
+                        ++got;
+                    }
+                    mousejack::ingestSnapshot(p[0] != 0, p[1], devs, got);
                 }
             } else if (t == link::RemoteCmd && !l.master) {
                 static char line[160];  // the slave runs the command and streams its output back
@@ -1492,6 +1581,10 @@ void mitmStart(const uint8_t ip[4]) {
     sendFrame(link::Cmd, p, sizeof(p));
 }
 void mitmStop() { const uint8_t c = kCmdMitmStop; sendFrame(link::Cmd, &c, 1); }
+void nrf24Start() { const uint8_t c = kCmdNrf24Start; sendFrame(link::Cmd, &c, 1); }
+void nrf24Stop() { const uint8_t c = kCmdNrf24Stop; sendFrame(link::Cmd, &c, 1); }
+void mousejackStart() { const uint8_t c = kCmdMouseStart; sendFrame(link::Cmd, &c, 1); }
+void mousejackStop() { const uint8_t c = kCmdMouseStop; sendFrame(link::Cmd, &c, 1); }
 uint32_t pingSent() { return g_pingSent; }
 uint32_t pongRecv() { return g_pongRecv; }
 uint32_t lastRxAgeMs() { return g_lastRx == 0 ? 0 : (millis() - g_lastRx); }

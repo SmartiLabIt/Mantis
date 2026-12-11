@@ -45,15 +45,8 @@ public:
     virtual const char* about() const { return ""; }
 };
 
-class Nrf24Module : public ModulePlaceholder {
-    const char* title() const override { return "nRF24L01+"; }
-    const char* subtitle() const override { return "2.4 GHz transceiver (PA+LNA)"; }
-    const char* icon() const override { return "ap"; }
-    uint16_t order() const override { return 110; }
-    const char* about() const override {
-        return "2.4 GHz channel activity and Mousejack-style tests on wireless keyboards and mice.";
-    }
-};
+// The nRF24L01+ is wired on the C5: its real tools are the "2.4 GHz" scanner (nrf24_screen) and the
+// "Mousejack" detector (mousejack_screen), listed here under Modules. No placeholder for it anymore.
 
 class NfcModule : public ModulePlaceholder {
     const char* title() const override { return "NFC"; }
@@ -102,9 +95,7 @@ class LoraModule : public ModulePlaceholder {
 using mantis::ui::InfraredModule;
 using mantis::ui::LoraModule;
 using mantis::ui::NfcModule;
-using mantis::ui::Nrf24Module;
 using mantis::ui::SubGhzModule;
-MANTIS_SCREEN(Nrf24Module)
 MANTIS_SCREEN(NfcModule)
 MANTIS_SCREEN(InfraredModule)
 MANTIS_SCREEN(SubGhzModule)

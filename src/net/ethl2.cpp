@@ -44,6 +44,12 @@ bool begin() {
     return true;
 }
 
+void reset() {
+    g_installed = false;
+    g_cb = nullptr;
+    g_ctx = nullptr;
+}
+
 void setTap(TapFn cb, void* ctx) {
     g_ctx = ctx;
     g_cb = cb;

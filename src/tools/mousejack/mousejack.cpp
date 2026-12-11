@@ -16,6 +16,7 @@
 #include "core/tool.h"
 #include "drivers/nrf24_radio.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"  // the nRF24 is on the C5: the master drives it over the link
 
 namespace mantis {
 
@@ -75,6 +76,11 @@ void validateAndRecord(const uint8_t* buf, uint8_t channel) {
 }  // namespace
 
 void begin() {
+    if (c5::available()) {  // the radio is on the C5: proxy over the link, ingest the C5's snapshots
+        g_begun = true;
+        g_present = true;  // assume present until a snapshot from the C5 says otherwise
+        return;
+    }
     if (!rad::begin()) return;  // no nRF24 pins on this board
     g_present = rad::present();
     g_begun = true;
@@ -82,8 +88,20 @@ void begin() {
 }
 
 void start() {
-    if (!g_begun || !g_present || g_running) return;
+    if (c5::available()) {  // ask the C5 to listen; it streams the device table back ~1x a second
+        c5::mousejackStart();
+        g_registry.reset();
+        g_channel = 2;
+        g_running = true;
+        return;
+    }
+    if (!g_begun || g_running) return;
     rad::claim(&stop);
+    g_present = rad::present();  // re-probe now we own the bus: the boot probe can miss a slow VCC ramp
+    if (!g_present) {
+        rad::release(&stop);
+        return;
+    }
     g_registry.reset();
     g_channel = 2;
     g_lastHop = millis();
@@ -92,6 +110,11 @@ void start() {
 }
 
 void stop() {
+    if (c5::available()) {
+        c5::mousejackStop();
+        g_running = false;
+        return;
+    }
     if (!g_running) return;
     g_running = false;
     rad::release(&stop);
@@ -99,8 +122,14 @@ void stop() {
 
 bool running() { return g_running; }
 
+void ingestSnapshot(bool present, uint8_t channel, const Device* devs, int n) {
+    g_present = present;
+    g_channel = channel;
+    g_registry.load(devs, n);
+}
+
 void poll() {
-    if (!g_running) return;
+    if (!g_running || c5::available()) return;  // on the master the C5 streams the devices; nothing local
     for (int i = 0; i < kReadsPerPoll; ++i) {
         const uint8_t status = rad::readReg(rad::kStatus);
         if ((status & rad::kStatusRxDr) == 0) break;  // RX FIFO empty
@@ -136,16 +165,16 @@ void cmdMousejack(int argc, const char* const argv[], Output& out, void*) {
         out.println("  nRF24 pins are not assigned on this board (planned on the C5)");
         return;
     }
-    if (!mousejack::present()) {
-        out.println("  no radio on SPI: check CE/CSN wiring and 3.3 V + the decoupling cap");
-        return;
-    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "stop")) {
         mousejack::stop();
         out.println("  stopped");
         return;
     }
-    if (!mousejack::running()) mousejack::start();
+    if (!mousejack::running()) mousejack::start();  // re-probes the radio (on the C5) before we report
+    if (!mousejack::present()) {
+        out.println("  no radio on SPI: check CE/CSN wiring and 3.3 V + the decoupling cap");
+        return;
+    }
     const mousejack::Registry& r = mousejack::registry();
     out.printf("  listening ch %u, %d device(s):\r\n", mousejack::channel(), r.count());
     for (int i = 0; i < r.count(); ++i) {

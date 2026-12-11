@@ -29,6 +29,11 @@ using TapFn = Action (*)(uint8_t* frame, uint32_t len, void* ctx);
 // ready. After this, frames flow normally (pass-through) until a tap is set.
 bool begin();
 
+// Forget the installed hook and the tap, so the next begin() re-installs. Call when the Ethernet
+// driver is torn down (ETH.end): the next bring-up makes a NEW esp_eth handle the old hook is not on,
+// so without this the L2 tools (host sweep, LLDP, ARP watch/MITM) silently stop receiving frames.
+void reset();
+
 // Set or clear (nullptr) the tap callback. Clearing returns the path to transparent pass-through.
 void setTap(TapFn cb, void* ctx);
 
