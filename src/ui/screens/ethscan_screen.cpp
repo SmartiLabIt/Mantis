@@ -1,4 +1,8 @@
-// Mantis - screen "Port scan": a port scan of a host over the wired W5500 link.
+// Mantis - screen "Port scan": a port scan of a host you pick on the wired W5500 link.
+//
+// Two views: a list of the hosts on the wire (from an ARP sweep) that you tap to choose, then the open
+// ports of the chosen host. Both paginate, so every host and every open port is reachable on the
+// device, not only in the console.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -13,6 +17,7 @@
 #include "hal/hal.h"
 #include "mantis_ports.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/ethhosts/ethhosts.h"
 #include "tools/ethscan/ethscan.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -25,67 +30,110 @@ namespace {
 
 constexpr uint32_t kMessageMs = 5000;
 
-// The background job: bring the wired link up if needed and scan the gateway. Runs on the worker
-// task (worker::start), so the UI loop keeps polling the touch screen while it blocks.
-char g_jobStatus[48] = "";
-void ethscanJob() { ethscan::scan(g_jobStatus, sizeof(g_jobStatus)); }
+// Background jobs on the worker task, so the UI loop keeps polling the touch screen while they block.
+char g_status[48] = "";
+uint8_t g_target[4] = {0, 0, 0, 0};
+
+void findHostsJob() {
+    char tmp[48];
+    if (!ethernet::started()) ethernet::up(tmp, sizeof(tmp));  // up() handles the shared SD bus
+    ethhosts::scan(g_status, sizeof(g_status));
+}
+
+void portScanJob() {
+    char tmp[48];
+    if (!ethernet::started()) ethernet::up(tmp, sizeof(tmp));
+    ethscan::scanHost(g_target, g_status, sizeof(g_status));
+}
 
 class EthscanScreen : public Screen {
 public:
     const char* title() const override { return "Port scan"; }
-    const char* subtitle() const override { return "Scan a host on the wire"; }
+    const char* subtitle() const override { return "Pick a host, scan its ports"; }
     uint32_t requiredCaps() const override { return hal::CapEthernet; }
     const char* group() const override { return "Ethernet"; }
     const char* section() const override { return "Scan"; }
     const char* icon() const override { return "lan"; }
     uint16_t order() const override { return 20; }
 
+    void enter() override {
+        hostMode_ = true;
+        list_.reset();
+    }
+
     bool update() override {
-        if (scanning_) {
-            if (worker::consumeDone()) {  // the background scan finished
-                scanning_ = false;
-                snprintf(message_, sizeof(message_), "%s", g_jobStatus);
+        if (sweeping_ || scanning_) {
+            if (worker::consumeDone()) {
+                snprintf(message_, sizeof(message_), "%s", g_status);
                 messageAt_ = millis();
+                if (scanning_) hostMode_ = false;  // show the ports of the host we just scanned
+                sweeping_ = false;
+                scanning_ = false;
+                list_.reset();
             }
-            return true;  // keep the spinner animating, and redraw on completion
+            return true;
         }
         return false;
     }
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
-        if (scanning_) {
-            drawBusy(g, area);
+        if (sweeping_) {
+            drawBusy(g, area, ethernet::started() ? "Sweeping the subnet..." : "Link up and sweeping...",
+                     "ARP sweep - a few seconds");
             return;
         }
-        drawHeader(g);
-        drawBody(g, area);
-        drawFooter(g);
+        if (scanning_) {
+            drawBusy(g, area, "Scanning the host...", "common service ports");
+            return;
+        }
+        if (hostMode_) drawHostList(g);
+        else drawResults(g);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         list_.place(area);
-        if (list_.button(0, 1).contains(x, y)) {  // Scan / Rescan
-            if (worker::start(&ethscanJob)) scanning_ = true;  // runs on the background task
+        if (hostMode_) {
+            const int n = ethhosts::count();
+            if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
+            if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+            if (list_.button(2, 3).contains(x, y)) {  // Find hosts (ARP sweep)
+                if (worker::start(&findHostsJob)) sweeping_ = true;
+                return true;
+            }
+            const int i = list_.hit(x, y, n);  // tap a host to port-scan it
+            if (i >= 0) {
+                memcpy(g_target, ethhosts::at(i).ip, 4);
+                if (worker::start(&portScanJob)) scanning_ = true;
+                return true;
+            }
+            return false;
+        }
+        // Results view.
+        const int n = ethscan::openCount();
+        if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
+        if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (list_.button(2, 3).contains(x, y)) {  // Back to the host list
+            hostMode_ = true;
+            list_.reset();
             return true;
         }
         return false;
     }
 
 private:
-    void drawBusy(Gfx& g, const Rect& area) {
+    void drawBusy(Gfx& g, const Rect& area, const char* line, const char* sub) {
         draw::spinner(g, area.x + area.w / 2, area.y + area.h / 2 - 24, 14, theme::kAccent);
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString(ethernet::started() ? "Scanning the host..." : "Link up and scanning...",
-                     area.x + area.w / 2, area.y + area.h / 2 + 18);
+        g.drawString(line, area.x + area.w / 2, area.y + area.h / 2 + 18);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString("working - just a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
+        g.drawString(sub, area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
-    void drawHeader(Gfx& g) {
+    void drawHeaderLine(Gfx& g, const char* text, bool strong) {
         const Rect& h = list_.header();
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
@@ -94,94 +142,93 @@ private:
             draw::fitted(g, message_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
             return;
         }
-        const ethernet::Link& l = ethernet::link();
-        const bool up = l.started && l.hasIp;
-        g.setTextColor(up ? theme::kText : theme::kTextDim);
-        draw::fitted(g, up ? "On the wire" : "Wired link down", h.x + 8, h.y + h.h / 2,
-                     static_cast<int16_t>(h.w - 16));
+        g.setTextColor(strong ? theme::kText : theme::kTextDim);
+        draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
     }
 
-    void drawBody(Gfx& g, const Rect& area) {
-        const ethernet::Link& l = ethernet::link();
-        const int16_t x = 12;
-        int16_t y = static_cast<int16_t>(list_.header().y + list_.header().h + 8);
-
-        if (!l.started || !l.hasIp) {
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            draw::wrapped(g,
-                          "Tap Scan to bring the wired link up and port-scan the gateway for common "
-                          "services. Unmount the SD card first - it shares the bus. Only a network "
-                          "you own or may test.",
-                          x, y, static_cast<int16_t>(area.w - 2 * x), 18);
-            return;
-        }
-
-        char v[24];
-        snprintf(v, sizeof(v), "%u.%u.%u.%u", l.gw[0], l.gw[1], l.gw[2], l.gw[3]);
-        draw::keyValue(g, x, y, "Gateway", v);
-        y += 22;
-        g.drawFastHLine(x, y, static_cast<int16_t>(area.w - 2 * x), theme::kSeparator);
-        y += 6;
-
-        const uint8_t* t = ethscan::lastTarget();
-        const int n = ethscan::openCount();
-        g.setFont(theme::kFontSmall);
-        g.setTextDatum(lgfx::textdatum_t::top_left);
-        if (t[0] == 0 && t[1] == 0 && t[2] == 0 && t[3] == 0) {
-            g.setTextColor(theme::kTextDim);
-            draw::wrapped(g, "Tap Scan to port-scan the gateway for common services.", x, y,
-                          static_cast<int16_t>(area.w - 2 * x), 18);
-            return;
-        }
-        char head[48];
-        snprintf(head, sizeof(head), "%u.%u.%u.%u: %d open port%s", t[0], t[1], t[2], t[3], n,
-                 n == 1 ? "" : "s");
-        g.setTextColor(n > 0 ? theme::kText : theme::kTextDim);
-        draw::fitted(g, head, x, y, static_cast<int16_t>(area.w - 2 * x));
-        y += 20;
+    void drawHostList(Gfx& g) {
+        const int n = ethhosts::count();
+        list_.clamp(n);
+        char head[32];
+        if (n > 0) snprintf(head, sizeof(head), "%d host%s - tap to scan", n, n == 1 ? "" : "s");
+        else snprintf(head, sizeof(head), "%s", ethernet::started() ? "On the wire" : "Wired link down");
+        drawHeaderLine(g, head, n > 0);
 
         if (n == 0) {
             g.setTextColor(theme::kTextDim);
-            draw::wrapped(g, "No common service ports answered. The host may still be up with other "
-                             "ports, or filtered.",
-                          x, y, static_cast<int16_t>(area.w - 2 * x), 18);
-            return;
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            const Rect r = list_.row(0);
+            draw::wrapped(g,
+                          "Tap 'Find' to list the hosts on the wire (an ARP sweep), then tap one to "
+                          "port-scan it. Unmount the SD card first. Only a network you may test.",
+                          r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
         }
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            const ethhosts::Host& host = ethhosts::at(list_.first() + v);
+            const Rect r = list_.row(v);
+            char ip[16], mac[20];
+            snprintf(ip, sizeof(ip), "%u.%u.%u.%u", host.ip[0], host.ip[1], host.ip[2], host.ip[3]);
+            snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", host.mac[0], host.mac[1],
+                     host.mac[2], host.mac[3], host.mac[4], host.mac[5]);
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kAccent);
+            g.setTextDatum(lgfx::textdatum_t::middle_left);
+            g.drawString(ip, r.x + 8, r.y + r.h / 2);
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::middle_right);
+            g.drawString(mac, static_cast<int16_t>(r.x + r.w - 4), r.y + r.h / 2);
+            g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
+        }
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 3), n > 0 ? "Rescan" : "Find");
+    }
 
-        const int16_t bottom = static_cast<int16_t>(list_.footer().y - 4);
-        const int rowH = 19;
-        int shown = 0;
-        for (int i = 0; i < n; ++i) {
-            if (y + rowH > bottom) {
-                char more[24];
-                snprintf(more, sizeof(more), "... %d more (console)", n - shown);
-                g.setTextColor(theme::kTextDim);
-                draw::fitted(g, more, x, y, static_cast<int16_t>(area.w - 2 * x));
-                break;
-            }
-            const uint16_t p = ethscan::openAt(i);
+    void drawResults(Gfx& g) {
+        const int n = ethscan::openCount();
+        list_.clamp(n);
+        const uint8_t* t = ethscan::lastTarget();
+        char head[48];
+        snprintf(head, sizeof(head), "%u.%u.%u.%u: %d open port%s", t[0], t[1], t[2], t[3], n,
+                 n == 1 ? "" : "s");
+        drawHeaderLine(g, head, n > 0);
+
+        if (n == 0) {
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            const Rect r = list_.row(0);
+            draw::wrapped(g,
+                          "No common service ports answered. The host may be up with other ports, or "
+                          "filtered. Tap Back to pick another host.",
+                          r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
+        }
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            const uint16_t p = ethscan::openAt(list_.first() + v);
+            const Rect r = list_.row(v);
             char num[8];
             snprintf(num, sizeof(num), "%u", p);
             g.setFont(theme::kFontBold);
             g.setTextColor(theme::kAccent);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            g.drawString(num, x, y);
+            g.setTextDatum(lgfx::textdatum_t::middle_left);
+            g.drawString(num, r.x + 8, r.y + r.h / 2);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kText);
-            draw::fitted(g, ports::name(p), x + 60, y, static_cast<int16_t>(area.w - 2 * x - 60));
-            y += rowH;
-            ++shown;
+            g.setTextDatum(lgfx::textdatum_t::middle_left);
+            draw::fitted(g, ports::name(p), static_cast<int16_t>(r.x + 66), r.y + r.h / 2,
+                         static_cast<int16_t>(r.w - 74));
+            g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
         }
-    }
-
-    void drawFooter(Gfx& g) {
-        const bool up = ethernet::started() && ethernet::link().hasIp;
-        draw::button(g, list_.button(0, 1), up && ethscan::lastTarget()[0] ? "Rescan" : "Scan");
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 3), "Back");
     }
 
     ListLayout list_;
+    bool hostMode_ = true;
+    bool sweeping_ = false;
     bool scanning_ = false;
     char message_[80] = "";
     uint32_t messageAt_ = 0;

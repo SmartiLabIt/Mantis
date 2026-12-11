@@ -42,12 +42,15 @@ public:
     const char* icon() const override { return "lan"; }
     uint16_t order() const override { return 15; }
 
+    void enter() override { list_.reset(); }
+
     bool update() override {
         if (scanning_) {
             if (worker::consumeDone()) {
                 scanning_ = false;
                 snprintf(message_, sizeof(message_), "%s", g_jobStatus);
                 messageAt_ = millis();
+                list_.reset();
             }
             return true;
         }
@@ -60,14 +63,15 @@ public:
             drawBusy(g, area);
             return;
         }
-        drawHeader(g);
-        drawBody(g, area);
-        drawFooter(g);
+        drawList(g);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         list_.place(area);
-        if (list_.button(0, 1).contains(x, y)) {
+        const int n = ethhosts::count();
+        if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
+        if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (list_.button(2, 3).contains(x, y)) {
             if (worker::start(&ethhostsJob)) scanning_ = true;
             return true;
         }
@@ -87,76 +91,59 @@ private:
         g.drawString("ARP sweep - a few seconds", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
-    void drawHeader(Gfx& g) {
+    void drawList(Gfx& g) {
+        const int n = ethhosts::count();
+        list_.clamp(n);
         const Rect& h = list_.header();
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
         if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
             g.setTextColor(theme::kAccent);
             draw::fitted(g, message_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
-            return;
-        }
-        const int n = ethhosts::count();
-        char text[32];
-        if (n > 0) {
-            snprintf(text, sizeof(text), "%d host%s on the wire", n, n == 1 ? "" : "s");
-            g.setTextColor(theme::kText);
         } else {
-            snprintf(text, sizeof(text), "%s", ethernet::started() ? "On the wire" : "Wired link down");
-            g.setTextColor(theme::kTextDim);
+            char text[32];
+            if (n > 0) {
+                snprintf(text, sizeof(text), "%d host%s on the wire", n, n == 1 ? "" : "s");
+                g.setTextColor(theme::kText);
+            } else {
+                snprintf(text, sizeof(text), "%s", ethernet::started() ? "On the wire" : "Wired link down");
+                g.setTextColor(theme::kTextDim);
+            }
+            draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
         }
-        draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
-    }
-
-    void drawBody(Gfx& g, const Rect& area) {
-        const int16_t x = 12;
-        int16_t y = static_cast<int16_t>(list_.header().y + list_.header().h + 6);
-        const int n = ethhosts::count();
 
         if (n == 0) {
-            g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
+            const Rect r = list_.row(0);
             draw::wrapped(g,
-                          "Tap Scan to find the hosts on the wired network (an ARP sweep). Unmount "
-                          "the SD card first - it shares the bus. Only a network you own or may test.",
-                          x, y, static_cast<int16_t>(area.w - 2 * x), 18);
-            return;
+                          "Tap Scan to find the hosts on the wired network (an ARP sweep). Unmount the "
+                          "SD card first - it shares the bus. Only a network you own or may test.",
+                          r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
         }
-
-        const int16_t bottom = static_cast<int16_t>(list_.footer().y - 4);
-        const int rowH = 22;
-        int shown = 0;
-        for (int i = 0; i < n; ++i) {
-            if (y + rowH > bottom) {
-                char more[28];
-                snprintf(more, sizeof(more), "... %d more (console)", n - shown);
-                g.setFont(theme::kFontSmall);
-                g.setTextColor(theme::kTextDim);
-                g.setTextDatum(lgfx::textdatum_t::top_left);
-                draw::fitted(g, more, x, y, static_cast<int16_t>(area.w - 2 * x));
-                break;
-            }
-            const ethhosts::Host& h = ethhosts::at(i);
-            char ip[16], mac[20];
-            snprintf(ip, sizeof(ip), "%u.%u.%u.%u", h.ip[0], h.ip[1], h.ip[2], h.ip[3]);
-            snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", h.mac[0], h.mac[1], h.mac[2],
-                     h.mac[3], h.mac[4], h.mac[5]);
-            g.setFont(theme::kFontBold);
-            g.setTextColor(theme::kAccent);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            g.drawString(ip, x, y);
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::top_right);
-            g.drawString(mac, static_cast<int16_t>(area.w - x), y + 1);
-            y += rowH;
-            ++shown;
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            drawRow(g, list_.row(v), ethhosts::at(list_.first() + v));
         }
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 3), n > 0 ? "Rescan" : "Scan");
     }
 
-    void drawFooter(Gfx& g) {
-        draw::button(g, list_.button(0, 1), ethhosts::count() > 0 ? "Rescan" : "Scan");
+    void drawRow(Gfx& g, const Rect& r, const ethhosts::Host& host) {
+        char ip[16], mac[20];
+        snprintf(ip, sizeof(ip), "%u.%u.%u.%u", host.ip[0], host.ip[1], host.ip[2], host.ip[3]);
+        snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", host.mac[0], host.mac[1], host.mac[2],
+                 host.mac[3], host.mac[4], host.mac[5]);
+        g.setFont(theme::kFontBold);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        g.drawString(ip, r.x + 8, r.y + r.h / 2);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::middle_right);
+        g.drawString(mac, static_cast<int16_t>(r.x + r.w - 4), r.y + r.h / 2);
+        g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
     }
 
     ListLayout list_;

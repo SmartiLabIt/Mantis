@@ -41,12 +41,15 @@ public:
     const char* icon() const override { return "lan"; }
     uint16_t order() const override { return 30; }
 
+    void enter() override { list_.reset(); }
+
     bool update() override {
         if (scanning_) {
             if (worker::consumeDone()) {
                 scanning_ = false;
                 snprintf(message_, sizeof(message_), "%s", g_jobStatus);
                 messageAt_ = millis();
+                list_.reset();
             }
             return true;
         }
@@ -59,14 +62,15 @@ public:
             drawBusy(g, area);
             return;
         }
-        drawHeader(g);
-        drawBody(g, area);
-        drawFooter(g);
+        drawList(g);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         list_.place(area);
-        if (list_.button(0, 1).contains(x, y)) {
+        const int n = services::count();
+        if (list_.button(0, 3).contains(x, y)) return list_.page(-1, n);
+        if (list_.button(1, 3).contains(x, y)) return list_.page(+1, n);
+        if (list_.button(2, 3).contains(x, y)) {
             if (worker::start(&servicesJob)) scanning_ = true;
             return true;
         }
@@ -85,80 +89,63 @@ private:
         g.drawString("mDNS, SSDP, NetBIOS", area.x + area.w / 2, area.y + area.h / 2 + 40);
     }
 
-    void drawHeader(Gfx& g) {
+    void drawList(Gfx& g) {
+        const int n = services::count();
+        list_.clamp(n);
         const Rect& h = list_.header();
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
         if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
             g.setTextColor(theme::kAccent);
             draw::fitted(g, message_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
-            return;
-        }
-        const int n = services::count();
-        char text[32];
-        if (n > 0) {
-            snprintf(text, sizeof(text), "%d service%s", n, n == 1 ? "" : "s");
-            g.setTextColor(theme::kText);
         } else {
-            snprintf(text, sizeof(text), "%s", ethernet::started() ? "On the wire" : "Wired link down");
-            g.setTextColor(theme::kTextDim);
+            char text[32];
+            if (n > 0) {
+                snprintf(text, sizeof(text), "%d service%s", n, n == 1 ? "" : "s");
+                g.setTextColor(theme::kText);
+            } else {
+                snprintf(text, sizeof(text), "%s", ethernet::started() ? "On the wire" : "Wired link down");
+                g.setTextColor(theme::kTextDim);
+            }
+            draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
         }
-        draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
-    }
-
-    void drawBody(Gfx& g, const Rect& area) {
-        const int16_t x = 12;
-        int16_t y = static_cast<int16_t>(list_.header().y + list_.header().h + 6);
-        const int n = services::count();
 
         if (n == 0) {
-            g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
+            const Rect r = list_.row(0);
             draw::wrapped(g,
                           "Tap Scan to find the devices on the wired network by what they announce: "
                           "mDNS (web, printers, AirPlay, Chromecast), SSDP/UPnP (TVs, routers) and "
                           "NetBIOS (Windows names). Unmount the SD card first.",
-                          x, y, static_cast<int16_t>(area.w - 2 * x), 18);
-            return;
+                          r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
         }
-
-        const int16_t bottom = static_cast<int16_t>(list_.footer().y - 4);
-        const int rowH = 22;
-        int shown = 0;
-        for (int i = 0; i < n; ++i) {
-            if (y + rowH > bottom) {
-                char more[28];
-                snprintf(more, sizeof(more), "... %d more (console)", n - shown);
-                g.setFont(theme::kFontSmall);
-                g.setTextColor(theme::kTextDim);
-                g.setTextDatum(lgfx::textdatum_t::top_left);
-                draw::fitted(g, more, x, y, static_cast<int16_t>(area.w - 2 * x));
-                break;
-            }
-            const services::Service& s = services::at(i);
-            char ipp[22];
-            snprintf(ipp, sizeof(ipp), "%u.%u.%u.%u", s.ip[0], s.ip[1], s.ip[2], s.ip[3]);
-            g.setFont(theme::kFontBold);
-            g.setTextColor(theme::kAccent);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            g.drawString(s.kind, x, y);
-            const int16_t nameX = static_cast<int16_t>(x + g.textWidth(s.kind) + 8);
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::top_right);
-            g.drawString(ipp, static_cast<int16_t>(area.w - x), y + 1);
-            const int16_t ipLeft = static_cast<int16_t>(area.w - x - g.textWidth(ipp) - 8);
-            g.setTextColor(theme::kText);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            draw::fitted(g, s.name, nameX, y + 1, static_cast<int16_t>(ipLeft - nameX));
-            y += rowH;
-            ++shown;
+        for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
+            drawRow(g, list_.row(v), services::at(list_.first() + v));
         }
+        list_.drawFrame(g, n);
+        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, n));
+        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, n));
+        draw::button(g, list_.button(2, 3), n > 0 ? "Rescan" : "Scan");
     }
 
-    void drawFooter(Gfx& g) {
-        draw::button(g, list_.button(0, 1), services::count() > 0 ? "Rescan" : "Scan");
+    void drawRow(Gfx& g, const Rect& r, const services::Service& s) {
+        char ipp[22];
+        snprintf(ipp, sizeof(ipp), "%u.%u.%u.%u", s.ip[0], s.ip[1], s.ip[2], s.ip[3]);
+        g.setFont(theme::kFontBold);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString(s.kind, r.x + 8, static_cast<int16_t>(r.y + 4));
+        // IP on the right of the top line.
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::top_right);
+        g.drawString(ipp, static_cast<int16_t>(r.x + r.w - 4), static_cast<int16_t>(r.y + 5));
+        // Name on the second line.
+        g.setTextColor(theme::kText);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        draw::fitted(g, s.name, r.x + 8, static_cast<int16_t>(r.y + 20), static_cast<int16_t>(r.w - 16));
+        g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
     }
 
     ListLayout list_;
