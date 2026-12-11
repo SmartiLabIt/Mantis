@@ -17,14 +17,17 @@ display and the stylus of a resistive touch screen; push buttons are optional.
 
 The menu has up to three levels:
 
-1. **Interface** — Wi-Fi, Bluetooth, (Ethernet with the W5500), System — each with an icon and the
-   number of tools it holds.
-2. **Function** — inside an interface, *Scan* (reconnaissance), *Attack*, *Defense*.
+1. **Interface** — Wi-Fi, Bluetooth, Ethernet, Modules, Utilities, System, Power — each with an icon
+   and the number of tools it holds.
+2. **Function** — inside an interface, e.g. *Scan* (reconnaissance), *Attack*, *Defense* under Wi-Fi,
+   or *Settings* and *Storage* under System.
 3. **Tool**.
 
-An interface with a single function (Bluetooth, System) skips the function level and shows its
-tools directly. So the deauth tool is Wi-Fi → Attack → Deauth, and the threat dashboard is
-Wi-Fi → Defense → Threats; when the Ethernet interface arrives it will have the same functions.
+An interface with a single function skips the function level and shows its tools directly. A function
+with a **single tool** opens that tool directly too, so System lists System info, Battery and I2C bus
+as one-tap entries next to its Settings and Storage groups. The deauth tool is Wi-Fi → Attack →
+Deauth, the threat dashboard is Wi-Fi → Defense → Threats, the GPS and the planned radios are under
+Modules, and the Ethernet interface moves to the C5 as that board gains the W5500.
 
 - **Open**: tap an interface, then a function, then a tool.
 - **Back**: the green arrow at the top left goes up one level.
@@ -42,7 +45,7 @@ with "..." only if it is too long.
 | Where | What |
 |-------|------|
 | Left | In the menu: logo and name. In a tool: back arrow and the name of the tool |
-| Right | Time, once it is known ([clock](tools/clock.md)); **SD** when a card is mounted; battery level and icon, `--` without a battery ([power](tools/power.md)) |
+| Right | Time ([clock](tools/clock.md)); a blue **SD-card** icon when a card is mounted; a **GPS** ring (grey = no data, orange = searching, green = fix, with the satellite count); an **S3↔C5 link** arrow (green = up, red = down); the **battery** level, coloured by charge ([power](tools/power.md)) |
 
 The bar is refreshed once a second.
 

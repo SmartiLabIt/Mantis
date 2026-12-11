@@ -19,8 +19,8 @@ and finds little the gateway scan does not. The probe and the port list are shar
 scanner: [`src/net/portscan`](../../src/net/portscan.h) and lib/MantisCore (`mantis_ports`), with
 host tests (`test/test_ports`).
 
-The link is brought up through the [ethernet](ethernet.md) tool. The W5500 shares the SD card's SPI
-bus, so **the card must be unmounted first** (`sd unmount`); the scan refuses otherwise.
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
+up first with the [ethernet](ethernet.md) tool (`eth up`).
 
 ## Command `ethscan`
 
@@ -31,11 +31,11 @@ bus, so **the card must be unmounted first** (`sd unmount`); the scan refuses ot
 | `ethscan scan <ip>` | Port-scans that host (the link must already be up) |
 
 ```
-mantis> sd unmount
-  unmounted: the card can be removed
+mantis> eth up
+  bringing the C5's wired link up... (run 'eth' for the result)
 mantis> ethscan scan
-  bringing the link up if needed and scanning the gateway...
-  7 open ports on 192.168.1.1
+  scanning 192.168.1.1 on the C5... (run 'ethscan' for the result)
+mantis> ethscan
   192.168.1.1: 7 open ports
      21  FTP
      53  DNS

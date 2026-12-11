@@ -1,75 +1,216 @@
 # Serial console
 
 Every Mantis board has a text console on its USB port. It is the way to control Mantis before the
-display arrives, and it stays available afterwards for automation and debugging.
+display arrives, and it stays available afterwards for automation and debugging. The two boards of
+a Mantis unit — the ESP32-S3 (the brain, display, SD and GPS) and the ESP32-C5 (the Wi-Fi radio) —
+each have their own console, and the S3 can run commands on the C5 over the link between them.
 
 ## Opening the console
 
-Connect the board, then:
+Each board is a separate USB device, so each has its own serial port. Connect a board's USB-C to
+the PC with a cable that carries data:
+
+- the ESP32-S3 appears as a USB CDC serial port;
+- the ESP32-C5 appears as a USB-Serial/JTAG serial port.
+
+Both run at **115200 baud, 8 data bits, no parity, 1 stop bit** (8N1).
+
+Find the port name first:
 
 ```sh
-pio device monitor          # 115200 baud
+pio device monitor --list-ports
 ```
 
-Any serial terminal works (PuTTY, screen, minicom, the Arduino serial monitor): 115200 baud,
-8 data bits, no parity, 1 stop bit. Press Enter: the prompt `mantis>` appears.
+On Windows the ports are named `COMx` (Device Manager → Ports also lists them); on Linux they are
+`/dev/ttyACM*`. On the current bench the S3 is `COM9` and the C5 is `COM5` — on another PC the
+numbers differ.
+
+Open the console of the board you want:
+
+```sh
+pio device monitor -p COM9 -b 115200     # the S3
+pio device monitor -p COM5 -b 115200     # the C5
+```
+
+Any serial terminal works (PuTTY, screen, minicom, the Arduino serial monitor), at 115200 8N1.
+Press Enter and the prompt `mantis>` appears. Leave the PlatformIO monitor with `Ctrl+C`.
+
+## Running a command on the C5 from the S3
+
+The boards are joined by a serial link, with the S3 as master and the C5 as slave. From the S3
+console, prefix any command with `c5` to run it on the C5:
+
+```
+mantis> c5 eth probe
+```
+
+The S3 sends the line to the C5, the C5 runs it on its own console, and the output comes back over
+the link. This is how you drive the C5's radios and its W5500 without moving the USB cable to the
+C5. The C5 still has its own direct console on its USB port if you connect to it.
 
 ## Typing commands
 
 - A command is a line of words separated by spaces: `log debug`.
 - Command names are not case-sensitive: `INFO` is the same as `info`.
-- Group words that contain spaces with double quotes: `ssid "My Home Wi-Fi"`.
+- Group words that contain spaces with double quotes: `netscan set "My Home Wi-Fi" secret`.
 - Inside quotes, `\"` is a quote and `\\` a backslash.
 - Backspace deletes the last character. Lines up to 160 characters, at most 12 words.
 - Messages from the log may appear while you type: the line you are typing is not lost.
+- Type `help` for the list on that board, or `help <command>` for one command's arguments.
+
+## Which commands a board has
+
+A tool runs only on a board that has the hardware it needs, and each tool adds its commands only
+when it runs. So the list is not the same on the two boards: `tools` shows which tools the board
+can run, and `help` lists the commands that are actually present. The tables below mark each
+command with the board that has it today:
+
+- **S3 + C5** — present on both boards.
+- **S3** — the S3 only (display, touch, SD card, GPS, I2C or battery).
+- **C5** — reached from the S3 with `c5 ...`, or on the C5's own console.
+
+In the two-board build the C5 does the Wi-Fi work even though the S3 can also run the Wi-Fi tools;
+drive the C5 from the S3 with `c5 ...` or the `c5wifi` / `c5track` / `c5cap` helpers.
 
 ## Built-in commands
 
-| Command | What it does |
-|---------|--------------|
-| `help` | Lists all the commands with a short description |
-| `help <command>` | Shows the arguments and the description of one command |
-| `version` | Firmware version, commit, build date and board |
-| `tools` | Lists the tools, their group and whether this board can run them |
-| `log` | Shows the log level |
-| `log <level>` | Sets the log level: `error`, `warn`, `info` (default) or `debug`; the first letter is enough |
-| `reboot` | Restarts the device |
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `help [command]` | S3 + C5 | List all commands, or explain one | `help eth` |
+| `version` | S3 + C5 | Firmware version, commit, build date, board | `version` |
+| `tools` | S3 + C5 | List the tools and whether this board can run them | `tools` |
+| `log [level]` | S3 + C5 | Show or set the log level: `error`, `warn`, `info`, `debug` (first letter is enough) | `log debug` |
+| `reboot` | S3 + C5 | Restart the device | `reboot` |
 
-Tools add their own commands; each tool page in [tools/](tools/README.md) lists them.
+## System and sensors
 
-| Command | Tool | What it does |
-|---------|------|--------------|
-| `wifi [scan\|start\|stop\|save\|clear\|dwell [ms]]` | [wifiscan](tools/wifiscan.md) | Wi-Fi networks around, passive scan |
-| `stations [scan\|start\|stop\|save\|clear]` | [stations](tools/stations.md) | Wi-Fi client devices around, what they join and look for |
-| `locate <bssid>\|stop` | [locate](tools/locate.md) | Find an access point by its signal |
-| `probes [scan\|start\|stop\|save\|clear]` | [probes](tools/probes.md) | Networks the devices around are looking for |
-| `ble [scan [s]\|start\|stop\|save\|clear]` | [blescan](tools/blescan.md) | Bluetooth LE devices and trackers around, passive scan |
-| `monitor [start [ch]\|stop\|hop\|channel <n>\|alerts\|clear]` | [monitor](tools/monitor.md) | Wi-Fi traffic per channel and attack alerts |
-| `capture [start [ch]\|stop\|snap <bytes>]` | [monitor](tools/monitor.md#capture) | Wi-Fi frames to the SD card, PCAP for Wireshark |
-| `honeypot [start\|stop\|clear]` | [honeypot](tools/honeypot.md) | A decoy access point that logs who connects |
-| `deauth <bssid> [client] [seconds]\|stop` | [deauth](tools/deauth.md) | Deauthentication of one network you own or may test |
-| `handshake <bssid> [kick s]` | [deauth](tools/deauth.md) | Kick the clients and capture the WPA handshake |
-| `info` | [sysinfo](tools/sysinfo.md) | Chip, memory, radios, uptime, time, battery and firmware |
-| `board` | [sysinfo](tools/sysinfo.md) | Board profile: capabilities and reserved pins |
-| `sd [mount\|unmount\|ls\|cat <file>\|get <file>\|format yes\|probe]` | [storage](tools/storage.md) | SD card: information, mount, list, show, send, erase files, check the wiring |
-| `time [set ...\|zones\|zone <n\|TZ>]` | [clock](tools/clock.md) | Date and time: show, set, time zone |
-| `battery [test]` | [power](tools/power.md) | Battery voltage and level; `test` checks the wiring of the divider |
-| `i2c` | [i2c](tools/i2c.md) | Devices on the I2C bus |
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `info` | S3 + C5 | Chip, memory, radios, uptime, time and firmware | `info` |
+| `board` | S3 + C5 | Board profile: capabilities and reserved pins | `board` |
+| `time [set <date> <time> \| set @<unix> \| zones \| zone <n\|TZ>]` | S3 + C5 | Date and time: show, set, time zone | `time set 2026-12-11 20:30:00` |
+| `battery [test]` | S3 | Battery voltage and level; `test` checks the divider wiring | `battery test` |
+| `i2c` | S3 | List the devices on the I2C bus | `i2c` |
+| `totp [add <name> <secret> \| del <name> \| clear]` | S3 + C5 | Two-factor (TOTP) codes from a shared secret | `totp add mail JBSWY3DPEHPK3PXP` |
+| `qr <text>` | S3 | Show a QR code on the screen (URL, Wi-Fi, a note) | `qr https://example.com` |
 
-On boards with a display, the [user interface](ui.md) adds:
+For the time zone string use a POSIX TZ, e.g. `time zone CET-1CEST,M3.5.0,M10.5.0/3`, or `time zones`
+to list the presets and `time zone <n>` to pick one.
 
-| Command | What it does |
-|---------|--------------|
-| `screenshot` | Sends the screen to the PC (read by `tools/screenshot.py`) |
-| `tap <x> <y>` | Simulates a tap on the screen |
-| `splash` | Shows the splash screen again |
-| `bright [0-100]` | Shows or sets the display brightness, in % |
-| `touchcal` | Calibrates the touch screen |
-| `lcd` | Display settings: panel, SPI clock, pins, backlight, touch |
-| `lcd test` | Plain colours, then bars labelled with their colour, until the screen is touched |
-| `lcd id` | Reads the status of the panel: tells whether it receives the commands |
-| `lcd probe` | Finds swapped or unconnected display wires; `reboot` afterwards |
-| `lcd clock <MHz>` | SPI clock of the display, from the next start; `0` for the board default |
+## Wi-Fi
+
+All of these need the 2.4 GHz radio, which both boards have. Saving to a file (`save`) and
+`capture` / `wardrive` need the SD card, so run those on the S3.
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `wifi [scan \| start \| stop \| save \| clear \| dwell [ms]]` | S3 + C5 | Wi-Fi networks around (passive) | `wifi scan` |
+| `stations [scan \| start \| stop \| save \| clear]` | S3 + C5 | Wi-Fi client devices around and what they look for | `stations scan` |
+| `probes [scan \| start \| stop \| save \| clear]` | S3 + C5 | Networks the devices around are looking for | `probes start` |
+| `channels [start \| stop]` | S3 + C5 | 2.4 GHz channel congestion map and best channel | `channels start` |
+| `locate <bssid> \| stop` | S3 + C5 | Find an access point by its signal | `locate AA:BB:CC:DD:EE:FF` |
+| `signal <bssid> \| stop` | S3 + C5 | Watch one access point's signal over time | `signal AA:BB:CC:DD:EE:FF` |
+| `hidden [start [channel] \| stop \| clear]` | S3 + C5 | Reveal the names of hidden networks (receive only) | `hidden start 6` |
+| `wps [start \| stop]` | S3 + C5 | Access points that leave WPS on (passive) | `wps start` |
+| `eviltwin [start \| stop]` | S3 + C5 | Access points that impersonate a network by its name | `eviltwin start` |
+| `honeypot [start \| stop \| clear]` | S3 + C5 | A decoy access point that logs who connects | `honeypot start` |
+| `pwnagotchi [start [channel] \| stop \| clear]` | S3 + C5 | Detect Pwnagotchi units from their beacons | `pwnagotchi start` |
+| `monitor [start [channel] \| stop \| hop \| band <1\|2> \| channel <n> \| alerts \| clear]` | S3 + C5 | Packet monitor and attack detection (receive only) | `monitor start 6` |
+| `capture [start [channel] \| stop \| snap <bytes>]` | S3 | Capture frames to the SD card, PCAP for Wireshark | `capture start 6` |
+| `deauth <bssid> [client] [seconds] \| stop` | S3 + C5 | Deauthentication of one network you own or may test | `deauth AA:BB:CC:DD:EE:FF 10` |
+| `handshake <bssid> [seconds]` | S3 + C5 | Kick the clients of your network and capture the WPA handshake | `handshake AA:BB:CC:DD:EE:FF 15` |
+| `eapol [start [channel] \| stop \| save \| clear]` | S3 + C5 | Sniff WPA handshakes and PMKIDs, save for hashcat | `eapol start 6` |
+| `netscan [net \| set <ssid> <pass> \| join \| scan [ip] \| leave \| forget]` | S3 + C5 | Join your network; link info and a port scan of a host | `netscan set "My Wi-Fi" secret` |
+| `loopmax [ap \| net <ssid> <pass> \| browse \| forget \| clear \| stop]` | S3 + C5 | Find SmartiLab LoopMaxPro devices | `loopmax ap` |
+| `wardrive [stop \| zone ... \| poi [label]]` | S3 | Log access points with GPS position (WiGLE CSV) | `wardrive poi "antenna"` |
+
+## Bluetooth LE
+
+All of these need the BLE radio, which both boards have.
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `ble [scan [seconds] \| start \| stop \| save \| clear]` | S3 + C5 | Bluetooth LE devices and trackers around (passive) | `ble scan 10` |
+| `beacon [start \| stop \| clear]` | S3 + C5 | Decode iBeacon and Eddystone beacons nearby | `beacon start` |
+| `blespam [start \| stop]` | S3 + C5 | Detect BLE advertisement spam floods | `blespam start` |
+| `btlocate <address> \| stop` | S3 + C5 | Find a Bluetooth device by its signal (passive) | `btlocate AA:BB:CC:DD:EE:FF` |
+| `flipper [start \| stop]` | S3 + C5 | Detect Flipper Zero devices over BLE | `flipper start` |
+| `tracker [start \| stop]` | S3 + C5 | Watch for Bluetooth trackers travelling with you | `tracker start` |
+| `gatt <address>` | S3 + C5 | Connect to a BLE device and list its GATT services | `gatt AA:BB:CC:DD:EE:FF` |
+
+## Wired network (W5500 Ethernet)
+
+These need the W5500 controller. Both board profiles still declare a W5500, so the commands appear
+on both consoles, but the module is wired on the C5; run them from the S3 with `c5 ...`. (The S3's
+own W5500 is dismantled — its pins now carry the link and the GPS.) `eth probe` raw-reads the
+chip's VERSIONR register (always `0x04` when the chip answers) and is the first check of the SPI
+wiring; the optional arguments set the SPI clock and how many reads to take in one burst.
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `eth [up \| down \| probe [hz] [count]]` | S3 + C5 | Bring the link up / down, or probe the chip | `c5 eth probe 1000000 12` |
+| `ethhosts [scan]` | S3 + C5 | Discover the hosts on the wired network (ARP sweep) | `c5 ethhosts scan` |
+| `ethscan [scan [ip]]` | S3 + C5 | Port-scan a host over the wire (the gateway by default) | `c5 ethscan scan 192.168.1.1` |
+| `arpwatch [start \| stop \| clear]` | S3 + C5 | Detect an ARP man-in-the-middle on the wire (passive) | `c5 arpwatch start` |
+| `mitm <host-ip> \| stop` | S3 + C5 | Man-in-the-middle one host on your network: relay and heal | `c5 mitm 192.168.1.50` |
+| `lldp [start \| stop]` | S3 + C5 | Which switch and port you are on (LLDP/CDP, passive) | `c5 lldp start` |
+| `services [scan]` | S3 + C5 | Discover devices on the wire (mDNS, SSDP/UPnP, NetBIOS) | `c5 services scan` |
+
+## Radio (nRF24L01+)
+
+Planned on the C5; the commands appear once the module is wired.
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `nrf24 [stop]` | C5 (planned) | Scan 2.4 GHz channel activity (nRF24 RPD) | `c5 nrf24` |
+| `mousejack [stop]` | C5 (planned) | Detect wireless mouse/keyboard dongles (nRF24) | `c5 mousejack` |
+
+## GPS
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `gps [time \| sleep \| wake]` | S3 | Show the GPS fix; `time` sets the clock; `sleep`/`wake` power-save | `gps time` |
+
+## Storage (SD card)
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `sd [mount \| unmount \| ls \| cat <file> \| get <file> \| format yes \| probe]` | S3 | SD card: info, mount, list, show, send, erase, check wiring | `sd ls` |
+
+`sd get <file>` sends a file to the PC, read by `tools/sdget.py`. `sd probe` checks the slot
+wiring when a card will not mount.
+
+## Dual-board link
+
+The link tool runs on both boards; the `c5*` helpers are used from the S3 (master).
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `link [info \| sleep \| wake]` | S3 + C5 | Link status; `info` asks the C5 about itself; `sleep`/`wake` power the C5 | `link info` |
+| `c5 <command...>` | S3 | Run a console command on the C5 over the link | `c5 wifi scan` |
+| `c5wifi` | S3 | Scan Wi-Fi on the C5 and fill the S3's table | `c5wifi` |
+| `c5track <bssid> <ch> \| stop` | S3 | Track an access point's signal on the C5 | `c5track AA:BB:CC:DD:EE:FF 36` |
+| `c5cap [channel] \| stop` | S3 | Capture on the C5, write the PCAP to the S3's SD card | `c5cap 36` |
+
+## Display and user interface
+
+On boards with a display (the S3), the [user interface](ui.md) adds:
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `screenshot` | S3 | Send the screen to the PC (read by `tools/screenshot.py`) | `screenshot` |
+| `tap <x> <y>` | S3 | Simulate a tap on the screen | `tap 120 160` |
+| `screen <name> \| menu` | S3 | Open a tool's screen by name, or the menu | `screen wifi` |
+| `splash` | S3 | Show the splash screen again | `splash` |
+| `bright [0-100]` | S3 | Show or set the display brightness, in % | `bright 60` |
+| `touchcal` | S3 | Calibrate the touch screen | `touchcal` |
+| `lcd [test \| id \| probe \| clock <MHz>]` | S3 | Display check: settings, colours, panel ID, wiring, SPI clock | `lcd test` |
+
+- `lcd` with no argument shows the panel, SPI clock, pins, backlight and touch settings.
+- `lcd test` shows plain colours, then labelled bars, until the screen is touched.
+- `lcd id` reads the panel status, to tell whether it receives commands.
+- `lcd probe` finds swapped or unconnected display wires; `reboot` afterwards.
+- `lcd clock <MHz>` sets the display SPI clock from the next start; `0` restores the board default.
 
 The `lcd` checks are explained on the [display page](hardware/display-2.8-spi.md#checks-from-the-console).
 

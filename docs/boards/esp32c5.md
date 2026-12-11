@@ -6,7 +6,8 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > the Wi-Fi tools — scan, channels, signal, locate, stations, probes, hidden, WPS, monitor, deauth,
 > handshake/EAPOL, evil-twin, honeypot, pwnagotchi, wardrive, loopmax — and streams their results to
 > the S3 over the UART link. It drives no display and holds no SD card; a capture streams to the
-> S3's card. Its own modules (W5500, CC1101, LoRa) on the FSPI bus are planned.
+> S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP); CC1101
+> and LoRa on the same bus are planned.
 
 ## Why the ESP32-C5
 
@@ -24,21 +25,61 @@ neither the RAM nor the 115200-baud link.
 
 ## Pins
 
-| GPIO | Use |
-|------|-----|
+| GPIO (IOxx) | Use |
+|-------------|-----|
 | 24 | Inter-board link **TX** → S3 RX (UART1, 115200, slave) |
 | 23 | Inter-board link **RX** ← S3 TX |
-| 6, 7, 2, 10 | FSPI for the C5's own modules — CLK 6, MOSI 7, MISO 2, CS 10 (**planned**, W5500 / CC1101 / LoRa) |
+| 9 | **SCK** — shared SPI clock (W5500 + nRF24) |
+| 8 | **MOSI** — shared (W5500 + nRF24) |
+| 1 | **MISO** — shared (W5500 + nRF24) |
+| 10 | W5500 **CS** |
+| 0 | W5500 **INT** |
+| 5 | W5500 **RST** |
+| 4 | nRF24 **CSN** |
+| 3 | nRF24 **CE** |
+| 25 | nRF24 **IRQ** (optional) |
 
-Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the FSPI pins
+The W5500 is wired and working on these pins: `SCK 9, MOSI 8, MISO 1, CS 10, INT 0, RST 5`, VCC on
+3V3, two GNDs (one per header side), the module's 5V left unconnected. Verified with VERSIONR = 0x04
+and a DHCP link at 100 Mbps. The nRF24 (and CC1101 / LoRa, planned) share the same SPI bus.
+
+**Do NOT use GPIO 6 as the SPI clock.** It is the chip's native FSPICLK, but on this Waveshare board
+GPIO 6 (= ADC A5) is the battery-ADC pin, tied to the LiPo divider with a 100 nF cap to ground — the
+clock is dead there, and SPI fails with any MOSI/MISO pins. The SPI runs on free GPIOs through the
+matrix instead; keep the clock to a few MHz on dupont wires (1 MHz here). Pins to avoid: **6**
+(battery), **2/3/7/25/26/27/28** (strapping), **11/12** (CH343 UART), **13/14** (USB), **15**
+(PSRAM), **23/24** (the S3 link — RST must not sit on 23). Free for SPI signals: 0, 1, 5, 8, 9, 10.
+
+### nRF24L01+ (planned, next module)
+
+The C5 has one general-purpose SPI bus, so the nRF24 **shares SCK 9, MOSI 8, MISO 1** with the W5500 —
+each has its own chip-select and releases MISO when it is not selected. Only three new pins are needed:
+**CSN 4, CE 3, IRQ 25**. VCC on 3V3 (with the W5500), common GND.
+
+- **CSN 4**: a free pin with an internal pull-up at reset, so the nRF24 stays deselected and does not
+  disturb the W5500 during boot.
+- **CE 3** and **IRQ 25** are strapping pins, but they only set the (unused) SDIO timing at reset, so
+  whatever level they have at reset the board still boots normally. (Strapping pins are only a problem
+  for a signal that must be right at boot, like the SPI clock — not for CE/IRQ.)
+- **IRQ is optional.** The nRF24 tools here (`nrf24` RPD channel scan and `mousejack`) poll the radio,
+  so the IRQ line is not required. Wire only **CSN and CE** at first; add IRQ (IO25) later only if an
+  RX-heavy tool needs it.
+
+Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.
 
 ## Boards
 
 | Board | Pins | Use |
 |-------|------|-----|
+| Waveshare ESP32-C5-WIFI6-KIT-N32R8-U (WROOM-1U, ext. antenna) | Many | The board on the bench: link plus the FSPI modules (W5500, CC1101, LoRa) |
+| ESP32-C5-DevKitC-1 / WROOM-1 | Many | Same, with the on-module PCB antenna |
 | ESP32-C5 "mini" boards | Few | The link and the radio, no extra modules |
-| ESP32-C5-DevKitC-1 / WROOM-1 | Many | The link plus the FSPI modules (W5500, CC1101, LoRa) |
+
+The build target is `esp32-c5-devkitc-1`: the GPIO numbers are the chip's, the same on any C5 board;
+only the header silk-screen differs. On the Waveshare board the FSPI pads are on the RST/BOOT-side
+header: from 3V3 toward the USB — 3V3, RST, IO2, IO3, IO0, IO1, IO6, IO7, IO8, IO9, IO10, IO26, IO25,
+5V, GND, VBAT.
 
 ## Build and flash
 
