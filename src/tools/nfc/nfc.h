@@ -39,4 +39,16 @@ const Card* last();  // the most recent tag, or null
 // Console/one-shot: arm, wait up to timeoutMs for a tag, record and return it. For the nfc command.
 bool readOnce(Card& out, uint32_t timeoutMs);
 
+// Dump the presented tag's data to the SD card: a MIFARE Classic read with the default keys, or an
+// Ultralight/NTAG page read. Waits up to timeoutMs for a tag. Fills path and the byte counts.
+enum class DumpResult { NoTag, Empty, NoSd, Saved };
+DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint32_t timeoutMs);
+
+// The bytes of the last dump, for the on-screen hex/ASCII view. dumpData() is valid for dumpLen()
+// bytes; dumpLen() is 0 until the first dump of the session. dumpIsClassic() marks a 16-byte-block
+// (MIFARE Classic) layout, so the view can label sectors and the key trailer.
+const uint8_t* dumpData();
+int dumpLen();
+bool dumpIsClassic();
+
 }  // namespace mantis::nfc
