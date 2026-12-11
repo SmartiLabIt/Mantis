@@ -48,6 +48,7 @@ const char* knownDevice(uint8_t address) {
         case 0x48: return "ADS1115 ADC, or LM75 temperature";
         case 0x50: case 0x51: case 0x52: case 0x53:
         case 0x54: case 0x55: case 0x56: case 0x57: return "EEPROM (AT24Cxx)";
+        case 0x24: return "PN532 NFC reader";
         case 0x68: return "DS3231 real-time clock (or MPU-6050)";
         case 0x76: case 0x77: return "BME280 / BMP280 pressure sensor";
         default: return "";

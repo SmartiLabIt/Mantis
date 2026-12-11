@@ -39,6 +39,7 @@ inline constexpr BoardDef kEsp32c5 = {
     // ONE SPI host (FSPI): the W5500 and the nRF24 can't both own it, so the Ethernet and the nRF24
     // tools are mutually exclusive on the bus (one frees the host before the other takes it).
     {{SpiHost::Primary, 9, 8, 1}, 3, 4, kNoPin},  // nRF24: SCK9 MOSI8 MISO1 (shared W5500), CE3 CSN4, IRQ poll
+    {kNoPin},  // NFC: none on the C5 (the PN532 is on the S3's I2C bus)
     // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer
     // is kNoPin (the master, not the slave, drives the EN line; the S3's GPIO 9 goes to this board's EN).
     {24, 23, 115200, false, 1, kNoPin},

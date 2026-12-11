@@ -105,6 +105,7 @@ void begin() {
     if (i2c::begin()) {
         g_caps |= CapI2c;
         if (rtc::begin()) g_caps |= CapRtc;  // found at run time, like the PSRAM
+        if (i2c::present(0x24)) g_caps |= CapNfc;  // PN532 NFC reader on the shared I2C bus
     }
 }
 
@@ -150,6 +151,7 @@ void capsToText(uint32_t mask, char* buf, unsigned size) {
         {CapButtons, "buttons"},      {CapBattery, "battery"},      {CapRtc, "RTC"},
         {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"}, {CapI2c, "I2C bus"},
         {CapEthernet, "Ethernet"},    {CapGps, "GPS"},            {CapLink, "board link"},
+        {CapNfc, "NFC"},
     };
     if (size == 0) return;
     buf[0] = '\0';

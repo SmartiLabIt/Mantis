@@ -37,6 +37,7 @@ enum Cap : uint32_t {
     CapEthernet   = 1u << 17,  // wired Ethernet controller (W5500) on an SPI bus
     CapGps        = 1u << 18,  // GPS module (NEO-6M) on a UART
     CapLink       = 1u << 19,  // inter-board link (S3<->C5) on a UART
+    CapNfc        = 1u << 20,  // PN532 NFC reader found on the I2C bus at start
 };
 
 constexpr int8_t kNoPin = -1;
@@ -136,6 +137,13 @@ struct Nrf24Def {
     int8_t irq;
 };
 
+// A PN532 NFC reader on the I2C bus (13.56 MHz). It is found at run time (i2c address 0x24), so CapNfc
+// turns on when it answers - no pins in the profile except the optional `irq`: the PN532 pulls it low
+// when it has a result, so the tool waits on it instead of polling. kNoPin falls back to polling.
+struct NfcDef {
+    int8_t irq;
+};
+
 // The inter-board link (S3 <-> C5) on a UART. `tx` sends to the other board's RX, `rx` receives its
 // TX; `master` true means this board drives the exchange (sends PING), false means it replies (PONG).
 // Pins stay kNoPin until wired, then CapLink turns on. Framing is in lib/MantisCore (mantis_link).
@@ -166,6 +174,7 @@ struct BoardDef {
     EthernetDef ethernet;
     GpsDef gps;
     Nrf24Def nrf24;
+    NfcDef nfc;
     LinkDef link;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;

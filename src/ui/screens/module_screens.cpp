@@ -48,15 +48,8 @@ public:
 // The nRF24L01+ is wired on the C5: its real tools are the "2.4 GHz" scanner (nrf24_screen) and the
 // "Mousejack" detector (mousejack_screen), listed here under Modules. No placeholder for it anymore.
 
-class NfcModule : public ModulePlaceholder {
-    const char* title() const override { return "NFC"; }
-    const char* subtitle() const override { return "Read, write, emulate tags (PN532)"; }
-    const char* icon() const override { return "device"; }
-    uint16_t order() const override { return 120; }
-    const char* about() const override {
-        return "Read, write and emulate 13.56 MHz NFC / RFID tags and cards.";
-    }
-};
+// The PN532 NFC reader is wired on the S3's I2C bus: its real tool is "NFC" (nfc_screen). No
+// placeholder for it anymore.
 
 class InfraredModule : public ModulePlaceholder {
     const char* title() const override { return "Infrared"; }
@@ -94,9 +87,7 @@ class LoraModule : public ModulePlaceholder {
 
 using mantis::ui::InfraredModule;
 using mantis::ui::LoraModule;
-using mantis::ui::NfcModule;
 using mantis::ui::SubGhzModule;
-MANTIS_SCREEN(NfcModule)
 MANTIS_SCREEN(InfraredModule)
 MANTIS_SCREEN(SubGhzModule)
 MANTIS_SCREEN(LoraModule)
