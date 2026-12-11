@@ -108,6 +108,42 @@ const link::PeerInfo& peerInfo();
 bool peerInfoValid();
 uint32_t peerInfoAgeMs();
 
+// Drive the C5's wired Ethernet (W5500) over the link, for the Ethernet screen on the S3: the W5500
+// is on the C5, so the screen asks the C5 to bring the link up/down or refresh it. ethUp/ethDown/
+// ethRefresh send the command; the C5 runs it and replies with its state, cached here. ethStatus()
+// is the last state received; ethStatusMs() is when it arrived (0 = never) - the proxy in the
+// ethernet tool waits on it to change after sending a command.
+void ethUp();
+void ethDown();
+void ethRefresh();
+const link::EthStatus& ethStatus();
+uint32_t ethStatusMs();
+
+// Ask the C5 to ARP-sweep the wired subnet and stream the hosts into the local ethhosts table (the
+// Hosts screen renders them). requestEthHosts() clears the table and sends the command; the C5 runs
+// the sweep (a few seconds) then streams EthHost frames and an EthHostEnd. ethHostsDoneMs() is when
+// the sweep last finished (0 = never) - the proxy in the ethhosts tool waits on it to change.
+void requestEthHosts();
+uint32_t ethHostsDoneMs();
+
+// Ask the C5 to port-scan a wired host (ethscan) or discover services on the wire (services) and
+// stream the results into the local tables the screens render. Same model as requestEthHosts.
+void requestEthScan(const uint8_t ip[4]);
+uint32_t ethScanDoneMs();
+void requestServices();
+uint32_t servicesDoneMs();
+
+// Continuous wired monitors that run on the C5 and stream a snapshot ~1x a second into the local
+// tool (the screens render it unchanged). start/stop forward the command; the ingest happens in the
+// link's poll. arpwatch also has clear(); mitm takes the victim IP.
+void neighborStart();
+void neighborStop();
+void arpwatchStart();
+void arpwatchStop();
+void arpwatchClear();
+void mitmStart(const uint8_t victimIp[4]);
+void mitmStop();
+
 // Link health for the System screen: pings sent, pongs received, and how long since any frame last
 // arrived from the C5 (everHeard() stays false until the first one).
 uint32_t pingSent();

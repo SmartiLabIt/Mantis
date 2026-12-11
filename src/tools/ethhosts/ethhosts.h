@@ -31,4 +31,8 @@ int count();
 const Host& at(int i);
 void clear();
 
+// Add a host to the table (dedup by IP), for the master to ingest the hosts the C5 streams over the
+// link when the W5500 is on the C5. The C5 has already filtered to real hosts in the subnet.
+void ingest(const uint8_t ip[4], const uint8_t mac[6]);
+
 }  // namespace mantis::ethhosts

@@ -12,10 +12,12 @@
 
 #include "core/log.h"
 #include "core/tool.h"
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "mantis_ports.h"
 #include "net/portscan.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master scans there over the link
 
 namespace mantis {
 
@@ -45,7 +47,27 @@ uint16_t openAt(int i) { return (i >= 0 && i < g_openCount) ? g_open[i] : 0; }
 const uint8_t* lastTarget() { return g_target; }
 void clearPorts() { g_openCount = 0; }
 
+void ingestPort(uint16_t port) {
+    if (g_openCount < (int)(sizeof(g_open) / sizeof(g_open[0]))) g_open[g_openCount++] = port;
+}
+
 int scanHost(const uint8_t ip[4], char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: scan there and ingest the ports it streams back
+        if (ip == nullptr || isZero(ip)) {
+            say(status, statusSize, "no host to scan");
+            return -1;
+        }
+        for (int i = 0; i < 4; ++i) g_target[i] = ip[i];
+        const uint32_t prev = c5::ethScanDoneMs();
+        c5::requestEthScan(ip);  // clears the port list, asks the C5 to scan this host
+        const uint32_t t0 = millis();
+        while (c5::ethScanDoneMs() == prev && millis() - t0 < 30000) delay(50);
+        char msg[48];
+        snprintf(msg, sizeof(msg), "%d open port%s on %u.%u.%u.%u", g_openCount,
+                 g_openCount == 1 ? "" : "s", ip[0], ip[1], ip[2], ip[3]);
+        say(status, statusSize, msg);
+        return g_openCount;
+    }
     if (!ethernet::started() || !ethernet::link().hasIp) {
         say(status, statusSize, "bring the wired link up first");
         return -1;
@@ -102,6 +124,10 @@ void printPorts(Output& out) {
     }
 }
 
+uint8_t g_cmdTarget[4] = {};
+char g_cmdStatus[48] = "";
+void scanJob() { ethscan::scanHost(g_cmdTarget, g_cmdStatus, sizeof(g_cmdStatus)); }
+
 void cmdEthscan(int argc, const char* const argv[], Output& out, void*) {
     char status[48];
     if (argc < 2) {
@@ -113,6 +139,26 @@ void cmdEthscan(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (equalsIgnoreCase(argv[1], "scan")) {
+        if (c5::available()) {  // the W5500 is on the C5: scan on the worker so the link poll keeps running
+            uint8_t b[4];
+            if (argc >= 3) {
+                IPAddress ip;
+                if (!ip.fromString(argv[2])) { out.println("  bad IP address"); return; }
+                b[0] = ip[0]; b[1] = ip[1]; b[2] = ip[2]; b[3] = ip[3];
+            } else {
+                if (!ethernet::started() || !ethernet::link().hasIp) {
+                    out.println("  bring the wired link up first: 'eth up'");
+                    return;
+                }
+                memcpy(b, ethernet::link().gw, 4);
+            }
+            memcpy(g_cmdTarget, b, 4);
+            if (worker::start(&scanJob))
+                out.printf("  scanning %u.%u.%u.%u on the C5... (run 'ethscan' for the result)\r\n",
+                           b[0], b[1], b[2], b[3]);
+            else out.println("  busy (a background job is running)");
+            return;
+        }
         int r;
         if (argc >= 3) {
             IPAddress ip;

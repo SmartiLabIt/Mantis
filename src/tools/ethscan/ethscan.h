@@ -34,4 +34,8 @@ uint16_t openAt(int i);
 const uint8_t* lastTarget();  // the host the last scan looked at
 void clearPorts();
 
+// Add an open port to the list, for the master to ingest the ports the C5 streams over the link when
+// the W5500 is on the C5 (scanHost sets the target first).
+void ingestPort(uint16_t port);
+
 }  // namespace mantis::ethscan

@@ -7,6 +7,8 @@
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <errno.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <lwip/sockets.h>
 #include <strings.h>
 
@@ -15,9 +17,11 @@
 
 #include "core/log.h"
 #include "core/tool.h"
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "mantis_netbios.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master discovers there over the link
 
 namespace mantis {
 
@@ -174,21 +178,10 @@ void scanNetbios() {
     ::close(s);
 }
 
-}  // namespace
-
-int count() { return g_count; }
-const Service& at(int i) {
-    static const Service empty = {};
-    return (i >= 0 && i < g_count) ? g_svc[i] : empty;
-}
-void clear() { g_count = 0; }
-
-int scan(char* status, size_t statusSize) {
-    if (!ethernet::started() || !ethernet::link().hasIp) {
-        say(status, statusSize, "bring the wired link up first");
-        return -1;
-    }
-    g_count = 0;
+// The discovery itself (mDNS + SSDP + NetBIOS), ~40 s. The caller clears g_count first. On the C5 it
+// runs on a task (scanTask) so the inter-board link keeps pumping instead of freezing for the scan.
+volatile bool g_scanBusy = false;
+void runScan() {
     MDNS.end();
     MDNS.begin("mantis");
     for (const Query& q : kQueries) {
@@ -200,9 +193,68 @@ int scan(char* status, size_t statusSize) {
         }
     }
     MDNS.end();
-
     scanSsdp();     // UPnP devices (TVs, routers, media servers)
     scanNetbios();  // Windows computer names
+}
+void scanTask(void*) {
+    runScan();
+    g_scanBusy = false;
+    vTaskDelete(nullptr);
+}
+
+}  // namespace
+
+int count() { return g_count; }
+const Service& at(int i) {
+    static const Service empty = {};
+    return (i >= 0 && i < g_count) ? g_svc[i] : empty;
+}
+void clear() { g_count = 0; }
+
+void ingest(const char* name, const char* kind, const uint8_t ip[4], uint16_t port) {
+    for (int i = 0; i < g_count; ++i) {
+        if (g_svc[i].port == port && memcmp(g_svc[i].ip, ip, 4) == 0) return;
+    }
+    if (g_count >= kMax) return;
+    Service& s = g_svc[g_count];
+    strncpy(s.name, (name && name[0]) ? name : "?", sizeof(s.name) - 1);
+    s.name[sizeof(s.name) - 1] = '\0';
+    strncpy(s.kind, (kind && kind[0]) ? kind : "?", sizeof(s.kind) - 1);
+    s.kind[sizeof(s.kind) - 1] = '\0';
+    memcpy(s.ip, ip, 4);
+    s.port = port;
+    ++g_count;
+}
+
+bool scanBusy() { return g_scanBusy; }
+
+void startScan() {  // async discovery on a task, so the C5's inter-board link keeps pumping (~40 s scan)
+    if (g_scanBusy) return;
+    g_count = 0;
+    g_scanBusy = true;
+    if (xTaskCreate(scanTask, "services", 8192, nullptr, 1, nullptr) != pdPASS) {
+        runScan();  // no task could be created: fall back to blocking
+        g_scanBusy = false;
+    }
+}
+
+int scan(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: discover there and ingest the streamed services
+        const uint32_t prev = c5::servicesDoneMs();
+        c5::requestServices();
+        const uint32_t t0 = millis();
+        while (c5::servicesDoneMs() == prev && millis() - t0 < 50000) delay(50);  // mDNS is slow (~40 s)
+        char msg[48];
+        snprintf(msg, sizeof(msg), "%d service%s on the wire", count(), count() == 1 ? "" : "s");
+        say(status, statusSize, msg);
+        return count();
+    }
+    if (!ethernet::started() || !ethernet::link().hasIp) {
+        say(status, statusSize, "bring the wired link up first");
+        return -1;
+    }
+    g_count = 0;
+    runScan();  // blocking discovery (single-board, or the C5 falling back without a task)
 
     char msg[48];
     snprintf(msg, sizeof(msg), "%d service%s on the wire", g_count, g_count == 1 ? "" : "s");
@@ -227,8 +279,16 @@ void printServices(Output& out) {
     }
 }
 
+char g_cmdStatus[48] = "";
+void scanJob() { services::scan(g_cmdStatus, sizeof(g_cmdStatus)); }
+
 void cmdServices(int argc, const char* const argv[], Output& out, void*) {
     if (argc >= 2 && equalsIgnoreCase(argv[1], "scan")) {
+        if (c5::available()) {  // the W5500 is on the C5: discover on the worker so the link poll keeps running
+            if (worker::start(&scanJob)) out.println("  discovering on the C5... (run 'services' for the result)");
+            else out.println("  busy (a background job is running)");
+            return;
+        }
         if (!ethernet::started() || !ethernet::link().hasIp) {
             out.println("  bring the wired link up first: 'eth up' (unmount the SD card first)");
             return;

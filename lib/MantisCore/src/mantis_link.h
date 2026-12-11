@@ -51,6 +51,16 @@ enum Type : uint8_t {
     MonChan = 0x4B,      // slave -> master, the band's channels: count(1) then [channel(1) rate(2)]*count
     MonAlertBegin = 0x4C, // slave -> master, start of the alert list (clears it on the master)
     MonAlert = 0x4D,     // slave -> master, one alert: kind(1) channel(1) mac[6] mac2[6] count(2) ssid...
+    EthInfo = 0x4E,      // slave -> master, the wired-Ethernet status (EthStatus), reply to an eth command
+    EthHost = 0x4F,      // slave -> master, one host from the ARP sweep: ip[4] mac[6]
+    EthHostEnd = 0x50,   // slave -> master, the ARP sweep is complete
+    EthPort = 0x51,      // slave -> master, one open TCP port from a wired port scan: port(2)
+    EthScanEnd = 0x52,   // slave -> master, the wired port scan is complete
+    EthSvc = 0x53,       // slave -> master, one discovered service: ip[4] port(2) kind\0 name\0
+    EthSvcEnd = 0x54,    // slave -> master, the service discovery is complete
+    ArpSnap = 0x55,      // slave -> master, arpwatch snapshot: bindings(2) alertTotal(2) n(1) [ip[4] mac[6] kind]*n
+    NbrSnap = 0x56,      // slave -> master, lldp snapshot: framesSeen(4) has(1) Neighbour(blob)
+    MitmSnap = 0x57,     // slave -> master, mitm snapshot: running(1) victimIp[4] victimMac[6] gwIp[4] gwMac[6] toGw(4) toHost(4)
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -68,6 +78,22 @@ struct PeerInfo {
     uint8_t mac[6];
     uint8_t cores;
     uint8_t caps;         // bit0 = Wi-Fi 2.4, bit1 = Wi-Fi 5, bit2 = BLE
+};
+
+// The slave's wired-Ethernet (W5500) status, sent as an EthInfo frame when the master drives the
+// Ethernet over the link (the Ethernet screen on the S3 brings the C5's link up/down or refreshes
+// it). Mirrors the fields the screen shows; same layout on both boards (same toolchain).
+struct EthStatus {
+    uint8_t started;      // the driver is up
+    uint8_t linkUp;       // a cable is in and the link is up
+    uint8_t hasIp;        // DHCP (or a static address) gave an address
+    uint8_t fullDuplex;
+    uint16_t speedMbps;   // 10 or 100
+    uint8_t ip[4];
+    uint8_t gw[4];
+    uint8_t mask[4];
+    uint8_t dns[4];
+    char mac[18];         // "AA:BB:CC:DD:EE:FF"
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

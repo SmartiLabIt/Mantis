@@ -27,4 +27,8 @@ const lldp::Neighbour& get();
 uint32_t ageMs();                   // time since the last frame, for the "waiting" display
 uint32_t framesSeen();              // frames the capture has seen (confirms the link is live)
 
+// Mirror the C5's LLDP/CDP state (the master ingests the snapshot the C5 streams over the link when
+// the W5500 is on the C5), so the Neighbor screen renders the C5's neighbour unchanged.
+void ingestSnapshot(uint32_t framesSeen, bool has, const lldp::Neighbour& n);
+
 }  // namespace mantis::neighbor

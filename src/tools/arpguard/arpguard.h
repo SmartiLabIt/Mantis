@@ -31,4 +31,9 @@ int alertCount();    // how many alerts have been raised
 int recentAlerts(Alert* out, int max);  // copies the most recent alerts (newest first); returns count
 void clear();
 
+// Mirror the C5's arpwatch state (the master ingests the snapshot the C5 streams over the link when
+// the W5500 is on the C5), so the Threats-style screen renders the C5's state unchanged. alerts[] is
+// newest-first.
+void ingestSnapshot(int bindings, int alertTotal, const Alert* alerts, int n);
+
 }  // namespace mantis::arpguard

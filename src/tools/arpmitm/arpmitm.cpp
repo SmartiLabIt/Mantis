@@ -19,6 +19,7 @@
 #include "mantis_arp.h"
 #include "net/ethl2.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master runs the MITM there over the link
 
 namespace mantis {
 
@@ -148,7 +149,25 @@ const uint8_t* gatewayIp() { return g_gwIp; }
 const uint8_t* gatewayMac() { return g_gwMac; }
 const Stats& stats() { return g_stats; }
 
+void ingestSnapshot(bool running, const uint8_t victimIp[4], const uint8_t victimMac[6],
+                    const uint8_t gwIp[4], const uint8_t gwMac[6], const Stats& s) {
+    g_running = running;
+    memcpy(g_victimIp, victimIp, 4);
+    memcpy(g_victimMac, victimMac, 6);
+    memcpy(g_gwIp, gwIp, 4);
+    memcpy(g_gwMac, gwMac, 6);
+    g_stats = s;
+}
+
 bool start(const uint8_t victimIp[4], char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: run the MITM there; the C5 streams snapshots to us
+        memcpy(g_victimIp, victimIp, 4);
+        g_stats = Stats{};
+        g_running = true;
+        c5::mitmStart(victimIp);
+        say(status, statusSize, "MITM started on the C5");
+        return true;
+    }
     if (g_running) {
         say(status, statusSize, "already running");
         return true;
@@ -204,6 +223,12 @@ bool start(const uint8_t victimIp[4], char* status, size_t statusSize) {
 }
 
 void stop(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: stop the MITM there (it heals the caches)
+        c5::mitmStop();
+        g_running = false;
+        say(status, statusSize, "stopped - caches healed");
+        return;
+    }
     if (!g_running) {
         say(status, statusSize, "not running");
         return;

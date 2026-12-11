@@ -11,6 +11,8 @@
 #include <Arduino.h>
 #include <HardwareSerial.h>
 #include <SD.h>
+#include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -27,15 +29,22 @@
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "mantis_version.h"
+#include "tools/arpguard/arpguard.h"
+#include "tools/arpmitm/arpmitm.h"
 #include "tools/deauth/deauth.h"
 #include "tools/eapol/eapol.h"
+#include "tools/ethernet/ethernet.h"
+#include "tools/ethhosts/ethhosts.h"
+#include "tools/ethscan/ethscan.h"
 #include "tools/hidden/hidden.h"
 #include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
 #include "tools/locate/locate.h"
 #include "tools/monitor/monitor.h"
+#include "tools/neighbor/neighbor.h"
 #include "tools/probes/probes.h"
 #include "tools/pwnagotchi/pwnagotchi.h"
+#include "tools/services/services.h"
 #include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
 #include "tools/wifiscan/wifiscan.h"
@@ -68,6 +77,19 @@ constexpr uint8_t kCmdMonStop = 0x17;   // Cmd payload[0]: "stop the monitor"
 constexpr uint8_t kCmdMonClearAlerts = 0x18;  // Cmd payload[0]: "drop your alert list" (the Clear button)
 constexpr uint8_t kCmdRestart = 0x19;   // Cmd payload[0]: "restart yourself" (dual-board Restart: C5 first)
 constexpr uint8_t kCmdSleep = 0x1A;     // Cmd payload[0]: "deep-sleep yourself" (power off; wake via EN)
+constexpr uint8_t kCmdEthUp = 0x1B;     // Cmd payload[0]: "bring your wired Ethernet up, reply the status"
+constexpr uint8_t kCmdEthDown = 0x1C;   // Cmd payload[0]: "take your wired Ethernet down, reply the status"
+constexpr uint8_t kCmdEthStatus = 0x1D; // Cmd payload[0]: "refresh and reply your wired Ethernet status"
+constexpr uint8_t kCmdEthHosts = 0x1E;  // Cmd payload[0]: "ARP-sweep the wired subnet, stream me the hosts"
+constexpr uint8_t kCmdEthScan = 0x1F;   // Cmd: [1..4]=host IP: "port-scan this host, stream me the open ports"
+constexpr uint8_t kCmdServices = 0x20;  // Cmd payload[0]: "discover services on the wire, stream me them"
+constexpr uint8_t kCmdArpStart = 0x21;  // Cmd payload[0]: "watch for ARP spoofing, stream me snapshots"
+constexpr uint8_t kCmdArpStop = 0x22;   // Cmd payload[0]: "stop the ARP watch"
+constexpr uint8_t kCmdArpClear = 0x23;  // Cmd payload[0]: "clear the ARP watch's alerts and bindings"
+constexpr uint8_t kCmdNbrStart = 0x24;  // Cmd payload[0]: "listen for LLDP/CDP, stream me snapshots"
+constexpr uint8_t kCmdNbrStop = 0x25;   // Cmd payload[0]: "stop the LLDP/CDP listen"
+constexpr uint8_t kCmdMitmStart = 0x26; // Cmd: [1..4]=victim IP: "ARP-MITM this host, stream me snapshots"
+constexpr uint8_t kCmdMitmStop = 0x27;  // Cmd payload[0]: "stop the ARP MITM, heal the caches"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -82,6 +104,15 @@ uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
 link::PeerInfo g_peerInfo {};  // the C5's hardware summary (master side), from the "get info" Resp
 uint32_t g_peerInfoMs = 0;     // when it last arrived (0 = never)
+link::EthStatus g_ethStatus {};  // the C5's wired-Ethernet status (master side), from an EthInfo frame
+uint32_t g_ethStatusMs = 0;      // when it last arrived (0 = never)
+uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
+uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
+uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
+bool g_pendingServices = false;  // slave: an async service discovery is running; stream it when it ends
+uint32_t g_lastArpSend = 0;      // slave: when the arpwatch snapshot was last pushed
+uint32_t g_lastNbrSend = 0;      // slave: when the lldp snapshot was last pushed
+uint32_t g_lastMitmSend = 0;     // slave: when the mitm snapshot was last pushed
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 bool g_c5Busy = false;         // a C5 scan/list request is in flight (for the UI spinner)
 uint32_t g_c5BusyUntil = 0;    // safety deadline: clear the busy flag even if an End frame is missed
@@ -382,6 +413,93 @@ void checkScan() {
     }
 }
 
+// The slave answers an Ethernet command with its current wired-link state (an EthInfo frame): the
+// master mirrors it into its local ethernet::Link so the Ethernet screen renders the C5's W5500.
+void sendEthStatus() {
+    const ethernet::Link& l = ethernet::link();
+    link::EthStatus es{};
+    es.started = l.started ? 1 : 0;
+    es.linkUp = l.linkUp ? 1 : 0;
+    es.hasIp = l.hasIp ? 1 : 0;
+    es.fullDuplex = l.fullDuplex ? 1 : 0;
+    es.speedMbps = l.speedMbps;
+    memcpy(es.ip, l.ip, 4);
+    memcpy(es.gw, l.gw, 4);
+    memcpy(es.mask, l.mask, 4);
+    memcpy(es.dns, l.dns, 4);
+    strncpy(es.mac, l.mac, sizeof(es.mac) - 1);
+    sendFrame(link::EthInfo, reinterpret_cast<const uint8_t*>(&es), sizeof(es));
+}
+
+// While a continuous Ethernet monitor runs on the slave, linkPoll pushes its snapshot ~1x a second;
+// the master ingests it into the local tool, so the monitor's screen renders the C5's state unchanged.
+void streamNeighbor() {
+    uint8_t p[5 + sizeof(lldp::Neighbour)];
+    const uint32_t fs = neighbor::framesSeen();
+    p[0] = (uint8_t)(fs & 0xFF);
+    p[1] = (uint8_t)(fs >> 8);
+    p[2] = (uint8_t)(fs >> 16);
+    p[3] = (uint8_t)(fs >> 24);
+    p[4] = neighbor::has() ? 1 : 0;
+    const lldp::Neighbour& n = neighbor::get();
+    memcpy(p + 5, &n, sizeof(n));
+    sendFrame(link::NbrSnap, p, sizeof(p));
+}
+
+void streamArpGuard() {
+    arpguard::Alert a[8];
+    const int n = arpguard::recentAlerts(a, 8);
+    const int bindings = arpguard::bindingCount();
+    const int total = arpguard::alertCount();
+    uint8_t p[5 + 8 * 11];  // bindings(2) alertTotal(2) n(1) [ip[4] mac[6] kind]*n
+    p[0] = (uint8_t)(bindings & 0xFF);
+    p[1] = (uint8_t)(bindings >> 8);
+    p[2] = (uint8_t)(total & 0xFF);
+    p[3] = (uint8_t)(total >> 8);
+    p[4] = (uint8_t)n;
+    uint8_t k = 5;
+    for (int i = 0; i < n; ++i) {
+        memcpy(p + k, a[i].ip, 4);
+        k += 4;
+        memcpy(p + k, a[i].mac, 6);
+        k += 6;
+        p[k++] = a[i].kind;
+    }
+    sendFrame(link::ArpSnap, p, k);
+}
+
+void streamMitm() {
+    uint8_t p[29];  // running(1) victimIp(4) victimMac(6) gwIp(4) gwMac(6) toGateway(4) toHost(4)
+    p[0] = arpmitm::running() ? 1 : 0;
+    memcpy(p + 1, arpmitm::victimIp(), 4);
+    memcpy(p + 5, arpmitm::victimMac(), 6);
+    memcpy(p + 11, arpmitm::gatewayIp(), 4);
+    memcpy(p + 15, arpmitm::gatewayMac(), 6);
+    const arpmitm::Stats& s = arpmitm::stats();
+    memcpy(p + 21, &s.toGateway, 4);
+    memcpy(p + 25, &s.toHost, 4);
+    sendFrame(link::MitmSnap, p, sizeof(p));
+}
+
+// Stream the discovered services to the master and end the list. Called from the loop once the C5's
+// async discovery task has finished, so the link is not frozen for the ~40 s scan.
+void streamServices() {
+    for (int i = 0; i < services::count(); ++i) {
+        const services::Service& s = services::at(i);
+        uint8_t p[64];  // ip[4] port(2) kind\0 name\0
+        memcpy(p, s.ip, 4);
+        p[4] = (uint8_t)(s.port & 0xFF);
+        p[5] = (uint8_t)(s.port >> 8);
+        uint8_t k = 6;
+        for (const char* c = s.kind; *c && k < 6 + 16; ++c) p[k++] = (uint8_t)*c;
+        p[k++] = 0;
+        for (const char* c = s.name; *c && k < 63; ++c) p[k++] = (uint8_t)*c;
+        p[k++] = 0;
+        sendFrame(link::EthSvc, p, k);
+    }
+    sendFrame(link::EthSvcEnd);
+}
+
 // The slave answers a command. Scans start here (non-blocking) and are streamed by checkScan(); a new
 // scan cancels any one already running, so rapid navigation never queues up on the C5.
 void handleCmd(uint8_t cmd) {
@@ -493,8 +611,82 @@ void handleCmd(uint8_t cmd) {
         ESP.restart();       // the slave reboots first; the master follows (see restart())
     } else if (cmd == kCmdSleep) {
         MLOGI("link", "deep sleep requested by the master");
+        if (hal::has(hal::CapEthernet)) {  // power the W5500 down before we sleep
+            ethernet::down();              // stop the driver and free its SPI
+            const int8_t rst = hal::board().ethernet.rst;
+            const gpio_num_t g = static_cast<gpio_num_t>(rst);
+            if (rst != hal::kNoPin && rtc_gpio_is_valid_gpio(g)) {
+                // Hold RST low through deep sleep on this RTC pad, keeping the W5500 in its lowest
+                // power (reset). The hold clears when the master resets the C5 to wake it.
+                rtc_gpio_init(g);
+                rtc_gpio_set_direction(g, RTC_GPIO_MODE_OUTPUT_ONLY);
+                rtc_gpio_set_level(g, 0);
+                rtc_gpio_hold_en(g);
+            } else if (rst != hal::kNoPin) {
+                pinMode(static_cast<uint8_t>(rst), OUTPUT);
+                digitalWrite(static_cast<uint8_t>(rst), LOW);
+                gpio_hold_en(g);
+            }
+        }
         delay(30);
         esp_deep_sleep_start();  // wakes only when the master pulses this board's EN line (see wake())
+    } else if (cmd == kCmdEthUp) {
+        char st[48];
+        ethernet::up(st, sizeof(st));  // blocks a few seconds for DHCP; the master waits for the reply
+        sendEthStatus();
+    } else if (cmd == kCmdEthDown) {
+        ethernet::down();
+        sendEthStatus();
+    } else if (cmd == kCmdEthStatus) {
+        ethernet::refresh();
+        sendEthStatus();
+    } else if (cmd == kCmdEthHosts) {
+        char st[48];
+        ethhosts::scan(st, sizeof(st));  // blocks a few seconds (the ARP sweep)
+        for (int i = 0; i < ethhosts::count(); ++i) {
+            const ethhosts::Host& h = ethhosts::at(i);
+            uint8_t p[10];
+            memcpy(p, h.ip, 4);
+            memcpy(p + 4, h.mac, 6);
+            sendFrame(link::EthHost, p, sizeof(p));
+        }
+        sendFrame(link::EthHostEnd);
+    } else if (cmd == kCmdEthScan) {
+        const uint8_t* a = g_parser.payload();  // [1..4] = host IP
+        if (g_parser.length() >= 5) {
+            char st[48];
+            ethscan::scanHost(a + 1, st, sizeof(st));  // blocks a few seconds
+            for (int i = 0; i < ethscan::openCount(); ++i) {
+                const uint16_t port = ethscan::openAt(i);
+                uint8_t p[2] = {(uint8_t)(port & 0xFF), (uint8_t)(port >> 8)};
+                sendFrame(link::EthPort, p, sizeof(p));
+            }
+        }
+        sendFrame(link::EthScanEnd);
+    } else if (cmd == kCmdServices) {
+        services::startScan();  // async on a task: the loop streams it when done, so the link stays live
+        g_pendingServices = true;
+    } else if (cmd == kCmdNbrStart) {
+        char st[48];
+        neighbor::start(st, sizeof(st));
+    } else if (cmd == kCmdNbrStop) {
+        neighbor::stop();
+    } else if (cmd == kCmdArpStart) {
+        char st[48];
+        arpguard::start(st, sizeof(st));
+    } else if (cmd == kCmdArpStop) {
+        arpguard::stop();
+    } else if (cmd == kCmdArpClear) {
+        arpguard::clear();
+    } else if (cmd == kCmdMitmStart) {
+        const uint8_t* a = g_parser.payload();  // [1..4] = victim IP
+        if (g_parser.length() >= 5) {
+            char st[48];
+            arpmitm::start(a + 1, st, sizeof(st));
+        }
+    } else if (cmd == kCmdMitmStop) {
+        char st[48];
+        arpmitm::stop(st, sizeof(st));
     }
 }
 
@@ -570,6 +762,22 @@ void linkPoll() {
             g_lastMonAlertSend = now;
             streamMonAlerts();
         }
+        if (neighbor::running() && now - g_lastNbrSend >= 1000) {  // the LLDP/CDP snapshot ~1x a second
+            g_lastNbrSend = now;
+            streamNeighbor();
+        }
+        if (arpguard::running() && now - g_lastArpSend >= 1000) {  // the arpwatch snapshot ~1x a second
+            g_lastArpSend = now;
+            streamArpGuard();
+        }
+        if (arpmitm::running() && now - g_lastMitmSend >= 1000) {  // the MITM snapshot ~1x a second
+            g_lastMitmSend = now;
+            streamMitm();
+        }
+        if (g_pendingServices && !services::scanBusy()) {  // the async service discovery finished: stream it
+            g_pendingServices = false;
+            streamServices();
+        }
         if (deauth::busy() && now - g_lastAttackSend >= 400) {  // deauth/handshake progress ~2x a second
             g_lastAttackSend = now;
             sendAttackStat();
@@ -595,6 +803,77 @@ void linkPoll() {
                 if (g_parser.length() == sizeof(link::PeerInfo)) {  // the C5's hardware summary
                     memcpy(&g_peerInfo, g_parser.payload(), sizeof(g_peerInfo));
                     g_peerInfoMs = now;
+                }
+            } else if (t == link::EthInfo && l.master) {  // the C5's wired-Ethernet status
+                if (g_parser.length() == sizeof(link::EthStatus)) {
+                    memcpy(&g_ethStatus, g_parser.payload(), sizeof(g_ethStatus));
+                    g_ethStatusMs = now;
+                }
+            } else if (t == link::EthHost && l.master) {  // one host from the C5's ARP sweep
+                if (g_parser.length() >= 10) ethhosts::ingest(g_parser.payload(), g_parser.payload() + 4);
+            } else if (t == link::EthHostEnd && l.master) {
+                g_ethHostsDoneMs = now;
+            } else if (t == link::EthPort && l.master) {  // one open port from the C5's port scan
+                if (g_parser.length() >= 2) {
+                    const uint8_t* p = g_parser.payload();
+                    ethscan::ingestPort(static_cast<uint16_t>(p[0] | (p[1] << 8)));
+                }
+            } else if (t == link::EthScanEnd && l.master) {
+                g_ethScanDoneMs = now;
+            } else if (t == link::EthSvc && l.master) {  // one service from the C5's discovery
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 8) {  // ip[4] port(2) kind\0 name\0
+                    char kind[16] = "", name[32] = "";
+                    uint8_t k = 6, j = 0;
+                    while (k < pn && p[k] != 0 && j < 15) kind[j++] = static_cast<char>(p[k++]);
+                    kind[j] = '\0';
+                    if (k < pn) ++k;  // skip the kind's '\0'
+                    j = 0;
+                    while (k < pn && p[k] != 0 && j < 31) name[j++] = static_cast<char>(p[k++]);
+                    name[j] = '\0';
+                    const uint16_t port = static_cast<uint16_t>(p[4] | (p[5] << 8));
+                    services::ingest(name, kind, p, port);
+                }
+            } else if (t == link::EthSvcEnd && l.master) {
+                g_servicesDoneMs = now;
+            } else if (t == link::NbrSnap && l.master) {  // the C5's LLDP/CDP snapshot
+                const uint8_t* p = g_parser.payload();
+                if (g_parser.length() >= 5 + sizeof(lldp::Neighbour)) {
+                    const uint32_t fs = static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+                                        (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+                    lldp::Neighbour n;
+                    memcpy(&n, p + 5, sizeof(n));
+                    neighbor::ingestSnapshot(fs, p[4] != 0, n);
+                }
+            } else if (t == link::ArpSnap && l.master) {  // the C5's arpwatch snapshot
+                const uint8_t* p = g_parser.payload();
+                const uint8_t pn = g_parser.length();
+                if (pn >= 5) {
+                    const int bindings = p[0] | (p[1] << 8);
+                    const int total = p[2] | (p[3] << 8);
+                    int n = p[4];
+                    if (n > 8) n = 8;
+                    arpguard::Alert a[8];
+                    uint8_t k = 5;
+                    int got = 0;
+                    for (int i = 0; i < n && k + 11 <= pn; ++i) {
+                        memcpy(a[got].ip, p + k, 4);
+                        k += 4;
+                        memcpy(a[got].mac, p + k, 6);
+                        k += 6;
+                        a[got].kind = p[k++];
+                        ++got;
+                    }
+                    arpguard::ingestSnapshot(bindings, total, a, got);
+                }
+            } else if (t == link::MitmSnap && l.master) {  // the C5's MITM snapshot
+                const uint8_t* p = g_parser.payload();
+                if (g_parser.length() >= 29) {
+                    arpmitm::Stats s;
+                    memcpy(&s.toGateway, p + 21, 4);
+                    memcpy(&s.toHost, p + 25, 4);
+                    arpmitm::ingestSnapshot(p[0] != 0, p + 1, p + 5, p + 11, p + 15, s);
                 }
             } else if (t == link::RemoteCmd && !l.master) {
                 static char line[160];  // the slave runs the command and streams its output back
@@ -1171,6 +1450,48 @@ void requestInfo() {
 const link::PeerInfo& peerInfo() { return g_peerInfo; }
 bool peerInfoValid() { return g_peerInfoMs != 0; }
 uint32_t peerInfoAgeMs() { return g_peerInfoMs == 0 ? 0 : (millis() - g_peerInfoMs); }
+
+void ethUp() { const uint8_t c = kCmdEthUp; sendFrame(link::Cmd, &c, 1); }
+void ethDown() { const uint8_t c = kCmdEthDown; sendFrame(link::Cmd, &c, 1); }
+void ethRefresh() { const uint8_t c = kCmdEthStatus; sendFrame(link::Cmd, &c, 1); }
+const link::EthStatus& ethStatus() { return g_ethStatus; }
+uint32_t ethStatusMs() { return g_ethStatusMs; }
+
+void requestEthHosts() {
+    ethhosts::clear();  // start fresh; the C5 streams the hosts it finds into our table
+    const uint8_t c = kCmdEthHosts;
+    sendFrame(link::Cmd, &c, 1);
+}
+uint32_t ethHostsDoneMs() { return g_ethHostsDoneMs; }
+
+void requestEthScan(const uint8_t ip[4]) {
+    ethscan::clearPorts();
+    uint8_t p[5];
+    p[0] = kCmdEthScan;
+    memcpy(p + 1, ip, 4);
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+uint32_t ethScanDoneMs() { return g_ethScanDoneMs; }
+
+void requestServices() {
+    services::clear();
+    const uint8_t c = kCmdServices;
+    sendFrame(link::Cmd, &c, 1);
+}
+uint32_t servicesDoneMs() { return g_servicesDoneMs; }
+
+void neighborStart() { const uint8_t c = kCmdNbrStart; sendFrame(link::Cmd, &c, 1); }
+void neighborStop() { const uint8_t c = kCmdNbrStop; sendFrame(link::Cmd, &c, 1); }
+void arpwatchStart() { const uint8_t c = kCmdArpStart; sendFrame(link::Cmd, &c, 1); }
+void arpwatchStop() { const uint8_t c = kCmdArpStop; sendFrame(link::Cmd, &c, 1); }
+void arpwatchClear() { const uint8_t c = kCmdArpClear; sendFrame(link::Cmd, &c, 1); }
+void mitmStart(const uint8_t ip[4]) {
+    uint8_t p[5];
+    p[0] = kCmdMitmStart;
+    memcpy(p + 1, ip, 4);
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+void mitmStop() { const uint8_t c = kCmdMitmStop; sendFrame(link::Cmd, &c, 1); }
 uint32_t pingSent() { return g_pingSent; }
 uint32_t pongRecv() { return g_pongRecv; }
 uint32_t lastRxAgeMs() { return g_lastRx == 0 ? 0 : (millis() - g_lastRx); }
