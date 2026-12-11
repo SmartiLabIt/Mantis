@@ -239,7 +239,7 @@ private:
                 break;
             case nfc::DumpResult::Saved: {
                 const char* name = strrchr(g_dumpPath, '/');
-                snprintf(message_, sizeof(message_), "Saved %d B (%d read) to %s - tap View", g_dumpBytes,
+                snprintf(message_, sizeof(message_), "Saved %d B, %d read to %s - tap View", g_dumpBytes,
                          g_dumpReadable, name ? name + 1 : g_dumpPath);
                 break;
             }
