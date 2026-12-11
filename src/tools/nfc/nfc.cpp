@@ -65,12 +65,19 @@ void begin() {
     if (g_begun) {
         MLOGI("nfc", "PN532 ready (fw 0x%08lX)", static_cast<unsigned long>(pn532::firmwareVersion()));
     } else {
-        MLOGW("nfc", "no PN532 on the I2C bus");
+        MLOGW("nfc", "no PN532 on the I2C bus (will re-probe on use)");
     }
 }
 
+// The boot probe can miss (the reader may not be ready right after a reset). Re-probe on demand so the
+// tool self-heals the next time its screen or command is used.
+bool ensureBegun() {
+    if (!g_begun) g_begun = pn532::begin();
+    return g_begun;
+}
+
 void start() {
-    if (!g_begun || g_running) return;
+    if (!ensureBegun() || g_running) return;
     if (pn532::listen()) g_running = true;
 }
 
@@ -247,6 +254,45 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
     return DumpResult::Saved;
 }
 
+WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs) {
+    written = 0;
+    attempted = 0;
+    if (g_dumpLen == 0 || !g_dumpClassic) return WriteResult::Empty;
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    if ((sak & 0x20) || sak == 0x00) {  // ISO 14443-4 or Ultralight/NTAG: not a Classic target
+        g_dumping = false;
+        return WriteResult::NotClassic;
+    }
+    static const uint8_t key[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    const int sectors = g_dumpLen / 64;
+    bool gone = false;
+    for (int s = 0; s < sectors && !gone; ++s) {
+        const uint8_t first = static_cast<uint8_t>(s * 4);
+        uint8_t u[10], ul, sk;
+        uint16_t aq;
+        if (!pn532::readTargetA(u, ul, sk, aq, 400)) {
+            gone = true;
+            break;
+        }
+        if (!pn532::mifareAuth(first, false, key, uid, uidLen)) continue;  // not a default-key sector
+        for (int b = 0; b < 3; ++b) {           // data blocks only (skip the sector trailer, block 3)
+            const int blk = first + b;
+            if (blk == 0) continue;             // the manufacturer/UID block needs a magic card
+            ++attempted;
+            if (pn532::mifareWrite(static_cast<uint8_t>(blk), g_dump + blk * 16)) ++written;
+        }
+    }
+    g_dumping = false;
+    MLOGI("nfc", "cloned %d/%d blocks", written, attempted);
+    return WriteResult::Done;
+}
+
 }  // namespace nfc
 
 // ---- console ----------------------------------------------------------------------------------
@@ -254,7 +300,7 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
 namespace {
 
 void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
-    if (!nfc::begun()) {
+    if (!nfc::ensureBegun()) {
         out.println("  no PN532 on the I2C bus (check the DIP switches = I2C, and 3.3 V)");
         return;
     }
@@ -283,6 +329,19 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         }
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "clone")) {
+        out.println("  present a BLANK or magic MIFARE Classic to write the last dump (4 s)...");
+        int w = 0, a = 0;
+        switch (nfc::cloneToCard(w, a, 4000)) {
+            case nfc::WriteResult::NoTag: out.println("  no tag"); break;
+            case nfc::WriteResult::Empty: out.println("  no MIFARE Classic dump in memory - dump one first"); break;
+            case nfc::WriteResult::NotClassic: out.println("  not a MIFARE Classic (present a blank/magic Classic)"); break;
+            case nfc::WriteResult::Done:
+                out.printf("  wrote %d/%d data blocks (sectors with the default key)\r\n", w, a);
+                break;
+        }
+        return;
+    }
     out.println("  present a tag to the reader (4 s)...");
     nfc::Card c;
     if (!nfc::readOnce(c, 4000)) {
@@ -305,8 +364,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add(
-            {"nfc", "[list | dump]", "Read a 13.56 MHz tag (UID/type), or dump it to SD", cmdNfc, this});
+        commands.add({"nfc", "[list | dump | clone]", "Read / dump / clone a 13.56 MHz tag (PN532)",
+                      cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

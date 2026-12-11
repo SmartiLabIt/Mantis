@@ -35,6 +35,11 @@ void dumpJob() {
     g_dumpResult = nfc::dumpToSd(g_dumpPath, sizeof(g_dumpPath), g_dumpBytes, g_dumpReadable, 4000);
 }
 
+int g_cloneWritten = 0;
+int g_cloneAttempted = 0;
+nfc::WriteResult g_cloneResult = nfc::WriteResult::NoTag;
+void cloneJob() { g_cloneResult = nfc::cloneToCard(g_cloneWritten, g_cloneAttempted, 4000); }
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
@@ -55,10 +60,13 @@ public:
     void leave() override { nfc::stop(); }
 
     bool update() override {
-        if (dumping_) {
+        if (dumping_ || cloning_) {
             if (worker::consumeDone()) {
+                const bool wasClone = cloning_;
                 dumping_ = false;
-                buildMessage();
+                cloning_ = false;
+                if (wasClone) buildCloneMessage();
+                else buildMessage();
                 messageAt_ = millis();
             }
             return true;
@@ -83,15 +91,17 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_) {
+        if (dumping_ || cloning_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            g.drawString("Dumping to SD...", a.x + a.w / 2, a.y + a.h / 2 + 20);
+            g.drawString(cloning_ ? "Writing to card..." : "Dumping to SD...", a.x + a.w / 2,
+                         a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            g.drawString("hold the tag still", a.x + a.w / 2, a.y + a.h / 2 + 42);
+            g.drawString(cloning_ ? "hold the blank card still" : "hold the tag still", a.x + a.w / 2,
+                         a.y + a.h / 2 + 42);
             return;
         }
         if (viewing_) drawView(g, a);
@@ -117,13 +127,17 @@ public:
             }
             return false;
         }
-        if (list_.button(0, 2).contains(x, y)) {  // Dump to SD
+        if (list_.button(0, 3).contains(x, y)) {  // Dump
             if (worker::start(&dumpJob)) dumping_ = true;
             return true;
         }
-        if (list_.button(1, 2).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
+        if (list_.button(1, 3).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
             viewing_ = true;
             offset_ = 0;
+            return true;
+        }
+        if (list_.button(2, 3).contains(x, y) && nfc::dumpLen() > 0 && nfc::dumpIsClassic()) {  // Write/clone
+            if (worker::start(&cloneJob)) cloning_ = true;
             return true;
         }
         return false;
@@ -153,8 +167,9 @@ private:
                 drawCard(g, a, x, *c);
             }
         }
-        draw::button(g, list_.button(0, 2), "Dump to SD");
-        draw::button(g, list_.button(1, 2), "View", nfc::dumpLen() > 0);
+        draw::button(g, list_.button(0, 3), "Dump");
+        draw::button(g, list_.button(1, 3), "View", nfc::dumpLen() > 0);
+        draw::button(g, list_.button(2, 3), "Write", nfc::dumpLen() > 0 && nfc::dumpIsClassic());
     }
 
     void drawCard(Gfx& g, const Rect& a, int16_t x, const nfc::Card& c) {
@@ -246,9 +261,28 @@ private:
         }
     }
 
+    void buildCloneMessage() {
+        switch (g_cloneResult) {
+            case nfc::WriteResult::NoTag:
+                snprintf(message_, sizeof(message_), "No card - present a blank/magic one and tap again.");
+                break;
+            case nfc::WriteResult::Empty:
+                snprintf(message_, sizeof(message_), "Dump a MIFARE Classic first, then Write.");
+                break;
+            case nfc::WriteResult::NotClassic:
+                snprintf(message_, sizeof(message_), "Present a blank/magic MIFARE Classic to write to.");
+                break;
+            case nfc::WriteResult::Done:
+                snprintf(message_, sizeof(message_), "Wrote %d/%d data blocks to the card.", g_cloneWritten,
+                         g_cloneAttempted);
+                break;
+        }
+    }
+
     ListLayout list_;
     uint32_t lastDraw_ = 0;
     bool dumping_ = false;
+    bool cloning_ = false;
     bool viewing_ = false;
     int offset_ = 0;
     char message_[72] = "";
