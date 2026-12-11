@@ -24,6 +24,10 @@ public:
 
     void reset();
 
+    // Replace every channel's level in one go (0..kLevelMax each). Used to ingest a spectrum snapshot
+    // received whole from the other board over the link, when the radio is on the C5.
+    void loadLevels(const uint8_t levels[kChannels]);
+
     // Record one channel's RPD result for this sweep. A hit raises the channel's level (saturating);
     // a miss leaves it to fade on the next decay(). Out-of-range channels are ignored.
     void sample(int channel, bool hit);

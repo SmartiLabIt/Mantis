@@ -11,6 +11,7 @@
 
 using mantis::mousejack::crc16;
 using mantis::mousejack::crc16Bits;
+using mantis::mousejack::Device;
 using mantis::mousejack::Registry;
 
 void setUp() {}
@@ -75,6 +76,32 @@ void test_registry_full_and_null() {
     TEST_ASSERT_EQUAL_INT(-1, r.record(nullptr, 10, 10));
 }
 
+void test_registry_load_replaces_table() {
+    Registry r;
+    r.reset();
+    uint8_t a[5] = {1, 2, 3, 4, 5};
+    r.record(a, 10, 8);                       // prior content that load() must replace
+
+    Device devs[3] = {};
+    devs[0] = Device{{0xAA, 0xBB, 0xCC, 0xDD, 0xEE}, 20, 7, 12};
+    devs[1] = Device{{0x11, 0x22, 0x33, 0x44, 0x55}, 37, 3, 5};
+    devs[2] = Device{{0x66, 0x77, 0x88, 0x99, 0x00}, 62, 1, 22};
+    r.load(devs, 3);                          // ingest a snapshot (as from the C5 over the link)
+
+    TEST_ASSERT_EQUAL_INT(3, r.count());
+    TEST_ASSERT_EQUAL_UINT8(0xAA, r.at(0).address[0]);
+    TEST_ASSERT_EQUAL_UINT8(20, r.at(0).channel);
+    TEST_ASSERT_EQUAL_UINT16(7, r.at(0).packets);
+    TEST_ASSERT_EQUAL_UINT8(22, r.at(2).maxLen);
+
+    // Loading more than kMax clamps to kMax; loading zero empties the table.
+    Device many[Registry::kMax + 4] = {};
+    r.load(many, Registry::kMax + 4);
+    TEST_ASSERT_EQUAL_INT(Registry::kMax, r.count());
+    r.load(devs, 0);
+    TEST_ASSERT_EQUAL_INT(0, r.count());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_crc_known_vector);
@@ -82,5 +109,6 @@ int main() {
     RUN_TEST(test_registry_add_and_dedupe);
     RUN_TEST(test_registry_distinct_addresses);
     RUN_TEST(test_registry_full_and_null);
+    RUN_TEST(test_registry_load_replaces_table);
     return UNITY_END();
 }

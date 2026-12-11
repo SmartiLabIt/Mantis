@@ -29,4 +29,7 @@ uint8_t channel();               // the channel currently listened on
 
 const Registry& registry();      // the dongles seen
 
+// Master side: load a device-table snapshot received from the C5 (where the radio is) over the link.
+void ingestSnapshot(bool present, uint8_t channel, const Device* devs, int n);
+
 }  // namespace mantis::mousejack

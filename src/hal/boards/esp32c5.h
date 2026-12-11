@@ -33,7 +33,12 @@ inline constexpr BoardDef kEsp32c5 = {
     // 15 (PSRAM), 23/24 (the S3 link). Keep the clock low on dupont wires (1 MHz).
     {EthPhy::W5500, {SpiHost::Primary, 9, 8, 1}, 10, 0, 5, 1000000},  // SCK9 MOSI8 MISO1 CS10 INT0 RST5
     {kNoPin, kNoPin, 9600},                                                // GPS: pins set when wired
-    {{SpiHost::Primary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},   // nRF24: pins set when wired
+    // nRF24L01+: shares the W5500's SPI bus (SCK 9, MOSI 8, MISO 1) with its own chip-select. CE 3,
+    // CSN 4; IRQ not wired (the nrf24 and mousejack tools poll). CSN 4 is free; CE 3 is a strapping
+    // pin but only affects the unused SDIO sampling edge, so any level at reset is fine. The C5 has
+    // ONE SPI host (FSPI): the W5500 and the nRF24 can't both own it, so the Ethernet and the nRF24
+    // tools are mutually exclusive on the bus (one frees the host before the other takes it).
+    {{SpiHost::Primary, 9, 8, 1}, 3, 4, kNoPin},  // nRF24: SCK9 MOSI8 MISO1 (shared W5500), CE3 CSN4, IRQ poll
     // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer
     // is kNoPin (the master, not the slave, drives the EN line; the S3's GPIO 9 goes to this board's EN).
     {24, 23, 115200, false, 1, kNoPin},

@@ -11,10 +11,13 @@
 
 #include <Arduino.h>
 
+#include <cstdlib>
+
 #include "core/log.h"
 #include "core/tool.h"
 #include "drivers/nrf24_radio.h"
 #include "hal/hal.h"
+#include "tools/link/link.h"  // the nRF24 is on the C5: the master drives it over the link
 
 namespace mantis {
 
@@ -59,6 +62,11 @@ bool measure(uint8_t channel) {
 }  // namespace
 
 void begin() {
+    if (c5::available()) {  // the radio is on the C5: proxy over the link, ingest the C5's snapshots
+        g_begun = true;
+        g_present = true;  // assume present until a snapshot from the C5 says otherwise
+        return;
+    }
     if (!rad::begin()) return;  // no nRF24 pins on this board
     g_present = rad::present();
     g_begun = true;
@@ -66,8 +74,20 @@ void begin() {
 }
 
 void start() {
-    if (!g_begun || !g_present || g_running) return;
+    if (c5::available()) {  // ask the C5 to sweep; it streams the spectrum back ~1x a second
+        c5::nrf24Start();
+        g_spectrum.reset();
+        g_sweeps = 0;
+        g_running = true;
+        return;
+    }
+    if (!g_begun || g_running) return;
     rad::claim(&stop);
+    g_present = rad::present();  // re-probe now we own the bus: the boot probe can miss a slow VCC ramp
+    if (!g_present) {
+        rad::release(&stop);
+        return;
+    }
     radioInit();
     g_spectrum.reset();
     g_cursor = 0;
@@ -76,6 +96,11 @@ void start() {
 }
 
 void stop() {
+    if (c5::available()) {
+        c5::nrf24Stop();
+        g_running = false;
+        return;
+    }
     if (!g_running) return;
     g_running = false;
     rad::release(&stop);
@@ -83,8 +108,14 @@ void stop() {
 
 bool running() { return g_running; }
 
+void ingestSnapshot(bool present, uint32_t sweeps, const uint8_t* levels) {
+    g_present = present;
+    g_sweeps = sweeps;
+    g_spectrum.loadLevels(levels);
+}
+
 void poll() {
-    if (!g_running) return;
+    if (!g_running || c5::available()) return;  // on the master the C5 streams the spectrum; nothing local
     for (int i = 0; i < kChansPerSweepStep; ++i) {
         const bool hit = measure(static_cast<uint8_t>(g_cursor));
         g_spectrum.sample(g_cursor, hit);
@@ -107,13 +138,45 @@ const Spectrum& spectrum() { return g_spectrum; }
 
 namespace {
 
+namespace rad = ::mantis::nrf24radio;
+
+// Raw register read-back, repeated, bypassing the cached boot probe. RF_CH is written then read back
+// (0x4C means the read path works); STATUS and CONFIG are dumped too. Claims the bus first, which
+// deselects the W5500 on the shared SPI host. Local only (the radio is on the C5: use 'c5 nrf24 probe').
+void probeRadio(Output& out, int count) {
+    if (count < 1) count = 1;
+    if (count > 32) count = 32;
+    nrf24::stop();
+    rad::claim(&nrf24::stop);  // take the shared bus (brings the W5500 down / deselects its CS)
+    int good = 0;
+    for (int i = 0; i < count; ++i) {
+        rad::writeReg(rad::kRfCh, 0x4C);
+        const uint8_t rb = rad::readReg(rad::kRfCh);
+        const uint8_t status = rad::command(0xFF);  // NOP -> STATUS
+        const uint8_t config = rad::readReg(rad::kConfig);
+        if (rb == 0x4C) ++good;
+        out.printf("  [%d] RF_CH=0x%02X status=0x%02X config=0x%02X %s\r\n", i, rb, status, config,
+                   rb == 0x4C ? "OK" : "--");
+    }
+    rad::writeReg(rad::kRfCh, 0x00);
+    rad::release(&nrf24::stop);
+    out.printf("  %d/%d read-backs matched\r\n", good, count);
+    if (good == count) out.println("  -> nRF24 responds: SPI and power are solid");
+    else if (good == 0) out.println("  -> no response on SPI (CSN 4, CE 3, 3.3 V)");
+    else out.println("  -> intermittent: signal integrity / add a decoupling cap on VCC");
+}
+
 void cmdNrf24(int argc, const char* const argv[], Output& out, void*) {
     if (!nrf24::begun()) {
         out.println("  nRF24 pins are not assigned on this board (planned on the C5)");
         return;
     }
-    if (!nrf24::present()) {
-        out.println("  no radio on SPI: check CE/CSN wiring and 3.3 V + the decoupling cap");
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "probe")) {
+        if (c5::available()) {
+            out.println("  the nRF24 is on the C5: run 'c5 nrf24 probe'");
+            return;
+        }
+        probeRadio(out, (argc >= 3) ? static_cast<int>(strtol(argv[2], nullptr, 10)) : 8);
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "stop")) {
@@ -121,7 +184,12 @@ void cmdNrf24(int argc, const char* const argv[], Output& out, void*) {
         out.println("  stopped");
         return;
     }
-    if (!nrf24::running()) nrf24::start();
+    if (!nrf24::running()) nrf24::start();  // re-probes the radio (on the C5) before we report
+    if (!nrf24::present()) {
+        out.println("  no radio on SPI: check CE/CSN wiring and 3.3 V + the decoupling cap");
+        out.println("  ('nrf24 probe [n]' re-tests the SPI read-back directly)");
+        return;
+    }
     const nrf24::Spectrum& s = nrf24::spectrum();
     const int peak = s.peakChannel();
     out.printf("  sweeps %u, active channels %d\r\n", static_cast<unsigned>(nrf24::sweeps()),
@@ -145,7 +213,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nrf24::begin();
-        commands.add({"nrf24", "[stop]", "Scan 2.4 GHz channel activity (nRF24 RPD)", cmdNrf24, this});
+        commands.add(
+            {"nrf24", "[stop | probe [n]]", "Scan 2.4 GHz channel activity (nRF24 RPD)", cmdNrf24, this});
     }
     void loop() override { nrf24::poll(); }
 };

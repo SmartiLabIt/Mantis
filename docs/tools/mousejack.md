@@ -1,7 +1,10 @@
 # mousejack - wireless mouse/keyboard dongle detector
 
 Detects the 2.4 GHz nRF24 dongles of wireless mice and keyboards (Logitech, Microsoft and others)
-nearby. Needs an nRF24L01+ on SPI. **Passive**: it listens and lists, it does not inject. Source:
+nearby. Needs an nRF24L01+ on SPI. **Passive**: it listens and lists, it does not inject. On Mantis the
+radio is on the ESP32-C5, which shares its single SPI host with the W5500 (see [Notes](#notes)); the
+tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
+device table unchanged. Source:
 [`src/tools/mousejack/`](../../src/tools/mousejack/); the packet validation and the device table are
 in [`lib/MantisCore/src/mantis_mousejack`](../../lib/MantisCore/src/), with host tests
 ([`test/test_mousejack`](../../test/test_mousejack/)); the radio access is shared with the
@@ -40,4 +43,11 @@ dongle with its address, channel and packet count. The capture runs while the sc
 Detection only - it reports that a dongle is present and active, it does not read the keystrokes or
 inject any. The screen appears only when the board profile has the nRF24 pins. The radio does one job
 at a time, so opening this while the [2.4 GHz scanner](nrf24.md) runs switches the radio from one to
-the other. See [responsible use](../responsible-use.md).
+the other.
+
+On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller, and only one driver can
+own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually exclusive: starting the
+detector takes the bus from the W5500 (the wired link goes down), and bringing the wired link up takes
+it back (the detector stops). Each takes the bus cleanly from the other; they just do not run at once.
+
+See [responsible use](../responsible-use.md).

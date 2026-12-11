@@ -44,6 +44,10 @@ public:
     // device's index (existing or newly added), or -1 if the table is full and the address is new.
     int record(const uint8_t* address, uint8_t channel, uint8_t len);
 
+    // Replace the whole table with `n` devices (clamped to kMax). Used to ingest a snapshot received
+    // from the other board over the link, when the radio is on the C5.
+    void load(const Device* devs, int n);
+
     int count() const { return count_; }
     const Device& at(int i) const { return dev_[i]; }
 

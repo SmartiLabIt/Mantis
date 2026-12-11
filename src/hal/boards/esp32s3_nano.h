@@ -46,8 +46,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // S3 can send UBX power-save commands and sleep the module; 9600 baud. GPIO 8 is the freed
     // ex-W5500 RST: digital, not a strapping pin, not ADC. Wire S3 GPIO 8 -> GPS RX.
     {18, 8, 9600},
-    // nRF24L01+: SPI, pins assigned when wired. Planned on the C5, not the S3 (both S3 buses taken).
-    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
+    // nRF24L01+: the radio is on the C5, not the S3. These pins are nominal, only to turn CapNrf24 on
+    // so the UI shows the nrf24/mousejack tools here; they proxy to the C5 over the link and never
+    // drive SPI on the S3 (the driver is skipped when the C5 is available, like the Ethernet tools).
+    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 3, 4, kNoPin},
     // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
     // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
     // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first

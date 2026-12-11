@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "hal/hal.h"
+#include "tools/ethernet/ethernet.h"  // the C5 shares one SPI host between the W5500 and the nRF24
 
 namespace mantis::nrf24radio {
 
@@ -18,7 +19,9 @@ namespace {
 SPIClass* g_spi = nullptr;
 int8_t g_ce = hal::kNoPin;
 int8_t g_csn = hal::kNoPin;
-bool g_available = false;
+bool g_pinsOk = false;   // the board profile has nRF24 pins
+bool g_present = false;  // a register read-back matched at the boot probe
+bool g_busUp = false;    // the nRF24 currently owns the shared SPI host
 StopFn g_owner = nullptr;
 
 uint8_t arduinoBus(hal::SpiHost host) {
@@ -30,8 +33,38 @@ uint8_t arduinoBus(hal::SpiHost host) {
 #endif
 }
 
+// Take the shared SPI host for the nRF24. The C5 has a single SPI peripheral (FSPI) that the W5500
+// also uses, and only one driver can own it, so the wired Ethernet is brought down first - the same
+// rule the SD card and the W5500 follow on the S3. A no-op if we already hold the bus.
+void busAcquire() {
+    if (g_busUp) return;
+    if (hal::has(hal::CapEthernet) && ethernet::started()) ethernet::down();
+    const hal::Nrf24Def& d = hal::board().nrf24;
+    // The W5500 sits on the same MISO line. Until esp_eth owns it, its chip-select floats, so it can
+    // drive MISO and corrupt an nRF24 read-back. Hold the W5500 deselected (CS high) while we use the
+    // shared bus. (A no-op when there is no wired Ethernet on this board.)
+    if (hal::has(hal::CapEthernet)) {
+        const int8_t ecs = hal::board().ethernet.cs;
+        if (ecs != hal::kNoPin) {
+            pinMode(ecs, OUTPUT);
+            digitalWrite(ecs, HIGH);
+        }
+    }
+    if (g_spi == nullptr) g_spi = new SPIClass(arduinoBus(d.bus.host));
+    g_spi->begin(d.bus.sck, d.bus.miso, d.bus.mosi, d.csn);
+    g_busUp = true;
+}
+
+// Hand the shared SPI host back (frees it so the W5500 can take it again). A no-op if we do not hold it.
+void busRelease() {
+    if (!g_busUp) return;
+    if (g_spi) g_spi->end();
+    g_busUp = false;
+}
+
 // Send `cmd`, then exchange `len` bytes (out -> in through the same buffer). Returns the STATUS byte.
 uint8_t xfer(uint8_t cmd, uint8_t* data, size_t len) {
+    if (!g_busUp || g_spi == nullptr) return 0xFF;  // the bus is not ours right now
     g_spi->beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
     digitalWrite(g_csn, LOW);
     const uint8_t status = g_spi->transfer(cmd);
@@ -46,21 +79,22 @@ uint8_t xfer(uint8_t cmd, uint8_t* data, size_t len) {
 bool begin() {
     const hal::Nrf24Def& d = hal::board().nrf24;
     if (d.csn == hal::kNoPin || d.ce == hal::kNoPin) return false;
+    if (g_pinsOk) return true;  // the other nRF24 tool set it up already
     g_ce = d.ce;
     g_csn = d.csn;
     pinMode(g_csn, OUTPUT);
     digitalWrite(g_csn, HIGH);
     pinMode(g_ce, OUTPUT);
     digitalWrite(g_ce, LOW);
-    if (g_spi == nullptr) {
-        g_spi = new SPIClass(arduinoBus(d.bus.host));
-        g_spi->begin(d.bus.sck, d.bus.miso, d.bus.mosi, d.csn);
-    }
-    g_available = true;
+    g_pinsOk = true;
+    // Probe once: take the bus, read a register back, then hand it back so the W5500 can use it.
+    busAcquire();
+    g_present = present();
+    busRelease();
     return true;
 }
 
-bool available() { return g_available; }
+bool available() { return g_pinsOk; }
 
 uint8_t readReg(uint8_t reg) {
     uint8_t v = 0xFF;  // dummy clocked out while the register value is clocked in
@@ -101,6 +135,7 @@ void claim(StopFn stop) {
         g_owner = nullptr;
         prev();  // stop the previous owner
     }
+    busAcquire();  // make sure the shared SPI host is ours (brings Ethernet down if it held it)
     g_owner = stop;
 }
 
@@ -108,7 +143,17 @@ void release(StopFn stop) {
     if (g_owner == stop) {
         g_owner = nullptr;
         ce(false);
+        busRelease();  // hand the shared SPI host back to the W5500
     }
+}
+
+void yieldBus() {
+    if (g_owner != nullptr) {  // stop the active tool so its state stays consistent
+        StopFn prev = g_owner;
+        g_owner = nullptr;
+        prev();
+    }
+    busRelease();
 }
 
 }  // namespace mantis::nrf24radio

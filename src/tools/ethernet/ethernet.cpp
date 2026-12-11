@@ -16,8 +16,10 @@
 #include "core/log.h"
 #include "core/tool.h"
 #include "core/worker.h"
+#include "drivers/nrf24_radio.h"  // the C5 shares one SPI host between the W5500 and the nRF24
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "net/ethl2.h"  // reset the raw-L2 hook when the driver is torn down (new handle on next up)
 #include "tools/link/link.h"  // drive the C5's W5500 over the link when this board is the master
 
 namespace mantis {
@@ -153,8 +155,10 @@ bool up(char* status, size_t statusSize) {
         return false;
     }
     // Even with no card, the boot mount attempt leaves the SPI host initialised. Hand the bus over
-    // and free the IDF host, so ETH.begin starts from a clean bus it alone owns.
+    // and free the IDF host, so ETH.begin starts from a clean bus it alone owns. On the C5 the nRF24
+    // shares this host too, so stop it and free its bus first (it is a no-op on the S3).
     sdcard::releaseBus();
+    nrf24radio::yieldBus();
     spi_bus_free(spiHostOf(e.bus.host));
 
     const uint8_t freqMhz = e.spiHz ? (uint8_t)(e.spiHz / 1000000) : ETH_PHY_SPI_FREQ_MHZ;
@@ -165,6 +169,7 @@ bool up(char* status, size_t statusSize) {
         // free the host, so a second attempt would collide on the SPI hardware and panic. Tear it
         // all down so the next try (or the SD card) starts from a clean bus.
         ETH.end();
+        ethl2::reset();
         spi_bus_free(spiHostOf(e.bus.host));
         say(status, statusSize, "W5500 not found (check wiring)");
         MLOGW("eth", "ETH.begin failed: cs=%d irq=%d rst=%d", e.cs, e.irq, e.rst);
@@ -204,6 +209,7 @@ void down() {
     }
     if (g_link.started) {
         ETH.end();
+        ethl2::reset();  // the next bring-up makes a new esp_eth handle; re-install the hook then
         // ETH.end() does not release the SPI host; free it so the SD card can take the shared bus
         // again (it re-initialises the host when it is mounted next).
         spi_bus_free(spiHostOf(hal::board().ethernet.bus.host));

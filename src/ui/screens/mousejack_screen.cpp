@@ -23,10 +23,10 @@ public:
     const char* title() const override { return "Mousejack"; }
     const char* subtitle() const override { return "Wireless mouse/keyboard dongles (nRF24)"; }
     const char* group() const override { return "Modules"; }
-    const char* section() const override { return "Mousejack"; }
+    const char* section() const override { return ""; }  // flat list with the other modules
     const char* icon() const override { return "device"; }
     uint32_t requiredCaps() const override { return hal::CapNrf24; }
-    uint16_t order() const override { return 120; }
+    uint16_t order() const override { return 115; }
 
     void enter() override { mousejack::start(); }
     void leave() override { mousejack::stop(); }

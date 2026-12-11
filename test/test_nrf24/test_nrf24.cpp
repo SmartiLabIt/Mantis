@@ -75,6 +75,22 @@ void test_wifi_channel_mapping() {
     TEST_ASSERT_EQUAL_INT(0, Spectrum::wifiChannel(100));   // 2500 MHz: above the band
 }
 
+void test_load_levels_replaces_all() {
+    Spectrum s;
+    s.reset();
+    s.sample(5, true);                       // some prior activity that must be overwritten
+    uint8_t levels[mantis::nrf24::kChannels];
+    for (int i = 0; i < mantis::nrf24::kChannels; ++i) levels[i] = 0;
+    levels[62] = 200;
+    levels[37] = 100;
+    s.loadLevels(levels);                    // ingest a whole snapshot (as from the C5 over the link)
+    TEST_ASSERT_EQUAL_UINT8(0, s.level(5));   // the prior hit is gone
+    TEST_ASSERT_EQUAL_UINT8(200, s.level(62));
+    TEST_ASSERT_EQUAL_UINT8(100, s.level(37));
+    TEST_ASSERT_EQUAL_INT(62, s.peakChannel());
+    TEST_ASSERT_EQUAL_INT(2, s.activeCount(1));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_empty);
@@ -83,5 +99,6 @@ int main() {
     RUN_TEST(test_decay_fades_to_zero);
     RUN_TEST(test_peak_and_active_count);
     RUN_TEST(test_wifi_channel_mapping);
+    RUN_TEST(test_load_levels_replaces_all);
     return UNITY_END();
 }

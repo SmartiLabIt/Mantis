@@ -43,10 +43,15 @@ uint8_t command(uint8_t cmd);                  // returns the STATUS byte
 void readRxPayload(uint8_t* buf, size_t len);  // R_RX_PAYLOAD
 void ce(bool on);
 
-// One-owner arbiter (like the Wi-Fi radio): claim() stops the previous owner first; release() frees
-// the radio (and drops CE) if `stop` still owns it.
+// One-owner arbiter (like the Wi-Fi radio): claim() stops the previous owner first and takes the
+// shared SPI host (bringing the wired Ethernet down, since the C5 has one SPI peripheral for both);
+// release() drops CE and hands the SPI host back if `stop` still owns it.
 using StopFn = void (*)();
 void claim(StopFn stop);
 void release(StopFn stop);
+
+// Give the shared SPI host up for another driver (the W5500): stop the active nRF24 tool, if any, and
+// free the bus. The wired-Ethernet bring-up calls this on the C5 before it takes the SPI host.
+void yieldBus();
 
 }  // namespace mantis::nrf24radio

@@ -6,8 +6,9 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > the Wi-Fi tools — scan, channels, signal, locate, stations, probes, hidden, WPS, monitor, deauth,
 > handshake/EAPOL, evil-twin, honeypot, pwnagotchi, wardrive, loopmax — and streams their results to
 > the S3 over the UART link. It drives no display and holds no SD card; a capture streams to the
-> S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP); CC1101
-> and LoRa on the same bus are planned.
+> S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP), and an
+> nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
+> CC1101 and LoRa on the same bus are planned.
 
 ## Why the ESP32-C5
 
@@ -50,11 +51,12 @@ matrix instead; keep the clock to a few MHz on dupont wires (1 MHz here). Pins t
 (battery), **2/3/7/25/26/27/28** (strapping), **11/12** (CH343 UART), **13/14** (USB), **15**
 (PSRAM), **23/24** (the S3 link — RST must not sit on 23). Free for SPI signals: 0, 1, 5, 8, 9, 10.
 
-### nRF24L01+ (planned, next module)
+### nRF24L01+ (wired and working)
 
 The C5 has one general-purpose SPI bus, so the nRF24 **shares SCK 9, MOSI 8, MISO 1** with the W5500 —
 each has its own chip-select and releases MISO when it is not selected. Only three new pins are needed:
-**CSN 4, CE 3, IRQ 25**. VCC on 3V3 (with the W5500), common GND.
+**CSN 4, CE 3, IRQ 25**. VCC on 3V3 (with the W5500), common GND. On the bench **CSN 4 and CE 3 are
+wired** (IRQ left off — the tools poll), with a 100 nF + 100 µF decoupling pair across VCC/GND.
 
 - **CSN 4**: a free pin with an internal pull-up at reset, so the nRF24 stays deselected and does not
   disturb the W5500 during boot.
@@ -64,6 +66,15 @@ each has its own chip-select and releases MISO when it is not selected. Only thr
 - **IRQ is optional.** The nRF24 tools here (`nrf24` RPD channel scan and `mousejack`) poll the radio,
   so the IRQ line is not required. Wire only **CSN and CE** at first; add IRQ (IO25) later only if an
   RX-heavy tool needs it.
+
+**Sharing the bus with the W5500.** Only one driver can own the single SPI host, so the wired Ethernet
+and the 2.4 GHz tools are mutually exclusive: starting an nRF24 tool brings the W5500 down and takes
+the bus; bringing the wired link up stops the nRF24 tool and takes it back. Two details make this
+reliable: while the nRF24 holds the bus it drives the W5500's chip-select high (the W5500 would
+otherwise float it and drive the shared MISO line, corrupting a read-back); and the radio is re-probed
+each time a tool starts, not only once at boot (with the 100 µF cap the nRF24's supply ramps slowly, so
+a single boot-time probe can run before its power-on reset finishes). `nrf24 probe [n]` reads a
+register back on demand to confirm the radio answers.
 
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.

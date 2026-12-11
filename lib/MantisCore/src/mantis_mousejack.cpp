@@ -43,4 +43,12 @@ int Registry::record(const uint8_t* address, uint8_t channel, uint8_t len) {
     return count_++;
 }
 
+void Registry::load(const Device* devs, int n) {
+    if (n < 0) n = 0;
+    if (n > kMax) n = kMax;
+    count_ = n;
+    for (int i = 0; i < n; ++i) dev_[i] = devs[i];
+    for (int i = n; i < kMax; ++i) dev_[i] = Device{};
+}
+
 }  // namespace mantis::mousejack

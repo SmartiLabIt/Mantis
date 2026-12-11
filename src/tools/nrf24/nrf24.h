@@ -29,4 +29,7 @@ uint32_t sweeps();               // full 126-channel sweeps completed since the 
 
 const Spectrum& spectrum();      // the live activity spectrum (0..255 per channel)
 
+// Master side: load a spectrum snapshot received from the C5 (where the radio is) over the link.
+void ingestSnapshot(bool present, uint32_t sweeps, const uint8_t levels[kChannels]);
+
 }  // namespace mantis::nrf24
