@@ -16,6 +16,7 @@
 #include "hal/hal.h"
 #include "net/ethl2.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master listens there over the link
 
 namespace mantis {
 
@@ -69,7 +70,24 @@ const lldp::Neighbour& get() { return g_n; }
 uint32_t ageMs() { return g_has ? (millis() - g_lastMs) : 0; }
 uint32_t framesSeen() { return g_seen; }
 
+void ingestSnapshot(uint32_t framesSeen, bool has, const lldp::Neighbour& n) {
+    portENTER_CRITICAL(&g_mux);
+    g_seen = framesSeen;
+    g_has = has;
+    if (has) g_n = n;
+    g_lastMs = millis();
+    portEXIT_CRITICAL(&g_mux);
+}
+
 void start(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: listen there; the C5 streams snapshots to us
+        c5::neighborStart();
+        g_running = true;
+        g_has = false;
+        g_seen = 0;
+        if (status && statusSize) strncpy(status, "listening for LLDP / CDP", statusSize - 1);
+        return;
+    }
     if (!ethernet::started() || !ethernet::link().hasIp) {
         if (status && statusSize) strncpy(status, "bring the wired link up first", statusSize - 1);
         return;
@@ -88,6 +106,11 @@ void start(char* status, size_t statusSize) {
 }
 
 void stop() {
+    if (c5::available()) {  // the W5500 is on the C5: stop listening there
+        c5::neighborStop();
+        g_running = false;
+        return;
+    }
     g_running = false;
     ethl2::setTap(nullptr, nullptr);
     ethl2::setPromiscuous(false);

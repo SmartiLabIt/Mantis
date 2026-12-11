@@ -12,10 +12,12 @@
 
 #include "core/log.h"
 #include "core/tool.h"
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "mantis_arp.h"
 #include "net/ethl2.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master sweeps there over the link
 
 namespace mantis {
 
@@ -85,7 +87,31 @@ const Host& at(int i) {
 }
 void clear() { g_count = 0; }
 
+void ingest(const uint8_t ip[4], const uint8_t mac[6]) {
+    for (int i = 0; i < g_count; ++i) {
+        if (memcmp(g_hosts[i].ip, ip, 4) == 0) {
+            memcpy(g_hosts[i].mac, mac, 6);
+            return;
+        }
+    }
+    if (g_count < kMaxHosts) {
+        memcpy(g_hosts[g_count].ip, ip, 4);
+        memcpy(g_hosts[g_count].mac, mac, 6);
+        g_count = g_count + 1;
+    }
+}
+
 int scan(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: sweep there and ingest the hosts it streams back
+        const uint32_t prev = c5::ethHostsDoneMs();
+        c5::requestEthHosts();  // clears the local table, asks the C5 to sweep
+        const uint32_t t0 = millis();
+        while (c5::ethHostsDoneMs() == prev && millis() - t0 < 20000) delay(50);
+        char msg[48];
+        snprintf(msg, sizeof(msg), "%d host%s on the wire", count(), count() == 1 ? "" : "s");
+        say(status, statusSize, msg);
+        return count();
+    }
     if (!ethernet::started() || !ethernet::link().hasIp) {
         say(status, statusSize, "bring the wired link up first");
         return -1;
@@ -147,8 +173,16 @@ void printHosts(Output& out) {
     }
 }
 
+char g_cmdStatus[48] = "";
+void scanJob() { ethhosts::scan(g_cmdStatus, sizeof(g_cmdStatus)); }
+
 void cmdEthhosts(int argc, const char* const argv[], Output& out, void*) {
     if (argc >= 2 && equalsIgnoreCase(argv[1], "scan")) {
+        if (c5::available()) {  // the W5500 is on the C5: sweep on the worker so the link poll keeps running
+            if (worker::start(&scanJob)) out.println("  sweeping on the C5... (run 'ethhosts' for the result)");
+            else out.println("  busy (a background job is running)");
+            return;
+        }
         if (!ethernet::started() || !ethernet::link().hasIp) {
             out.println("  bring the wired link up first: 'eth up' (unmount the SD card first)");
             return;

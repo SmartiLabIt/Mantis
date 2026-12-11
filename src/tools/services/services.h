@@ -35,4 +35,13 @@ int count();
 const Service& at(int i);
 void clear();
 
+// Async discovery: start it on a background task (so the inter-board link keeps pumping during the
+// ~40 s scan on the C5) and poll scanBusy(). Clears the list on start. Used by the link's C5 handler.
+void startScan();
+bool scanBusy();
+
+// Add a discovered service (dedup by IP+port), for the master to ingest the ones the C5 streams over
+// the link when the W5500 is on the C5.
+void ingest(const char* name, const char* kind, const uint8_t ip[4], uint16_t port);
+
 }  // namespace mantis::services

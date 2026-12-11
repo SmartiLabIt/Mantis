@@ -17,6 +17,7 @@
 #include "mantis_arpwatch.h"
 #include "net/ethl2.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"  // when the W5500 is on the C5, the master watches there over the link
 
 namespace mantis {
 
@@ -31,6 +32,7 @@ Alert g_alerts[kRing];
 volatile int g_alertTotal = 0;
 int g_head = 0;  // next slot to write
 volatile bool g_running = false;
+int g_mirrorBindings = 0;  // bindings count mirrored from the C5 (master side)
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 
 void pushAlert(const uint8_t ip[4], const uint8_t mac[6], uint8_t kind) {
@@ -68,7 +70,26 @@ ethl2::Action tap(uint8_t* frame, uint32_t len, void*) {
 
 bool running() { return g_running; }
 
+void ingestSnapshot(int bindings, int alertTotal, const Alert* alerts, int n) {
+    portENTER_CRITICAL(&g_mux);
+    g_mirrorBindings = bindings;
+    g_alertTotal = alertTotal;
+    g_head = 0;  // recentAlerts reads g_alerts[kRing-1-i] for position i with g_head = 0
+    if (n > kRing) n = kRing;
+    for (int i = 0; i < n; ++i) g_alerts[kRing - 1 - i] = alerts[i];  // alerts[] is newest-first
+    portEXIT_CRITICAL(&g_mux);
+}
+
 void start(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: watch there; the C5 streams snapshots to us
+        c5::arpwatchStart();
+        g_running = true;
+        g_alertTotal = 0;
+        g_head = 0;
+        g_mirrorBindings = 0;
+        if (status && statusSize) strncpy(status, "watching for ARP spoofing", statusSize - 1);
+        return;
+    }
     if (!ethernet::started() || !ethernet::link().hasIp) {
         if (status && statusSize) strncpy(status, "bring the wired link up first", statusSize - 1);
         return;
@@ -89,12 +110,18 @@ void start(char* status, size_t statusSize) {
 }
 
 void stop() {
+    if (c5::available()) {  // the W5500 is on the C5: stop watching there
+        c5::arpwatchStop();
+        g_running = false;
+        return;
+    }
     g_running = false;
     ethl2::setTap(nullptr, nullptr);
     MLOGI("arpwatch", "stopped");
 }
 
 int bindingCount() {
+    if (c5::available()) return g_mirrorBindings;  // mirrored from the C5
     portENTER_CRITICAL(&g_mux);
     const int n = g_watch.bindingCount();
     portEXIT_CRITICAL(&g_mux);
@@ -117,6 +144,15 @@ int recentAlerts(Alert* out, int max) {
 }
 
 void clear() {
+    if (c5::available()) {  // the W5500 is on the C5: clear there too
+        c5::arpwatchClear();
+        portENTER_CRITICAL(&g_mux);
+        g_head = 0;
+        g_alertTotal = 0;
+        g_mirrorBindings = 0;
+        portEXIT_CRITICAL(&g_mux);
+        return;
+    }
     portENTER_CRITICAL(&g_mux);
     g_watch.reset();
     g_head = 0;

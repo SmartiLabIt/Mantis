@@ -43,4 +43,9 @@ const uint8_t* gatewayIp();
 const uint8_t* gatewayMac();
 const Stats& stats();
 
+// Mirror the C5's MITM state (the master ingests the snapshot the C5 streams over the link when the
+// W5500 is on the C5), so the ARP MITM screen renders the C5's state unchanged.
+void ingestSnapshot(bool running, const uint8_t victimIp[4], const uint8_t victimMac[6],
+                    const uint8_t gwIp[4], const uint8_t gwMac[6], const Stats& s);
+
 }  // namespace mantis::arpmitm
