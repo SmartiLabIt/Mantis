@@ -17,4 +17,8 @@ constexpr const char* kFolder = "/mantis";
 // Writes a new file name into `path`, creating the folder if needed. False if no card is mounted.
 bool newPath(const char* prefix, const char* ext, char* path, size_t size);
 
+// Same, but inside a named subfolder of /mantis, for a tool that saves many files: subdir "nfc" gives
+// /mantis/nfc/prefix-stamp.ext. Creates both folders. False if no card is mounted.
+bool newPathIn(const char* subdir, const char* prefix, const char* ext, char* path, size_t size);
+
 }  // namespace mantis::files

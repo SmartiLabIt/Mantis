@@ -5,12 +5,15 @@
 #include "nfc.h"
 
 #include <Arduino.h>
+#include <SD.h>
 
 #include <cstring>
 
+#include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "drivers/pn532.h"
+#include "drivers/sdcard.h"
 #include "hal/hal.h"
 
 namespace mantis {
@@ -20,12 +23,17 @@ namespace nfc {
 namespace {
 
 constexpr int kMaxCards = 12;
+constexpr int kDumpMax = 1024;  // MIFARE Classic 1K, or Ultralight/NTAG up to 1 KB
 
 Card g_cards[kMaxCards];
 int g_count = 0;
 int g_last = -1;
 bool g_begun = false;
 bool g_running = false;
+volatile bool g_dumping = false;  // a dump owns the reader: the background poll stands aside
+uint8_t g_dump[kDumpMax];
+int g_dumpLen = 0;
+bool g_dumpClassic = false;  // the last dump is a 16-byte-block MIFARE Classic layout
 
 // Record a tag, deduped by UID. Updates g_last to the matching slot (or -1 if the table is full).
 void record(const uint8_t* uid, uint8_t uidLen, uint8_t sak, uint16_t atqa) {
@@ -71,7 +79,7 @@ void stop() { g_running = false; }
 bool running() { return g_running; }
 
 void poll() {
-    if (!g_running) return;
+    if (!g_running || g_dumping) return;
     uint8_t uid[10];
     uint8_t uidLen = 0;
     uint8_t sak = 0;
@@ -89,6 +97,9 @@ bool begun() { return g_begun; }
 int count() { return g_count; }
 const Card& at(int i) { return g_cards[i]; }
 const Card* last() { return g_last >= 0 ? &g_cards[g_last] : nullptr; }
+const uint8_t* dumpData() { return g_dump; }
+int dumpLen() { return g_dumpLen; }
+bool dumpIsClassic() { return g_dumpClassic; }
 
 bool readOnce(Card& out, uint32_t timeoutMs) {
     uint8_t uid[10];
@@ -103,6 +114,94 @@ bool readOnce(Card& out, uint32_t timeoutMs) {
     out.atqa = atqa;
     out.count = g_last >= 0 ? g_cards[g_last].count : 1;
     return true;
+}
+
+namespace {
+
+// Dump a MIFARE Classic 1K with the default key (A, then B after the halt a failed auth causes).
+// Unreadable blocks are left as zeros. Returns the byte count; readable is the part that authenticated.
+int dumpClassic(const uint8_t* uid, uint8_t uidLen, int& readable) {
+    static const uint8_t kDefault[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    int n = 0;
+    readable = 0;
+    for (int s = 0; s < 16 && n + 64 <= kDumpMax; ++s) {  // 16 sectors of 4 blocks
+        const uint8_t first = static_cast<uint8_t>(s * 4);
+        uint8_t u[10], ul, sk;
+        uint16_t aq;
+        if (!pn532::readTargetA(u, ul, sk, aq, 400)) break;  // (re)select; stop if the card left
+        bool authed = pn532::mifareAuth(first, false, kDefault, uid, uidLen);
+        if (!authed && pn532::readTargetA(u, ul, sk, aq, 400)) {  // a failed auth halts the card
+            authed = pn532::mifareAuth(first, true, kDefault, uid, uidLen);
+        }
+        for (int b = 0; b < 4; ++b) {
+            uint8_t blk[16] = {0};
+            if (authed && pn532::read16(static_cast<uint8_t>(first + b), blk)) readable += 16;
+            memcpy(g_dump + n, blk, 16);
+            n += 16;
+        }
+    }
+    return n;
+}
+
+// Dump Ultralight / NTAG pages (no keys): read 16 bytes (4 pages) at a time until the tag stops
+// answering (past its memory) or the buffer is full.
+int dumpUltralight(int& readable) {
+    int n = 0;
+    readable = 0;
+    for (int page = 0; n + 16 <= kDumpMax && page <= 240; page += 4) {
+        uint8_t buf[16];
+        if (!pn532::read16(static_cast<uint8_t>(page), buf)) break;
+        memcpy(g_dump + n, buf, 16);
+        n += 16;
+        readable += 16;
+    }
+    return n;
+}
+
+}  // namespace
+
+DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint32_t timeoutMs) {
+    bytes = 0;
+    readable = 0;
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return DumpResult::NoTag;
+    }
+    record(uid, uidLen, sak, atqa);
+    int rd = 0;
+    int n = 0;
+    g_dumpClassic = false;
+    if (sak & 0x20) {
+        n = 0;  // ISO 14443-4 smartcard: file data is protected
+    } else if (sak == 0x00) {
+        n = dumpUltralight(rd);  // Ultralight / NTAG
+    } else {
+        n = dumpClassic(uid, uidLen, rd);  // MIFARE Classic (default keys)
+        g_dumpClassic = true;
+    }
+    g_dumpLen = n;
+    g_dumping = false;
+    if (n == 0) return DumpResult::Empty;
+    if (!sdcard::mounted()) return DumpResult::NoSd;
+    // Name the file by the tag's UID, in a dedicated /mantis/nfc folder.
+    char uidhex[22];
+    int k = 0;
+    for (uint8_t i = 0; i < uidLen && k + 2 < static_cast<int>(sizeof(uidhex)); ++i) {
+        k += snprintf(uidhex + k, sizeof(uidhex) - static_cast<size_t>(k), "%02X", uid[i]);
+    }
+    if (k == 0) snprintf(uidhex, sizeof(uidhex), "tag");
+    if (!files::newPathIn("nfc", uidhex, "bin", path, pathSize)) return DumpResult::NoSd;
+    File fp = SD.open(path, FILE_WRITE);
+    if (!fp) return DumpResult::NoSd;
+    fp.write(g_dump, static_cast<size_t>(n));
+    fp.close();
+    bytes = n;
+    readable = rd;
+    MLOGI("nfc", "dumped %d bytes (%d readable) to %s", n, rd, path);
+    return DumpResult::Saved;
 }
 
 }  // namespace nfc
@@ -123,6 +222,20 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
             char uidbuf[32];
             nfc::formatUid(c.uid, c.uidLen, uidbuf, sizeof(uidbuf));
             out.printf("   %s  %s  (x%u)\r\n", uidbuf, nfc::tagTypeName(c.sak, c.atqa), c.count);
+        }
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "dump")) {
+        out.println("  hold a tag on the reader to dump it to SD (4 s)...");
+        char path[48];
+        int bytes = 0, readable = 0;
+        switch (nfc::dumpToSd(path, sizeof(path), bytes, readable, 4000)) {
+            case nfc::DumpResult::NoTag: out.println("  no tag"); break;
+            case nfc::DumpResult::Empty: out.println("  nothing to dump (a protected ISO 14443-4 card?)"); break;
+            case nfc::DumpResult::NoSd: out.println("  no SD card mounted"); break;
+            case nfc::DumpResult::Saved:
+                out.printf("  saved %d bytes (%d readable with default keys) to %s\r\n", bytes, readable, path);
+                break;
         }
         return;
     }
@@ -148,7 +261,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[list]", "Read a 13.56 MHz tag (UID and type) with the PN532", cmdNfc, this});
+        commands.add(
+            {"nfc", "[list | dump]", "Read a 13.56 MHz tag (UID/type), or dump it to SD", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

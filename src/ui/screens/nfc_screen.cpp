@@ -1,4 +1,4 @@
-// Mantis - screen "NFC": read a 13.56 MHz contactless tag with the PN532.
+// Mantis - screen "NFC": read a 13.56 MHz tag with the PN532, dump it to SD, and view the dump.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -7,10 +7,13 @@
 #include <Arduino.h>
 
 #include <cstdio>
+#include <cstring>
 
+#include "core/worker.h"
 #include "hal/hal.h"
 #include "tools/nfc/nfc.h"
 #include "ui/draw.h"
+#include "ui/list.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
 
@@ -18,20 +21,49 @@ namespace mantis::ui {
 
 namespace {
 
+constexpr uint32_t kMessageMs = 6000;
+constexpr int kCols = 6;   // bytes per hex row (6 so hex and the ASCII gutter do not overlap at 240px)
+constexpr int kRows = 13;  // hex rows per page
+constexpr int kPage = kCols * kRows;
+
+// The dump runs on the worker task (it reads every block and writes the SD card, which blocks).
+char g_dumpPath[48] = "";
+int g_dumpBytes = 0;
+int g_dumpReadable = 0;
+nfc::DumpResult g_dumpResult = nfc::DumpResult::NoTag;
+void dumpJob() {
+    g_dumpResult = nfc::dumpToSd(g_dumpPath, sizeof(g_dumpPath), g_dumpBytes, g_dumpReadable, 4000);
+}
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
-    const char* subtitle() const override { return "Read 13.56 MHz tags (PN532)"; }
+    const char* subtitle() const override { return "Read / copy / view 13.56 MHz tags (PN532)"; }
     const char* group() const override { return "Modules"; }
     const char* section() const override { return ""; }  // flat list with the other modules
     const char* icon() const override { return "device"; }
     uint32_t requiredCaps() const override { return hal::CapNfc; }
     uint16_t order() const override { return 120; }
 
-    void enter() override { nfc::start(); }
+    void enter() override {
+        messageAt_ = 0;
+        dumping_ = false;
+        viewing_ = false;
+        offset_ = 0;
+        nfc::start();
+    }
     void leave() override { nfc::stop(); }
 
     bool update() override {
+        if (dumping_) {
+            if (worker::consumeDone()) {
+                dumping_ = false;
+                buildMessage();
+                messageAt_ = millis();
+            }
+            return true;
+        }
+        if (viewing_) return false;  // static view; redraws on tap
         const uint32_t now = millis();
         if (now - lastDraw_ < 250) return false;
         lastDraw_ = now;
@@ -39,39 +71,96 @@ public:
     }
 
     void draw(Gfx& g, const Rect& a) override {
+        list_.place(a);
+        if (!nfc::begun()) {
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kText);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            g.drawString("NFC reader", a.x + 12, a.y + 8);
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kError);
+            draw::wrapped(g, "No PN532 on the I2C bus. Check the module's DIP switches are set to I2C.",
+                          a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
+            return;
+        }
+        if (dumping_) {
+            draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
+            g.setFont(theme::kFontText);
+            g.setTextColor(theme::kAccent);
+            g.setTextDatum(lgfx::textdatum_t::middle_center);
+            g.drawString("Dumping to SD...", a.x + a.w / 2, a.y + a.h / 2 + 20);
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.drawString("hold the tag still", a.x + a.w / 2, a.y + a.h / 2 + 42);
+            return;
+        }
+        if (viewing_) drawView(g, a);
+        else drawInfo(g, a);
+    }
+
+    bool tap(int16_t x, int16_t y, const Rect& a) override {
+        list_.place(a);
+        if (viewing_) {
+            if (list_.button(0, 3).contains(x, y)) {
+                if (offset_ == 0) return false;
+                offset_ = offset_ >= kPage ? offset_ - kPage : 0;
+                return true;
+            }
+            if (list_.button(1, 3).contains(x, y)) {
+                if (offset_ + kPage >= nfc::dumpLen()) return false;
+                offset_ += kPage;
+                return true;
+            }
+            if (list_.button(2, 3).contains(x, y)) {
+                viewing_ = false;
+                return true;
+            }
+            return false;
+        }
+        if (list_.button(0, 2).contains(x, y)) {  // Dump to SD
+            if (worker::start(&dumpJob)) dumping_ = true;
+            return true;
+        }
+        if (list_.button(1, 2).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
+            viewing_ = true;
+            offset_ = 0;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    void drawInfo(Gfx& g, const Rect& a) {
         const int16_t x = static_cast<int16_t>(a.x + 12);
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::top_left);
         g.drawString("NFC reader", x, static_cast<int16_t>(a.y + 8));
 
-        if (!nfc::begun()) {
+        if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
             g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kError);
-            draw::wrapped(g, "No PN532 on the I2C bus. Check the module's DIP switches are set to I2C "
-                             "and 3.3 V / GND.",
-                          x, static_cast<int16_t>(a.y + a.h / 2 - 20),
-                          static_cast<int16_t>(a.w - 2 * x), 18);
-            return;
-        }
-
-        const nfc::Card* c = nfc::last();
-        if (c == nullptr) {
-            draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 20, 14, theme::kAccent);
-            g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
-            g.setTextDatum(lgfx::textdatum_t::middle_center);
-            g.drawString("Present a tag", a.x + a.w / 2, a.y + a.h / 2 + 18);
-            g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.drawString("hold a card near the reader", a.x + a.w / 2, a.y + a.h / 2 + 40);
-            return;
+            draw::wrapped(g, message_, x, static_cast<int16_t>(a.y + 34),
+                          static_cast<int16_t>(a.w - 2 * x), 18);
+        } else {
+            const nfc::Card* c = nfc::last();
+            if (c == nullptr) {
+                g.setFont(theme::kFontText);
+                g.setTextColor(theme::kTextDim);
+                g.setTextDatum(lgfx::textdatum_t::middle_center);
+                g.drawString("Present a tag", a.x + a.w / 2, a.y + a.h / 2 - 20);
+            } else {
+                drawCard(g, a, x, *c);
+            }
         }
+        draw::button(g, list_.button(0, 2), "Dump to SD");
+        draw::button(g, list_.button(1, 2), "View", nfc::dumpLen() > 0);
+    }
 
-        // The most recent tag.
-        int16_t y = static_cast<int16_t>(a.y + 40);
+    void drawCard(Gfx& g, const Rect& a, int16_t x, const nfc::Card& c) {
+        int16_t y = static_cast<int16_t>(a.y + 36);
         char uidbuf[32];
-        nfc::formatUid(c->uid, c->uidLen, uidbuf, sizeof(uidbuf));
+        nfc::formatUid(c.uid, c.uidLen, uidbuf, sizeof(uidbuf));
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
@@ -79,27 +168,91 @@ public:
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kAccent);
         draw::fitted(g, uidbuf, x, static_cast<int16_t>(y + 14), static_cast<int16_t>(a.w - 2 * x));
-        y += 40;
+        y += 38;
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
         g.drawString("Type", x, y);
         g.setTextColor(theme::kText);
-        draw::fitted(g, nfc::tagTypeName(c->sak, c->atqa), x, static_cast<int16_t>(y + 14),
+        draw::fitted(g, nfc::tagTypeName(c.sak, c.atqa), x, static_cast<int16_t>(y + 14),
                      static_cast<int16_t>(a.w - 2 * x));
-        y += 40;
-        char line[40];
-        snprintf(line, sizeof(line), "SAK 0x%02X   ATQA 0x%04X   %u bytes", c->sak, c->atqa, c->uidLen);
+        y += 36;
+        char line[44];
+        snprintf(line, sizeof(line), "SAK 0x%02X   ATQA 0x%04X   %u B", c.sak, c.atqa, c.uidLen);
         g.setTextColor(theme::kTextDim);
         g.drawString(line, x, y);
-        y += 20;
-        snprintf(line, sizeof(line), "%d tag%s seen - present another", nfc::count(),
-                 nfc::count() == 1 ? "" : "s");
-        g.setTextColor(theme::kTextDim);
-        draw::fitted(g, line, x, static_cast<int16_t>(a.y + a.h - 20), static_cast<int16_t>(a.w - 2 * x));
     }
 
-private:
+    void drawView(Gfx& g, const Rect& a) {
+        const int len = nfc::dumpLen();
+        const uint8_t* d = nfc::dumpData();
+        const Rect& h = list_.header();
+        char head[48];
+        snprintf(head, sizeof(head), "dump %d B%s   %d/%d", len, nfc::dumpIsClassic() ? " Classic" : "",
+                 offset_, len);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kText);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        draw::fitted(g, head, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
+
+        const int16_t x = static_cast<int16_t>(a.x + 8);
+        int16_t y = static_cast<int16_t>(h.y + h.h + 4);
+        g.setFont(theme::kFontSmall);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        for (int r = 0; r < kRows; ++r) {
+            const int base = offset_ + r * kCols;
+            if (base >= len) break;
+            char line[48];
+            int p = snprintf(line, sizeof(line), "%03X ", base);
+            for (int c = 0; c < kCols; ++c) {
+                if (base + c < len) p += snprintf(line + p, sizeof(line) - p, "%02X ", d[base + c]);
+                else p += snprintf(line + p, sizeof(line) - p, "   ");
+            }
+            g.setTextColor(theme::kAccent);
+            g.drawString(line, x, y);
+            char asc[kCols + 1];
+            for (int c = 0; c < kCols; ++c) {
+                const uint8_t v = (base + c < len) ? d[base + c] : ' ';
+                asc[c] = (v >= 0x20 && v < 0x7F) ? static_cast<char>(v) : '.';
+            }
+            asc[kCols] = '\0';
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.drawString(asc, static_cast<int16_t>(a.w - 8), y);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            y += 16;
+        }
+        draw::arrowButton(g, list_.button(0, 3), true, offset_ > 0);
+        draw::arrowButton(g, list_.button(1, 3), false, offset_ + kPage < len);
+        draw::button(g, list_.button(2, 3), "Back");
+    }
+
+    void buildMessage() {
+        switch (g_dumpResult) {
+            case nfc::DumpResult::NoTag:
+                snprintf(message_, sizeof(message_), "No tag - hold it on the reader and tap again.");
+                break;
+            case nfc::DumpResult::Empty:
+                snprintf(message_, sizeof(message_), "Nothing to dump (a protected ISO 14443-4 card).");
+                break;
+            case nfc::DumpResult::NoSd:
+                snprintf(message_, sizeof(message_), "No SD card - mount one in System first.");
+                break;
+            case nfc::DumpResult::Saved: {
+                const char* name = strrchr(g_dumpPath, '/');
+                snprintf(message_, sizeof(message_), "Saved %d B (%d read) to %s - tap View", g_dumpBytes,
+                         g_dumpReadable, name ? name + 1 : g_dumpPath);
+                break;
+            }
+        }
+    }
+
+    ListLayout list_;
     uint32_t lastDraw_ = 0;
+    bool dumping_ = false;
+    bool viewing_ = false;
+    int offset_ = 0;
+    char message_[72] = "";
+    uint32_t messageAt_ = 0;
 };
 
 }  // namespace
