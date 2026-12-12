@@ -55,8 +55,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // RSTPDN on GPIO 45: pulsed to hard-reset the chip at boot, so emulation never leaves it stuck
     // (no reset of its own over I2C). Wire it; until then it is a harmless pulse on a free pin.
     {40, 45},
-    // Infrared: a 3-pin 38 kHz demodulating IR receiver OUT on GPIO 3, a 940 nm IR LED (through a
-    // ~100 Ohm series resistor, >=82 Ohm) on GPIO 46 (both free header pins; strapping, but safe here -
+    // Infrared: a 3-pin 38 kHz demodulating IR receiver OUT on GPIO 3, a 940 nm IR LED on GPIO 46 via a
+    // 2N2222 transistor (GPIO 46 -> 1k base, 10k base-to-GND; 5 V -> 47R -> LED -> collector, emitter to
+    // GND) so the LED runs off 5 V for ~10 m range (both free header pins; strapping, but safe here -
     // the RX input idles high (JTAG-sel strap, harmless) and the TX is an output we drive only after
     // boot). CapInfrared turns on from these pins (no probe for IR).
     {3, 46},

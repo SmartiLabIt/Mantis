@@ -1,11 +1,11 @@
 // Mantis - tool "ir": infrared remote control (receive, replay, library).
 //
 // A 3-pin 38 kHz demodulating IR receiver (VS1838B-compatible) on the board's ir.rx pin decodes a
-// remote's bursts; a 940 nm LED (through a series resistor) on
-// ir.tx replays them. This first cut exposes a live activity indicator (so the wiring can be checked
-// by pointing any remote at the receiver); capture to SD, protocol decode, replay and a universal
-// power-off sweep follow. The tool begins only on a board that has the IR pins (CapInfrared). The IR
-// parts are on the S3's GPIOs (no SPI/I2C bus), so there is no bus contention.
+// remote's bursts; a 940 nm LED (driven through a 2N2222 transistor off 5 V) on
+// ir.tx replays them. It exposes a live activity indicator (so the wiring can be checked by pointing
+// any remote at the receiver), learn/replay of a raw capture, an SD library of saved signals, and a
+// universal power-off sweep (TV-B-Gone style). The tool begins only on a board that has the IR pins
+// (CapInfrared). The IR parts are on the S3's GPIOs (no SPI/I2C bus), so there is no bus contention.
 // Guide: docs/tools/ir.md
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -47,5 +47,13 @@ void setCapture(const uint16_t* durations, int len);
 bool saveCapture(char* path, size_t size);
 bool saveCaptureAs(const char* name, char* path, size_t size);  // save under a chosen name (recognisable)
 bool loadCapture(const char* path);
+
+// Universal power-off (TV-B-Gone style): sweep a built-in table of common TV power codes through the
+// emitter so TVs in range switch off. Blocks for a couple of seconds - run it on the worker task.
+// Returns the number of codes sent. powerOffCodes() is the table size; powerOffProgress() is how many
+// codes have been sent so far in a running sweep (for an on-screen progress read-out).
+int powerOffSweep();
+int powerOffCodes();
+int powerOffProgress();
 
 }  // namespace mantis::ir
