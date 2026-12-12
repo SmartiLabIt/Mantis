@@ -122,12 +122,14 @@ Rect Keyboard::cancelRect(const Rect& a) const {
     return {static_cast<int16_t>(a.x + a.w - 36), static_cast<int16_t>(a.y + 1), 34, 20};
 }
 
-// The four key rows fill the area below the field. Row heights are equal; the bottom edge sits a few
-// pixels above the content bottom.
+// The four key rows sit below the field. Row heights are equal, but capped so the keys do not stretch
+// into tall thin bars when the area is large - a tall key is as hard to aim at as a narrow one.
 Rect Keyboard::rowRect(const Rect& a, int row) const {
     const int16_t top = static_cast<int16_t>(a.y + kFieldTop + 14 + kFieldH + 6);
     const int16_t bottom = static_cast<int16_t>(a.y + a.h - 4);
-    const int16_t h = static_cast<int16_t>((bottom - top - 3 * kGap) / 4);
+    int16_t h = static_cast<int16_t>((bottom - top - 3 * kGap) / 4);
+    constexpr int16_t kMaxRowH = 46;  // keys stay a sensible height; extra space is left below
+    if (h > kMaxRowH) h = kMaxRowH;
     return {a.x, static_cast<int16_t>(top + row * (h + kGap)), a.w, h};
 }
 
@@ -265,9 +267,16 @@ Keyboard::Result Keyboard::tap(int16_t x, int16_t y, const Rect& a) {
         Key keys[12];
         const int n = buildRow(r, keys);
         const Rect rowR = rowRect(a, r);
-        if (y >= rowR.y && y < rowR.y + rowR.h) {
+        // Gap-free hit testing: accept a tap in the inter-row gap (grab the nearer row) and, within a
+        // row, grab the key whose cell - extended into the gaps on both sides - holds x. The 3 px gaps
+        // between keys are no longer dead bands, which is what made the keys feel unclickable.
+        if (y >= rowR.y - kGap && y < rowR.y + rowR.h + kGap) {
             for (int i = 0; i < n; ++i) {
-                if (keyRect(rowR, keys, n, i).contains(x, y)) {
+                const Rect k = keyRect(rowR, keys, n, i);
+                const int16_t left = (i == 0) ? rowR.x : static_cast<int16_t>(k.x - kGap);
+                const int16_t right = (i == n - 1) ? static_cast<int16_t>(rowR.x + rowR.w)
+                                                   : static_cast<int16_t>(k.x + k.w + kGap);
+                if (x >= left && x < right) {
                     sel_ = flat + i;  // keep the joystick cursor on the key just tapped
                     return apply(keys[i]);
                 }
