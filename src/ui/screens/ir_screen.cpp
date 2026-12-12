@@ -55,10 +55,12 @@ public:
                 const bool wasLearn = learning_;
                 const bool wasSweep = sweeping_;
                 learning_ = replaying_ = sweeping_ = false;
-                if (wasLearn)
+                if (wasLearn) {
                     snprintf(message_, sizeof(message_),
                              g_learnEdges > 0 ? "Captured %d edges" : "Nothing captured - try again",
                              g_learnEdges);
+                    if (g_learnEdges > 0) name_[0] = '\0';  // a fresh capture, not yet named/saved
+                }
                 else if (wasSweep)
                     snprintf(message_, sizeof(message_), "Sent %d power codes", ir::powerOffCodes());
                 else
@@ -101,29 +103,37 @@ public:
     }
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
-        list_.place(a);
         if (learning_ || replaying_ || sweeping_) return false;
         if (naming_) return tapNaming(x, y, a);
         if (picking_) return tapLibrary(x, y, a);
-        if (powerRect(a).contains(x, y)) {  // Universal power-off sweep
-            if (worker::start(&sweepJob)) sweeping_ = true;
-            return true;
-        }
-        if (list_.button(0, 4).contains(x, y)) {  // Learn
+        const Buttons b = layout(a);
+        const bool have = ir::captureLen() > 0;
+        if (b.learn.contains(x, y)) {  // capture a remote button
             if (worker::start(&learnJob)) learning_ = true;
             return true;
         }
-        if (list_.button(1, 4).contains(x, y) && ir::captureLen() > 0) {  // Replay
+        if (b.send.contains(x, y) && have) {  // replay the loaded signal
             if (worker::start(&replayJob)) replaying_ = true;
             return true;
         }
-        if (list_.button(2, 4).contains(x, y) && ir::captureLen() > 0) {  // Save: name it first
-            kb_.open("Name this signal (e.g. TV power)", "", 30);
+        if (b.save.contains(x, y) && have) {  // name it, then save
+            kb_.open("Name this signal (e.g. VOL+)", "", 30);
             naming_ = true;
             return true;
         }
-        if (list_.button(3, 4).contains(x, y)) {  // Load from the library
+        if (b.load.contains(x, y)) {  // pick a saved signal
             openLibrary();
+            return true;
+        }
+        if (b.clear.contains(x, y) && have) {  // drop the loaded signal, to learn another
+            ir::clearCapture();
+            name_[0] = '\0';
+            snprintf(message_, sizeof(message_), "Signal cleared");
+            messageAt_ = millis();
+            return true;
+        }
+        if (b.power.contains(x, y)) {  // universal power-off sweep
+            if (worker::start(&sweepJob)) sweeping_ = true;
             return true;
         }
         return false;
@@ -144,6 +154,7 @@ public:
                 if (kb_.length() > 0 && ir::saveCaptureAs(kb_.text(), path, sizeof(path))) {
                     const char* n = strrchr(path, '/');
                     snprintf(message_, sizeof(message_), "Saved %s", n ? n + 1 : path);
+                    strlcpy(name_, kb_.text(), sizeof(name_));  // now the loaded signal has a name
                 } else {
                     snprintf(message_, sizeof(message_), "Not saved");
                 }
@@ -162,56 +173,107 @@ public:
     }
 
 private:
+    // Explicit button rectangles, built from the bottom up, so the page reads clearly and the touch
+    // targets are large: a primary Learn/Send row, a Save/Load/Clear row, then a wide power-off button.
+    struct Buttons {
+        Rect learn, send, save, load, clear, power;
+        int16_t cardBottom;  // the status card fills the space above the buttons
+    };
+
+    Buttons layout(const Rect& a) const {
+        Buttons b;
+        const int16_t m = 10, gap = 7, bh = 38;
+        const int16_t w = static_cast<int16_t>(a.w - 2 * m);
+        int16_t y = static_cast<int16_t>(a.y + a.h - 8 - bh);
+        b.power = {static_cast<int16_t>(a.x + m), y, w, bh};
+        y = static_cast<int16_t>(y - gap - bh);
+        const int16_t w3 = static_cast<int16_t>((w - 2 * gap) / 3);
+        b.save = {static_cast<int16_t>(a.x + m), y, w3, bh};
+        b.load = {static_cast<int16_t>(a.x + m + w3 + gap), y, w3, bh};
+        b.clear = {static_cast<int16_t>(a.x + m + 2 * (w3 + gap)), y,
+                   static_cast<int16_t>(w - 2 * (w3 + gap)), bh};
+        y = static_cast<int16_t>(y - gap - bh);
+        const int16_t w2 = static_cast<int16_t>((w - gap) / 2);
+        b.learn = {static_cast<int16_t>(a.x + m), y, w2, bh};
+        b.send = {static_cast<int16_t>(a.x + m + w2 + gap), y, static_cast<int16_t>(w - (w2 + gap)), bh};
+        b.cardBottom = static_cast<int16_t>(y - gap);
+        return b;
+    }
+
     void drawMain(Gfx& g, const Rect& a) {
-        const int16_t x = static_cast<int16_t>(a.x + 12);
+        const Buttons b = layout(a);
+        const bool have = ir::captureLen() > 0;
+
+        // Header: title (left), pins (right)
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.drawString("Infrared", x, static_cast<int16_t>(a.y + 8));
-        char pins[40];
-        snprintf(pins, sizeof(pins), "RX GPIO %d   TX GPIO %d", ir::rxPin(), ir::txPin());
+        g.drawString("Infrared", static_cast<int16_t>(a.x + 12), static_cast<int16_t>(a.y + 6));
+        char pins[28];
+        snprintf(pins, sizeof(pins), "RX %d  TX %d", ir::rxPin(), ir::txPin());
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kTextDim);
-        g.drawString(pins, x, static_cast<int16_t>(a.y + 30));
+        g.setTextDatum(lgfx::textdatum_t::top_right);
+        g.drawString(pins, static_cast<int16_t>(a.x + a.w - 12), static_cast<int16_t>(a.y + 9));
 
+        // Status card
+        const int16_t cx0 = static_cast<int16_t>(a.x + 10);
+        const int16_t cardY = static_cast<int16_t>(a.y + 30);
+        const int16_t cardW = static_cast<int16_t>(a.w - 20);
+        const int16_t cardH = static_cast<int16_t>(b.cardBottom - cardY);
+        g.drawRoundRect(cx0, cardY, cardW, cardH, 6, theme::kSeparator);
+
+        // Row 1: receiver activity (a quick wiring check)
         const bool act = ir::activity();
-        const int16_t cx = static_cast<int16_t>(a.x + a.w / 2);
-        const int16_t cy = static_cast<int16_t>(a.y + 84);
-        g.fillCircle(cx, cy, 20, act ? theme::kAccent : theme::kPanel);
-        g.drawCircle(cx, cy, 20, act ? theme::kAccent : theme::kSeparator);
+        const int16_t dotX = static_cast<int16_t>(a.x + 26);
+        const int16_t r1 = static_cast<int16_t>(cardY + 22);
+        g.fillCircle(dotX, r1, 8, act ? theme::kAccent : theme::kPanel);
+        g.drawCircle(dotX, r1, 8, act ? theme::kAccent : theme::kSeparator);
         g.setFont(theme::kFontText);
         g.setTextColor(act ? theme::kAccent : theme::kTextDim);
-        g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString(act ? "SIGNAL" : "idle", cx, static_cast<int16_t>(cy + 36));
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        g.drawString(act ? "SIGNAL" : "idle", static_cast<int16_t>(dotX + 15), r1);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextFaint);
+        g.setTextDatum(lgfx::textdatum_t::middle_right);
+        g.drawString("receiver", static_cast<int16_t>(a.x + a.w - 22), r1);
 
+        g.drawFastHLine(static_cast<int16_t>(a.x + 18), static_cast<int16_t>(cardY + 40),
+                        static_cast<int16_t>(a.w - 36), theme::kSeparator);
+
+        // Row 2: the loaded signal (what Send will transmit)
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("Loaded signal", static_cast<int16_t>(a.x + 20), static_cast<int16_t>(cardY + 48));
+        char val[44];
+        if (have)
+            snprintf(val, sizeof(val), "%s  (%d edges)", name_[0] ? name_ : "learned, unsaved",
+                     ir::captureLen());
+        else
+            strlcpy(val, "none - tap Learn to capture", sizeof(val));
+        g.setFont(theme::kFontBold);
+        g.setTextColor(have ? theme::kText : theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        draw::fitted(g, val, static_cast<int16_t>(a.x + 20), static_cast<int16_t>(cardY + 64),
+                     static_cast<int16_t>(a.w - 40));
+
+        // Row 3: the last action's result (transient)
         if (messageAt_ != 0 && millis() - messageAt_ < kMessageMs) {
-            g.setFont(theme::kFontBold);
-            g.setTextColor(theme::kAccent);
-            draw::fitted(g, message_, x, static_cast<int16_t>(cy + 56), static_cast<int16_t>(a.w - 2 * x));
-        } else {
-            char cap[28];
-            if (ir::captureLen() > 0) snprintf(cap, sizeof(cap), "captured: %d edges", ir::captureLen());
-            else snprintf(cap, sizeof(cap), "point a remote, then Learn");
             g.setFont(theme::kFontSmall);
-            g.setTextColor(theme::kTextDim);
-            g.drawString(cap, cx, static_cast<int16_t>(cy + 58));
+            g.setTextColor(theme::kAccent);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            draw::fitted(g, message_, static_cast<int16_t>(a.x + 20), static_cast<int16_t>(cardY + 84),
+                         static_cast<int16_t>(a.w - 40));
         }
 
-        draw::button(g, powerRect(a), "Universal power-off");
-
-        draw::button(g, list_.button(0, 4), "Learn");
-        draw::button(g, list_.button(1, 4), "Send", ir::captureLen() > 0);
-        draw::button(g, list_.button(2, 4), "Save", ir::captureLen() > 0);
-        draw::button(g, list_.button(3, 4), "Load");
-    }
-
-    // A full-width button just above the Learn/Send/Save/Load row; a 5th button in that row would be
-    // too narrow on the 240 px display and its label would be clipped.
-    Rect powerRect(const Rect& a) const {
-        const int16_t m = 20;
-        const int16_t h = 32;
-        const int16_t y = static_cast<int16_t>(a.y + a.h - ListLayout::kFooterHeight - h - 12);
-        return {static_cast<int16_t>(a.x + m), y, static_cast<int16_t>(a.w - 2 * m), h};
+        // Buttons
+        draw::button(g, b.learn, "Learn");
+        draw::button(g, b.send, "Send", have);
+        draw::button(g, b.save, "Save", have);
+        draw::button(g, b.load, "Load");
+        draw::button(g, b.clear, "Clear", have);
+        draw::button(g, b.power, "Universal power-off");
     }
 
     // ---- saved-signal library (/mantis/ir) ----------------------------------------------------
@@ -282,8 +344,13 @@ private:
         char path[64];
         snprintf(path, sizeof(path), "/mantis/ir/%s", picks_[row].name);
         picking_ = false;
-        if (ir::loadCapture(path)) snprintf(message_, sizeof(message_), "Loaded %d edges - tap Replay", ir::captureLen());
-        else snprintf(message_, sizeof(message_), "Could not read that signal");
+        if (ir::loadCapture(path)) {
+            snprintf(message_, sizeof(message_), "Loaded %d edges - tap Send", ir::captureLen());
+            strlcpy(name_, picks_[row].name, sizeof(name_));  // show which signal is loaded
+            if (char* dot = strstr(name_, ".txt")) *dot = '\0';
+        } else {
+            snprintf(message_, sizeof(message_), "Could not read that signal");
+        }
         messageAt_ = millis();
         return true;
     }
@@ -300,6 +367,7 @@ private:
     Pick picks_[kMaxPick];
     int pickCount_ = 0;
     char message_[40] = "";
+    char name_[32] = "";  // the loaded/last signal's name, shown persistently ("" = freshly learned)
     uint32_t messageAt_ = 0;
 };
 
