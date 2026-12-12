@@ -118,6 +118,13 @@ void readRxPayload(uint8_t* buf, size_t len) {
     xfer(kCmdReadRxPayload, buf, len);
 }
 
+void writeCmdBuf(uint8_t cmd, const uint8_t* data, size_t len) {
+    uint8_t tmp[32];
+    if (len > sizeof(tmp)) len = sizeof(tmp);
+    memcpy(tmp, data, len);
+    xfer(cmd, tmp, len);  // e.g. W_TX_PAYLOAD (0xA0) followed by the payload bytes
+}
+
 void ce(bool on) {
     if (g_ce != hal::kNoPin) digitalWrite(g_ce, on ? HIGH : LOW);
 }

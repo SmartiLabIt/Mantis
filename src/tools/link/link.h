@@ -152,6 +152,9 @@ void nrf24Start();
 void nrf24Stop();
 void mousejackStart();
 void mousejackStop();
+// Inject keystrokes into a detected dongle (MouseJack): the C5 transmits the text as HID key frames
+// to `addr` on `channel`. Best-effort on vulnerable (unencrypted-keystroke) receivers.
+void mousejackInject(const uint8_t addr[5], uint8_t channel, const char* text);
 
 // Link health for the System screen: pings sent, pongs received, and how long since any frame last
 // arrived from the C5 (everHeard() stays false until the first one).

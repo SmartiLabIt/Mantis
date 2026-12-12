@@ -29,6 +29,12 @@ uint8_t channel();               // the channel currently listened on
 
 const Registry& registry();      // the dongles seen
 
+// MouseJack keystroke injection: transmit `text` as HID keyboard frames to the dongle at `addr` on
+// `channel`. Works only on receivers that accept unencrypted keystrokes (the classic MouseJack flaw:
+// many Logitech Unifying and some others). Best-effort, blind (no ack). On the master this forwards to
+// the C5 (where the radio is); on the C5 it does the transmit. The detector is stopped for the burst.
+void inject(const uint8_t addr[5], uint8_t channel, const char* text);
+
 // Master side: load a device-table snapshot received from the C5 (where the radio is) over the link.
 void ingestSnapshot(bool present, uint8_t channel, const Device* devs, int n);
 
