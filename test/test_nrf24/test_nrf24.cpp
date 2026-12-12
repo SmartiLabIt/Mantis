@@ -91,6 +91,21 @@ void test_load_levels_replaces_all() {
     TEST_ASSERT_EQUAL_INT(2, s.activeCount(1));
 }
 
+void test_jammer_suspected() {
+    Spectrum s;
+    s.reset();
+    uint8_t levels[mantis::nrf24::kChannels];
+    // A few busy channels (ordinary Wi-Fi/BLE): must NOT look like a jammer.
+    for (int i = 0; i < mantis::nrf24::kChannels; ++i) levels[i] = 0;
+    for (int i = 10; i < 25; ++i) levels[i] = 200;  // ~15 channels active
+    s.loadLevels(levels);
+    TEST_ASSERT_FALSE(s.jammerSuspected());
+    // Broadband: most of the band saturated at once -> a jammer.
+    for (int i = 0; i < mantis::nrf24::kChannels; ++i) levels[i] = 220;
+    s.loadLevels(levels);
+    TEST_ASSERT_TRUE(s.jammerSuspected());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_empty);
@@ -100,5 +115,6 @@ int main() {
     RUN_TEST(test_peak_and_active_count);
     RUN_TEST(test_wifi_channel_mapping);
     RUN_TEST(test_load_levels_replaces_all);
+    RUN_TEST(test_jammer_suspected);
     return UNITY_END();
 }

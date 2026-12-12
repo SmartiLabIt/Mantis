@@ -52,6 +52,15 @@ public:
         g.setTextDatum(lgfx::textdatum_t::top_left);
         g.drawString("2.4 GHz activity", x, static_cast<int16_t>(a.y + 8));
 
+        // Jammer warning: broadband interference lights up most of the band at once.
+        const bool jam = nrf24::present() && nrf24::spectrum().jammerSuspected();
+        if (jam) {
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kError);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.drawString("JAMMER?", static_cast<int16_t>(a.x + a.w - 12), static_cast<int16_t>(a.y + 8));
+        }
+
         if (!nrf24::present()) {
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kError);
@@ -109,8 +118,14 @@ public:
         snprintf(line, sizeof(line), "active %d   sweeps %lu", s.activeCount(1),
                  static_cast<unsigned long>(nrf24::sweeps()));
         g.drawString(line, x, static_cast<int16_t>(gBot + 24));
-        g.setTextColor(theme::kSeparator);
-        g.drawString("markers = Wi-Fi ch 1 / 6 / 11", x, static_cast<int16_t>(gBot + 40));
+        if (jam) {
+            g.setTextColor(theme::kError);
+            snprintf(line, sizeof(line), "broadband interference - possible jammer");
+            draw::fitted(g, line, x, static_cast<int16_t>(gBot + 40), static_cast<int16_t>(a.w - 24));
+        } else {
+            g.setTextColor(theme::kSeparator);
+            g.drawString("markers = Wi-Fi ch 1 / 6 / 11", x, static_cast<int16_t>(gBot + 40));
+        }
     }
 
 private:

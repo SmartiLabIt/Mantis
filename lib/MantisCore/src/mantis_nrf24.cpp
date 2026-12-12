@@ -57,6 +57,10 @@ int Spectrum::activeCount(uint8_t threshold) const {
     return n;
 }
 
+bool Spectrum::jammerSuspected(uint8_t level, int percent) const {
+    return activeCount(level) * 100 >= kChannels * percent;
+}
+
 int Spectrum::wifiChannel(int c) {
     if (c < 1 || c > 95) return 0;        // 2401..2495 MHz: the 2.4 GHz Wi-Fi band
     const int f = 2400 + c;               // MHz
