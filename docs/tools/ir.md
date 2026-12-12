@@ -27,8 +27,9 @@ with four actions:
 - **Learn** - point a remote and press a button; it captures the signal as a raw mark/space timing
   list, so **any** remote works even when its protocol is unknown.
 - **Send** - replay the captured (or loaded) signal through the emitter LED, modulated at 38 kHz.
-- **Save** - store the signal in **/mantis/ir** (each tool keeps its own folder) as a small text file.
-- **Load** - pick a saved signal from the library and replay it.
+- **Save** - type a **name** on the on-screen keyboard (e.g. "TV power") and store the signal in
+  **/mantis/ir** (each tool keeps its own folder) under that name.
+- **Load** - pick a saved signal from the library **by its name** and replay it.
 
 ## Still to come
 

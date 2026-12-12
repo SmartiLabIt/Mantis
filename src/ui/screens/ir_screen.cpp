@@ -17,6 +17,7 @@
 #include "hal/hal.h"
 #include "tools/ir/ir.h"
 #include "ui/draw.h"
+#include "ui/keyboard.h"
 #include "ui/list.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
@@ -43,7 +44,7 @@ public:
     uint16_t order() const override { return 130; }
 
     void enter() override {
-        learning_ = replaying_ = picking_ = false;
+        learning_ = replaying_ = picking_ = naming_ = false;
         messageAt_ = 0;
     }
 
@@ -62,7 +63,7 @@ public:
             }
             return true;
         }
-        if (picking_) return false;  // static; redraws on tap
+        if (picking_ || naming_) return false;  // static; redraws on tap
         const uint32_t now = millis();
         if (now - lastDraw_ < 100) return false;  // ~10 Hz for the activity dot
         lastDraw_ = now;
@@ -83,6 +84,7 @@ public:
                          a.x + a.w / 2, a.y + a.h / 2 + 42);
             return;
         }
+        if (naming_) { kb_.draw(g, a); return; }
         if (picking_) { drawLibrary(g, a); return; }
         drawMain(g, a);
     }
@@ -90,6 +92,7 @@ public:
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         list_.place(a);
         if (learning_ || replaying_) return false;
+        if (naming_) return tapNaming(x, y, a);
         if (picking_) return tapLibrary(x, y, a);
         if (list_.button(0, 4).contains(x, y)) {  // Learn
             if (worker::start(&learnJob)) learning_ = true;
@@ -99,15 +102,9 @@ public:
             if (worker::start(&replayJob)) replaying_ = true;
             return true;
         }
-        if (list_.button(2, 4).contains(x, y) && ir::captureLen() > 0) {  // Save to SD
-            char path[48];
-            if (ir::saveCapture(path, sizeof(path))) {
-                const char* n = strrchr(path, '/');
-                snprintf(message_, sizeof(message_), "Saved %s", n ? n + 1 : path);
-            } else {
-                snprintf(message_, sizeof(message_), "No SD card to save to");
-            }
-            messageAt_ = millis();
+        if (list_.button(2, 4).contains(x, y) && ir::captureLen() > 0) {  // Save: name it first
+            kb_.open("Name this signal (e.g. TV power)", "", 30);
+            naming_ = true;
             return true;
         }
         if (list_.button(3, 4).contains(x, y)) {  // Load from the library
@@ -118,7 +115,34 @@ public:
     }
 
     bool back() override {
+        if (naming_) { naming_ = false; return true; }
         if (picking_) { picking_ = false; return true; }
+        return false;
+    }
+
+    // Type a name for the capture, then save it under that name (so the library is recognisable).
+    bool tapNaming(int16_t x, int16_t y, const Rect& a) {
+        switch (kb_.tap(x, y, a)) {
+            case Keyboard::Result::Done: {
+                naming_ = false;
+                char path[64];
+                if (kb_.length() > 0 && ir::saveCaptureAs(kb_.text(), path, sizeof(path))) {
+                    const char* n = strrchr(path, '/');
+                    snprintf(message_, sizeof(message_), "Saved %s", n ? n + 1 : path);
+                } else {
+                    snprintf(message_, sizeof(message_), "Not saved");
+                }
+                messageAt_ = millis();
+                return true;
+            }
+            case Keyboard::Result::Cancel:
+                naming_ = false;
+                return true;
+            case Keyboard::Result::Changed:
+                return true;
+            case Keyboard::Result::None:
+                return false;
+        }
         return false;
     }
 
@@ -207,11 +231,13 @@ private:
         }
         for (int v = 0; v < pickList_.rows() && pickList_.first() + v < pickCount_; ++v) {
             const Rect r = pickList_.row(v);
+            char disp[40];  // show the name without the .txt extension
+            strlcpy(disp, picks_[pickList_.first() + v].name, sizeof(disp));
+            if (char* dot = strstr(disp, ".txt")) *dot = '\0';
             g.setFont(theme::kFontBold);
             g.setTextColor(theme::kText);
             g.setTextDatum(lgfx::textdatum_t::middle_left);
-            draw::fitted(g, picks_[pickList_.first() + v].name, r.x + 8, r.y + r.h / 2,
-                         static_cast<int16_t>(r.w - 16));
+            draw::fitted(g, disp, r.x + 8, r.y + r.h / 2, static_cast<int16_t>(r.w - 16));
             g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
         }
         pickList_.drawFrame(g, pickCount_);
@@ -238,10 +264,12 @@ private:
 
     ListLayout list_;
     ListLayout pickList_;
+    Keyboard kb_;
     uint32_t lastDraw_ = 0;
     bool learning_ = false;
     bool replaying_ = false;
     bool picking_ = false;
+    bool naming_ = false;
     Pick picks_[kMaxPick];
     int pickCount_ = 0;
     char message_[40] = "";

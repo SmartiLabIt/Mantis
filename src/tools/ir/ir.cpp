@@ -109,17 +109,42 @@ void setCapture(const uint16_t* durations, int len) {
     g_capN = len < 0 ? 0 : len;
 }
 
-bool saveCapture(char* path, size_t size) {
-    if (g_capN == 0 || !sdcard::mounted()) return false;
-    if (!files::newPathIn("ir", "ir", "txt", path, size)) return false;
+// Write the current capture to an already-built path. The file carries the chosen name, the carrier
+// frequency and the raw mark/space list.
+bool writeCaptureFile(const char* path, const char* name) {
     File f = SD.open(path, FILE_WRITE);
     if (!f) return false;
-    f.print("Mantis IR\r\nfreq: 38000\r\nraw:");
+    f.printf("Mantis IR\r\nname: %s\r\nfreq: 38000\r\nraw:", name ? name : "");
     for (int i = 0; i < g_capN; ++i) f.printf(" %u", static_cast<unsigned>(g_cap[i]));
     f.print("\r\n");
     f.close();
     MLOGI("ir", "saved %d edges to %s", g_capN, path);
     return true;
+}
+
+bool saveCapture(char* path, size_t size) {
+    if (g_capN == 0 || !sdcard::mounted()) return false;
+    if (!files::newPathIn("ir", "ir", "txt", path, size)) return false;
+    return writeCaptureFile(path, "");
+}
+
+bool saveCaptureAs(const char* name, char* path, size_t size) {
+    if (g_capN == 0 || !sdcard::mounted()) return false;
+    // Sanitise the typed name into a filename; an empty name falls back to a time-stamped file.
+    char safe[40];
+    int k = 0;
+    for (const char* p = name; p != nullptr && *p != '\0' && k < static_cast<int>(sizeof(safe)) - 1; ++p) {
+        const char c = *p;
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                        c == ' ' || c == '-' || c == '_';
+        safe[k++] = ok ? c : '_';
+    }
+    safe[k] = '\0';
+    if (k == 0) return saveCapture(path, size);
+    SD.mkdir("/mantis");
+    SD.mkdir("/mantis/ir");
+    snprintf(path, size, "/mantis/ir/%s.txt", safe);
+    return writeCaptureFile(path, name);
 }
 
 bool loadCapture(const char* path) {
@@ -200,6 +225,12 @@ void cmdIr(int argc, const char* const argv[], Output& out, void*) {
         else out.printf("  %s\r\n", ir::transmit() ? "sent" : "send failed");
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "mock")) {  // a fake signal, to test save/replay with no RX
+        static const uint16_t f[] = {9000, 4500, 560, 560, 560, 1690, 560, 560, 560, 1690, 560, 39000};
+        ir::setCapture(f, 12);
+        out.println("  mock signal set (12 edges)");
+        return;
+    }
     out.printf("  IR receiver on GPIO %d, emitter on GPIO %d\r\n", ir::rxPin(), ir::txPin());
     out.printf("  %s, %lu marks seen, last capture %d edges\r\n", ir::activity() ? "signal NOW" : "idle",
                static_cast<unsigned long>(ir::bursts()), ir::captureLen());
@@ -215,7 +246,7 @@ public:
 
     void begin(CommandTable& commands) override {
         ir::begin();
-        commands.add({"ir", "[learn | send]", "Infrared remote: learn a button and replay it", cmdIr, this});
+        commands.add({"ir", "[learn | send | mock]", "Infrared remote: learn a button and replay it", cmdIr, this});
     }
     void loop() override { ir::poll(); }
 };

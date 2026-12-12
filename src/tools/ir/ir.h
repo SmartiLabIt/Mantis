@@ -44,6 +44,7 @@ void setCapture(const uint16_t* durations, int len);
 // can be replayed. The file is a small text format (frequency + the raw mark/space list). False if
 // there is no card, nothing to save, or the file cannot be read.
 bool saveCapture(char* path, size_t size);
+bool saveCaptureAs(const char* name, char* path, size_t size);  // save under a chosen name (recognisable)
 bool loadCapture(const char* path);
 
 }  // namespace mantis::ir
