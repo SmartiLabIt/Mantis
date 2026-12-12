@@ -32,6 +32,7 @@ bool g_begun = false;
 bool g_running = false;
 volatile bool g_dumping = false;  // a dump owns the reader: the background poll stands aside
 bool g_emulating = false;         // presenting our UID as a target (continuous, until stopped)
+bool g_emulServe = false;         // full NTAG/Ultralight emulation (answer READs from the dump)
 uint8_t g_emulUid[10] = {};       // the UID being emulated, kept to re-arm after each reader read
 uint8_t g_emulUidLen = 0;
 int g_emulReads = 0;              // times a reader has activated us since emulateStart
@@ -90,12 +91,74 @@ void stop() { g_running = false; }
 
 bool running() { return g_running; }
 
+namespace {
+
+// Answer one reader command during NTAG/Ultralight emulation, reading from g_dump. Returns the
+// response length written to resp (0 to send nothing / stop). The dump holds 4 bytes per page from
+// page 0, so a READ returns 16 bytes (4 pages) and FAST_READ a range.
+int emulRespond(const uint8_t* cmd, uint8_t clen, uint8_t* resp, int maxResp) {
+    if (clen == 0) return 0;
+    const int pages = g_dumpLen / 4;
+    if (pages <= 0) return 0;
+    switch (cmd[0]) {
+        case 0x30: {  // READ: 16 bytes = 4 pages from cmd[1], wrapping round the tag
+            if (clen < 2 || maxResp < 16) return 0;
+            const int start = cmd[1];
+            if (start >= pages) return 0;
+            for (int i = 0; i < 16; ++i) resp[i] = g_dump[((start + i / 4) % pages) * 4 + (i % 4)];
+            return 16;
+        }
+        case 0x3A: {  // FAST_READ: pages cmd[1]..cmd[2]
+            if (clen < 3) return 0;
+            const int s = cmd[1], e = cmd[2];
+            if (s > e || e >= pages) return 0;
+            int n = 0;
+            for (int p = s; p <= e && n + 4 <= maxResp; ++p)
+                for (int b = 0; b < 4; ++b) resp[n++] = g_dump[p * 4 + b];
+            return n;
+        }
+        case 0x60: {  // GET_VERSION: a plausible NTAG, storage size by dump length
+            if (maxResp < 8) return 0;
+            uint8_t sz = 0x0F;                       // NTAG213 (144 B)
+            if (g_dumpLen > 180) sz = 0x11;          // NTAG215 (504 B)
+            if (g_dumpLen > 600) sz = 0x13;          // NTAG216 (888 B)
+            const uint8_t v[8] = {0x00, 0x04, 0x04, 0x02, 0x01, 0x00, sz, 0x03};
+            memcpy(resp, v, 8);
+            return 8;
+        }
+        default:
+            return 0;  // HALT (0x50), PWD_AUTH, or anything we do not serve: stop answering
+    }
+}
+
+// Serve a reader's read session from the dump: answer the first command, then loop until the reader
+// goes quiet or a bounded number of exchanges (so this never blocks the main loop for long).
+void serveNtag(const uint8_t* firstCmd, uint8_t firstLen) {
+    uint8_t cmd[64];
+    uint8_t clen = firstLen > sizeof(cmd) ? sizeof(cmd) : firstLen;
+    memcpy(cmd, firstCmd, clen);
+    for (int i = 0; i < 64; ++i) {
+        uint8_t resp[60];
+        const int rl = emulRespond(cmd, clen, resp, sizeof(resp));
+        if (rl <= 0) break;
+        if (!pn532::tgSetData(resp, static_cast<uint8_t>(rl))) break;
+        if (!pn532::tgGetData(cmd, sizeof(cmd), clen, 60)) break;  // reader gone or idle
+    }
+}
+
+}  // namespace
+
 void poll() {
     if (g_dumping) return;
-    if (g_emulating) {  // present our UID; non-blocking, so the screen's Stop tap is never locked out
-        const int r = pn532::emulatePoll();
+    if (g_emulating) {  // present our card; non-blocking, so the screen's Stop tap is never locked out
+        uint8_t cmd[64];
+        uint8_t clen = 0;
+        const int r = pn532::emulatePoll(cmd, sizeof(cmd), clen);
         if (r != 0) {
-            if (r == 1) ++g_emulReads;  // a reader read our UID
+            if (r == 1) {
+                ++g_emulReads;                       // a reader activated us
+                if (g_emulServe) serveNtag(cmd, clen);  // answer its READs from the dump
+            }
             pn532::emulateStart(g_emulUid, g_emulUidLen);  // re-arm for the next read
         }
         return;
@@ -431,10 +494,21 @@ bool emulate(uint32_t timeoutMs) {
 }
 
 bool emulateStart() {
-    const Card* c = last();
-    if (c == nullptr) return false;
-    memcpy(g_emulUid, c->uid, c->uidLen);
-    g_emulUidLen = c->uidLen;
+    // If the current dump is an NTAG/Ultralight, emulate it in full (a reader reads its content),
+    // taking the UID from the dump's first pages. Otherwise present just the last tag's UID.
+    if (!g_dumpClassic && g_dumpLen >= 8) {
+        g_emulServe = true;
+        g_emulUid[0] = g_dump[0];
+        g_emulUid[1] = g_dump[1];
+        g_emulUid[2] = g_dump[2];
+        g_emulUidLen = 3;
+    } else {
+        const Card* c = last();
+        if (c == nullptr) return false;
+        g_emulServe = false;
+        memcpy(g_emulUid, c->uid, c->uidLen);
+        g_emulUidLen = c->uidLen;
+    }
     g_emulReads = 0;
     if (!pn532::emulateStart(g_emulUid, g_emulUidLen)) return false;
     g_running = false;   // stop the read scan while we present as a target
@@ -450,6 +524,7 @@ void emulateStop() {
 }
 
 bool emulating() { return g_emulating; }
+bool emulateFull() { return g_emulServe; }
 int emulateReads() { return g_emulReads; }
 
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize) {

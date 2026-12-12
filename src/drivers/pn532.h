@@ -58,9 +58,16 @@ bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs);
 // Non-blocking card emulation, so the device can present a UID continuously (with a Stop control)
 // instead of a short blocking window. emulateStart arms the PN532 as a target presenting `uid` and
 // returns at once; emulatePoll checks, without blocking, whether a reader has activated us: 1 (then
-// call emulateStart again to keep presenting for the next read), 0 while still waiting, -1 on a stray
-// frame. Call begin() to return to reader mode when done. Same best-effort UID-only caveat as above.
+// serve its commands with tgGetData/tgSetData, or just re-arm for a UID-only read), 0 while still
+// waiting, -1 on a stray frame. On a 1 it fills firstCmd with the reader's first command (its length
+// in firstLen). Call begin() to return to reader mode when done.
 bool emulateStart(const uint8_t* uid, uint8_t uidLen);
-int emulatePoll();
+int emulatePoll(uint8_t* firstCmd, uint8_t maxCmd, uint8_t& firstLen);
+
+// Target-mode data exchange, used in a tight loop after emulatePoll() reports a reader, to answer its
+// commands from a dump (full NTAG/Ultralight emulation). tgGetData waits up to timeoutMs for the
+// reader's next command (false on timeout/no reader); tgSetData sends our response bytes.
+bool tgGetData(uint8_t* out, uint8_t maxOut, uint8_t& outLen, uint32_t timeoutMs);
+bool tgSetData(const uint8_t* data, uint8_t len);
 
 }  // namespace mantis::pn532

@@ -315,12 +315,49 @@ bool emulateStart(const uint8_t* uid, uint8_t uidLen) {
     return sendCommand(cmd, len, 60);  // armed as a target; a reader activates us asynchronously
 }
 
-int emulatePoll() {
+int emulatePoll(uint8_t* firstCmd, uint8_t maxCmd, uint8_t& firstLen) {
+    firstLen = 0;
     if (!ready()) return 0;  // no reader has activated us yet
-    uint8_t resp[40];
+    uint8_t resp[64];
     uint8_t rlen = 0;
     if (!readResponseNow(resp, sizeof(resp), rlen)) return -1;
-    return (rlen >= 1 && resp[0] == 0x8D) ? 1 : -1;  // 0x8D = TgInitAsTarget reply: a reader read us
+    if (rlen < 1 || resp[0] != 0x8D) return -1;  // 0x8D = TgInitAsTarget reply: a reader activated us
+    // resp: 0x8D, Mode, then the initiator's first command (if any) - hand it back to be answered.
+    if (rlen > 2 && firstCmd != nullptr) {
+        uint8_t n = static_cast<uint8_t>(rlen - 2);
+        if (n > maxCmd) n = maxCmd;
+        memcpy(firstCmd, resp + 2, n);
+        firstLen = n;
+    }
+    return 1;
+}
+
+// TgGetData (0x86): fetch the reader's next command while we act as a target. Waits up to timeoutMs;
+// false on timeout (no reader command) or a bad status. The data is the reader's APDU/command bytes.
+bool tgGetData(uint8_t* out, uint8_t maxOut, uint8_t& outLen, uint32_t timeoutMs) {
+    outLen = 0;
+    const uint8_t cmd = 0x86;
+    uint8_t resp[64];
+    uint8_t rlen = 0;
+    if (!command(&cmd, 1, resp, sizeof(resp), rlen, 40, timeoutMs)) return false;
+    if (rlen < 2 || resp[0] != 0x87) return false;       // code 0x87, resp[1] = status
+    uint8_t n = static_cast<uint8_t>(rlen - 2);
+    if (n > maxOut) n = maxOut;
+    memcpy(out, resp + 2, n);
+    outLen = n;
+    return (resp[1] & 0x3F) == 0;                         // status 0 = a valid frame was received
+}
+
+// TgSetData (0x8E): send our response bytes to the reader. False on a bad status.
+bool tgSetData(const uint8_t* data, uint8_t len) {
+    if (len > 60) len = 60;
+    uint8_t cmd[61];
+    cmd[0] = 0x8E;
+    memcpy(cmd + 1, data, len);
+    uint8_t resp[8];
+    uint8_t rlen = 0;
+    if (!command(cmd, static_cast<uint8_t>(len + 1), resp, sizeof(resp), rlen, 40, 200)) return false;
+    return rlen >= 2 && resp[0] == 0x8F && (resp[1] & 0x3F) == 0;
 }
 
 }  // namespace mantis::pn532
