@@ -293,7 +293,7 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - 2.4 GHz with the nRF24L01+ on the C5: the activity scanner now flags a broadband **jammer**; the
   Mousejack tool adds **keystroke injection** into a vulnerable dongle (MouseJack) and **packet
   capture** streamed to the S3's SD card.
-- Infrared module on the S3 (a 3-pin 38 kHz demodulating IR receiver on GPIO 3; a 940 nm LED on GPIO 46
+- Infrared module on the S3 (a 3-pin 38 kHz demodulating IR receiver on GPIO 3; a 940 nm LED on GPIO 47
   driven through a 2N2222 transistor off 5 V, for ~10 m range): a live receiver-activity indicator;
   **learn** a remote button as a raw capture and **send** it back; **save** a signal under a typed name
   and **load** it from the SD library (`/mantis/ir`); and a **universal power-off** sweep (TV-B-Gone
