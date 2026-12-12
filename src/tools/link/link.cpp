@@ -96,6 +96,7 @@ constexpr uint8_t kCmdNrf24Start = 0x28; // Cmd payload[0]: "sweep 2.4 GHz (nRF2
 constexpr uint8_t kCmdNrf24Stop = 0x29;  // Cmd payload[0]: "stop the 2.4 GHz scanner"
 constexpr uint8_t kCmdMouseStart = 0x2A; // Cmd payload[0]: "detect Mousejack dongles, stream me snapshots"
 constexpr uint8_t kCmdMouseStop = 0x2B;  // Cmd payload[0]: "stop the Mousejack detector"
+constexpr uint8_t kCmdMouseInject = 0x2C; // Cmd: [1..5]=address [6]=channel [7..]=keystroke text (ASCII)
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -741,6 +742,16 @@ void handleCmd(uint8_t cmd) {
         mousejack::start();
     } else if (cmd == kCmdMouseStop) {
         mousejack::stop();
+    } else if (cmd == kCmdMouseInject) {
+        const uint8_t* a = g_parser.payload();  // [1..5]=address [6]=channel [7..]=ASCII text
+        if (g_parser.length() >= 7) {
+            char text[49];
+            const int n = g_parser.length() - 7;
+            const int m = n > 48 ? 48 : n;
+            memcpy(text, a + 7, static_cast<size_t>(m));
+            text[m] = '\0';
+            mousejack::inject(a + 1, a[6], text);
+        }
     }
 }
 
@@ -1584,6 +1595,15 @@ void mitmStop() { const uint8_t c = kCmdMitmStop; sendFrame(link::Cmd, &c, 1); }
 void nrf24Start() { const uint8_t c = kCmdNrf24Start; sendFrame(link::Cmd, &c, 1); }
 void nrf24Stop() { const uint8_t c = kCmdNrf24Stop; sendFrame(link::Cmd, &c, 1); }
 void mousejackStart() { const uint8_t c = kCmdMouseStart; sendFrame(link::Cmd, &c, 1); }
+void mousejackInject(const uint8_t addr[5], uint8_t channel, const char* text) {
+    uint8_t p[55];
+    p[0] = kCmdMouseInject;
+    memcpy(p + 1, addr, 5);
+    p[6] = channel;
+    int n = 0;
+    for (const char* q = text; *q != '\0' && n < 48; ++q) p[7 + n++] = static_cast<uint8_t>(*q);
+    sendFrame(link::Cmd, p, static_cast<size_t>(7 + n));
+}
 void mousejackStop() { const uint8_t c = kCmdMouseStop; sendFrame(link::Cmd, &c, 1); }
 uint32_t pingSent() { return g_pingSent; }
 uint32_t pongRecv() { return g_pongRecv; }
