@@ -107,7 +107,7 @@ Rect Keyboard::fieldRect(const Rect& a) const {
 }
 
 Rect Keyboard::cancelRect(const Rect& a) const {
-    return {static_cast<int16_t>(a.x + a.w - 30), static_cast<int16_t>(a.y + 2), 28, 18};
+    return {static_cast<int16_t>(a.x + a.w - 36), static_cast<int16_t>(a.y + 1), 34, 20};
 }
 
 // The four key rows fill the area below the field. Row heights are equal; the bottom edge sits a few
@@ -183,8 +183,9 @@ void Keyboard::draw(Gfx& g, const Rect& a) {
     draw::fitted(g, prompt_, static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + kFieldTop),
                  static_cast<int16_t>(a.w - 44));
     const Rect cr = cancelRect(a);
-    g.drawRoundRect(cr.x, cr.y, cr.w, cr.h, 4, theme::kError);
-    g.setTextColor(theme::kError);
+    g.fillRoundRect(cr.x, cr.y, cr.w, cr.h, 4, theme::kError);  // a solid red button - clearly "cancel"
+    g.setFont(theme::kFontBold);
+    g.setTextColor(theme::kBackground);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
     g.drawString("X", static_cast<int16_t>(cr.x + cr.w / 2), static_cast<int16_t>(cr.y + cr.h / 2 + 1));
 

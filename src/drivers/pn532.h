@@ -55,4 +55,12 @@ bool ntagWrite(uint8_t page, const uint8_t data[4]);
 // the reader is in target mode - call begin() again to read tags.
 bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs);
 
+// Non-blocking card emulation, so the device can present a UID continuously (with a Stop control)
+// instead of a short blocking window. emulateStart arms the PN532 as a target presenting `uid` and
+// returns at once; emulatePoll checks, without blocking, whether a reader has activated us: 1 (then
+// call emulateStart again to keep presenting for the next read), 0 while still waiting, -1 on a stray
+// frame. Call begin() to return to reader mode when done. Same best-effort UID-only caveat as above.
+bool emulateStart(const uint8_t* uid, uint8_t uidLen);
+int emulatePoll();
+
 }  // namespace mantis::pn532
