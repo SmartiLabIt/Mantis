@@ -46,9 +46,6 @@ int g_cloneAttempted = 0;
 nfc::WriteResult g_cloneResult = nfc::WriteResult::NoTag;
 void cloneJob() { g_cloneResult = nfc::cloneToCard(g_cloneWritten, g_cloneAttempted, 4000); }
 
-bool g_emulResult = false;
-void emulJob() { g_emulResult = nfc::emulate(6000); }
-
 // NDEF write: the typed text goes here, then the worker writes it to a presented NTAG.
 char g_typeText[96] = "";
 bool g_typeUri = true;
@@ -74,21 +71,24 @@ public:
         offset_ = 0;
         nfc::start();
     }
-    void leave() override { nfc::stop(); }
+    void leave() override {
+        if (nfc::emulating()) nfc::emulateStop();
+        nfc::stop();
+    }
 
     bool update() override {
-        if (dumping_ || cloning_ || emulating_ || writing_) {
+        if (dumping_ || cloning_ || writing_) {
             if (worker::consumeDone()) {
-                const bool wasClone = cloning_, wasEmul = emulating_, wasWrite = writing_;
-                dumping_ = cloning_ = emulating_ = writing_ = false;
-                if (wasEmul) buildEmulMessage();
-                else if (wasWrite) buildNdefMessage();
+                const bool wasClone = cloning_, wasWrite = writing_;
+                dumping_ = cloning_ = writing_ = false;
+                if (wasWrite) buildNdefMessage();
                 else if (wasClone) buildCloneMessage();
                 else buildMessage();
                 messageAt_ = millis();
             }
             return true;
         }
+        if (emulating_) return true;  // keep the spinner animating and the read count fresh
         if (viewing_ || writeMenu_ || typing_ || picking_) return false;  // static; redraw on tap
         const uint32_t now = millis();
         if (now - lastDraw_ < 250) return false;
@@ -109,24 +109,20 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_ || cloning_ || emulating_ || writing_) {
+        if (dumping_ || cloning_ || writing_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            const char* l = emulating_   ? "Emulating..."
-                            : writing_   ? "Writing NDEF..."
-                            : cloning_   ? "Writing to card..."
-                                         : "Dumping to SD...";
+            const char* l = writing_ ? "Writing NDEF..." : cloning_ ? "Writing to card..." : "Dumping to SD...";
             g.drawString(l, a.x + a.w / 2, a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            const char* s = emulating_ ? "hold near a reader"
-                            : cloning_ ? "hold the blank card still"
-                                       : "hold the tag still";
+            const char* s = cloning_ ? "hold the blank card still" : "hold the tag still";
             g.drawString(s, a.x + a.w / 2, a.y + a.h / 2 + 42);
             return;
         }
+        if (emulating_) { drawEmulating(g, a); return; }
         if (typing_) { kb_.draw(g, a); return; }
         if (picking_) { drawPicker(g, a); return; }
         if (writeMenu_) { drawWriteMenu(g, a); return; }
@@ -136,6 +132,7 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         list_.place(a);
+        if (emulating_) return tapEmulating(x, y, a);
         if (typing_) return tapTyping(x, y, a);
         if (picking_) return tapPicker(x, y, a);
         if (writeMenu_) return tapWriteMenu(x, y, a);
@@ -143,14 +140,30 @@ public:
         return tapInfo(x, y);
     }
 
+    // Step back one sub-view (keyboard -> write menu -> info; picker -> write menu; hex view -> info).
+    // The status-bar Back arrow and the Back key both come here first; false on the base view lets
+    // the UI leave to the menu.
+    bool back() override {
+        if (emulating_) { stopEmulating(); return true; }
+        if (typing_) { typing_ = false; writeMenu_ = true; return true; }
+        if (picking_) { picking_ = false; writeMenu_ = true; return true; }
+        if (writeMenu_) { writeMenu_ = false; return true; }
+        if (viewing_) { viewing_ = false; return true; }
+        return false;
+    }
+
     // Joystick navigation: Up/Down move the selection, OK presses it, Back steps out of the current
-    // sub-view (and, on the base view, falls through to leave the screen). Mirrors the touch actions.
+    // sub-view (via back(), which on the base view lets the UI leave the screen). Mirrors the touch.
     bool buttons(uint8_t fired) override {
-        if (dumping_ || cloning_ || emulating_ || writing_) return true;  // a job runs: ignore
+        if (dumping_ || cloning_ || writing_) return true;  // a worker job runs: ignore
+        if (fired & hal::BtnBack) return back();  // sub-view back, or false to leave the screen
+        if (emulating_) {
+            if (fired & hal::BtnOk) stopEmulating();  // OK or Back (above) stops emulating
+            return true;
+        }
         if (typing_) {
             if (fired & hal::BtnUp) kb_.moveSelection(-1);
             if (fired & hal::BtnDown) kb_.moveSelection(+1);
-            if (fired & hal::BtnBack) { typing_ = false; writeMenu_ = true; return true; }
             if (fired & hal::BtnOk) {
                 const Keyboard::Result r = kb_.activate();
                 if (r == Keyboard::Result::Done) finishTyping();
@@ -161,24 +174,21 @@ public:
         if (picking_) {
             if ((fired & hal::BtnUp) && pickSel_ > 0) --pickSel_;
             if ((fired & hal::BtnDown) && pickSel_ + 1 < pickCount_) ++pickSel_;
-            if (fired & hal::BtnBack) { picking_ = false; return true; }
             if (fired & hal::BtnOk) loadPick(pickSel_);
             return true;
         }
         if (writeMenu_) {
             if (fired & hal::BtnUp) menuSel_ = (menuSel_ + 4) % 5;
             if (fired & hal::BtnDown) menuSel_ = (menuSel_ + 1) % 5;
-            if (fired & hal::BtnBack) { writeMenu_ = false; return true; }
             if (fired & hal::BtnOk) activateWriteMenu(menuSel_);
             return true;
         }
         if (viewing_) {
             if ((fired & hal::BtnUp) && offset_ > 0) offset_ = offset_ >= kPage ? offset_ - kPage : 0;
             if ((fired & hal::BtnDown) && offset_ + kPage < nfc::dumpLen()) offset_ += kPage;
-            if (fired & hal::BtnBack) { viewing_ = false; return true; }
             return true;
         }
-        // Base info view: cycle the four footer actions; Back leaves the screen (return false for it).
+        // Base info view: cycle the four footer actions; Back (handled above) leaves the screen.
         if (fired & hal::BtnUp) infoSel_ = (infoSel_ + 3) % 4;
         if (fired & hal::BtnDown) infoSel_ = (infoSel_ + 1) % 4;
         if (fired & hal::BtnOk) { activateInfo(infoSel_); return true; }
@@ -219,10 +229,60 @@ private:
                 writeMenu_ = true;
                 menuSel_ = 0;
                 break;
-            case 3:  // Emulate the last UID
-                if (nfc::last() != nullptr && worker::start(&emulJob)) emulating_ = true;
+            case 3:  // Emulate the last UID (continuous, until Stop)
+                if (nfc::last() != nullptr && nfc::emulateStart()) emulating_ = true;
                 break;
         }
+    }
+
+    void stopEmulating() {
+        nfc::emulateStop();
+        snprintf(message_, sizeof(message_), "Stopped emulating (read %d time%s).", nfc::emulateReads(),
+                 nfc::emulateReads() == 1 ? "" : "s");
+        messageAt_ = millis();
+        emulating_ = false;
+    }
+
+    // Emulation runs until Stop, so a phone/reader has time to come close. A spinner, the UID being
+    // presented, a live read count, and a Stop button.
+    void drawEmulating(Gfx& g, const Rect& a) {
+        draw::spinner(g, a.x + a.w / 2, a.y + 70, 14, theme::kAccent);
+        g.setFont(theme::kFontText);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::middle_center);
+        g.drawString("Emulating", a.x + a.w / 2, a.y + 108);
+        const nfc::Card* c = nfc::last();
+        if (c != nullptr) {
+            char uidbuf[32];
+            nfc::formatUid(c->uid, c->uidLen, uidbuf, sizeof(uidbuf));
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kText);
+            g.setTextDatum(lgfx::textdatum_t::middle_center);
+            g.drawString(uidbuf, a.x + a.w / 2, a.y + 132);
+        }
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        g.setTextDatum(lgfx::textdatum_t::middle_center);
+        g.drawString("hold a phone or reader near it", a.x + a.w / 2, a.y + 156);
+        char reads[28];
+        snprintf(reads, sizeof(reads), "read %d time%s", nfc::emulateReads(),
+                 nfc::emulateReads() == 1 ? "" : "s");
+        g.setTextColor(nfc::emulateReads() > 0 ? theme::kAccent : theme::kTextDim);
+        g.drawString(reads, a.x + a.w / 2, a.y + 176);
+        draw::button(g, stopButton(a), "Stop");
+        if (navByButtons()) highlight(g, stopButton(a));
+    }
+
+    Rect stopButton(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + a.h - 52), static_cast<int16_t>(a.w - 24), 40};
+    }
+
+    bool tapEmulating(int16_t x, int16_t y, const Rect& a) {
+        if (stopButton(a).contains(x, y)) {
+            stopEmulating();
+            return true;
+        }
+        return false;
     }
 
     bool tapInfo(int16_t x, int16_t y) {
@@ -601,11 +661,6 @@ private:
                 snprintf(message_, sizeof(message_), "Too long for this tag.");
                 break;
         }
-    }
-
-    void buildEmulMessage() {
-        snprintf(message_, sizeof(message_),
-                 g_emulResult ? "A reader read our UID." : "No reader (timed out).");
     }
 
     struct Pick {

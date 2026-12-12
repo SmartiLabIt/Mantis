@@ -593,8 +593,11 @@ void onTap(int16_t x, int16_t y) {
             }
             break;
         case Mode::Screen: {
+            // Back arrow: let the screen step back within itself first (close a keyboard, a submenu);
+            // only leave to the menu when it has nothing of its own to unwind.
             if (y < theme::kStatusBarHeight && x < kBackZoneWidth) {
-                showMenu();
+                if (!(g_screen != nullptr && g_screen->back())) showMenu();
+                else g_dirty = true;
                 break;
             }
             const Rect area = contentArea();
@@ -605,7 +608,10 @@ void onTap(int16_t x, int16_t y) {
             // The back arrow is a small physical target. A near-miss just below the status bar, on
             // the left, where the screen handled nothing, still goes back. This never steals a tap
             // the screen wanted: we only get here when the screen's own tap() returned false.
-            if (y < theme::kStatusBarHeight + 22 && x < kBackZoneWidth) showMenu();
+            if (y < theme::kStatusBarHeight + 22 && x < kBackZoneWidth) {
+                if (!(g_screen != nullptr && g_screen->back())) showMenu();
+                else g_dirty = true;
+            }
             break;
         }
     }

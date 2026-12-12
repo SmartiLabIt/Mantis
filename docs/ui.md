@@ -33,7 +33,9 @@ Deauth, the threat dashboard is Wi-Fi → Defense → Threats, the GPS and the p
 Modules, and the Ethernet interface moves to the C5 as that board gains the W5500.
 
 - **Open**: tap an interface, then a function, then a tool.
-- **Back**: the green arrow at the top left goes up one level.
+- **Back**: the green arrow at the top left goes up one level. In a screen with its own sub-views (a
+  submenu, the on-screen keyboard, a picker) it steps back through those first, one at a time, and
+  leaves the screen only from the top — so Back always means "one step back", never a jump to the menu.
 - **More than fits**: the bottom line shows the page and two arrows when a level has more entries
   than one screen.
 - The **splash screen** lasts 2.5 seconds; a tap skips it.

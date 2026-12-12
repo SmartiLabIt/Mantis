@@ -31,6 +31,10 @@ int g_last = -1;
 bool g_begun = false;
 bool g_running = false;
 volatile bool g_dumping = false;  // a dump owns the reader: the background poll stands aside
+bool g_emulating = false;         // presenting our UID as a target (continuous, until stopped)
+uint8_t g_emulUid[10] = {};       // the UID being emulated, kept to re-arm after each reader read
+uint8_t g_emulUidLen = 0;
+int g_emulReads = 0;              // times a reader has activated us since emulateStart
 uint8_t g_dump[kDumpMax];
 int g_dumpLen = 0;
 bool g_dumpClassic = false;  // the last dump is a 16-byte-block MIFARE Classic layout
@@ -87,7 +91,16 @@ void stop() { g_running = false; }
 bool running() { return g_running; }
 
 void poll() {
-    if (!g_running || g_dumping) return;
+    if (g_dumping) return;
+    if (g_emulating) {  // present our UID; non-blocking, so the screen's Stop tap is never locked out
+        const int r = pn532::emulatePoll();
+        if (r != 0) {
+            if (r == 1) ++g_emulReads;  // a reader read our UID
+            pn532::emulateStart(g_emulUid, g_emulUidLen);  // re-arm for the next read
+        }
+        return;
+    }
+    if (!g_running) return;
     uint8_t uid[10];
     uint8_t uidLen = 0;
     uint8_t sak = 0;
@@ -416,6 +429,28 @@ bool emulate(uint32_t timeoutMs) {
     if (g_running) pn532::listen();  // re-arm the background scan the screen started
     return ok;
 }
+
+bool emulateStart() {
+    const Card* c = last();
+    if (c == nullptr) return false;
+    memcpy(g_emulUid, c->uid, c->uidLen);
+    g_emulUidLen = c->uidLen;
+    g_emulReads = 0;
+    if (!pn532::emulateStart(g_emulUid, g_emulUidLen)) return false;
+    g_running = false;   // stop the read scan while we present as a target
+    g_emulating = true;
+    return true;
+}
+
+void emulateStop() {
+    if (!g_emulating) return;
+    g_emulating = false;
+    pn532::begin();                        // leave target mode
+    if (pn532::listen()) g_running = true;  // resume the background scan
+}
+
+bool emulating() { return g_emulating; }
+int emulateReads() { return g_emulReads; }
 
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize) {
     if (name && nameSize) name[0] = '\0';

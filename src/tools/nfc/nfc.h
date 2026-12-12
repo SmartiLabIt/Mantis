@@ -77,7 +77,17 @@ WriteResult writeNdefText(const char* text, uint32_t timeoutMs);
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize);
 
 // Emulate the last read tag's UID to an external reader (best-effort, UID only - no MIFARE data or
-// keys). Blocks up to timeoutMs; true if a reader activated us. Reading works again afterwards.
+// keys). Blocks up to timeoutMs; true if a reader activated us. Reading works again afterwards. For
+// the console; the screen uses the continuous form below.
 bool emulate(uint32_t timeoutMs);
+
+// Continuous UID emulation: present the last read tag's UID until emulateStop(), so a phone/reader has
+// time to come close (the blocking form's short window was not enough). emulateStart arms it (false if
+// no tag has been read); poll() picks up each time a reader activates us (emulateReads() counts them)
+// and re-arms; emulateStop() returns to reader mode and resumes scanning. emulating() is the state.
+bool emulateStart();
+void emulateStop();
+bool emulating();
+int emulateReads();
 
 }  // namespace mantis::nfc

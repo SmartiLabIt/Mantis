@@ -55,8 +55,12 @@ mantis> nfc
 
 **NFC**, in **Modules → NFC**: present a tag to see its UID, type and (for NTAG) its NDEF content, with
 four actions - **Dump** (save to SD), **View** (the dump in hex and ASCII on the device), **Write** and
-**Emul** (present the last UID to a reader). A line notes if the tag was dumped before. Everything works
-from the touch screen alone - no console is needed on the device.
+**Emul**. A line notes if the tag was dumped before. Everything works from the touch screen alone - no
+console is needed on the device.
+
+**Emul** presents the last read tag's UID to an external reader and **keeps presenting it until you tap
+Stop**, so a phone or reader has time to come close; a live counter shows how many times it was read.
+It is best-effort and UID-only (see the notes).
 
 **Write** opens a menu:
 
@@ -81,6 +85,9 @@ how many sectors read, any NDEF, and a hex + ASCII table).
 - A MIFARE Classic with custom keys reads only the sectors whose keys are in the dictionary.
 - Clone writes the data blocks to a card that still has the default key (a blank or magic card); it
   does not write the UID or the sector keys, and leaves a used card untouched (its auth fails).
-- Emulation presents only the UID (best-effort, no MIFARE data or keys), for UID-only readers.
+- Emulation presents only the UID (best-effort, no MIFARE data or keys), for UID-only readers. The
+  PN532 is presented as a plain NfcA target (SEL_RES 0x00, no ISO-DEP), so a reader reads the UID
+  during anticollision; a phone may still not treat it as a normal tag, since there is no data behind
+  it. It runs until Stop.
 
 Use only on tags you own or are authorized to test. See [responsible use](../responsible-use.md).

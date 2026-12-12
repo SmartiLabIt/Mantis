@@ -56,6 +56,12 @@ public:
         (void)fired;
         return false;
     }
+    // "Back" was asked (the status-bar arrow, or the Back key). Return true if the screen stepped
+    // back within itself (closed a sub-view: a keyboard, a submenu, a picker); the UI then stays on
+    // the screen. Return false to let the UI leave the screen to the menu. Default: leave. Lets a
+    // screen with internal levels unwind one at a time instead of jumping straight to the menu.
+    virtual bool back() { return false; }
+
     // True to go back to the menu (a screen that does one thing and ends).
     virtual bool finished() const { return false; }
 };
