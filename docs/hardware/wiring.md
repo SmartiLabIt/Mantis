@@ -35,14 +35,16 @@ this module). Never drive an ESP32 pin from a 5 V signal — use a level convert
 | 17 | SD **CS** | SD card module |
 | 18 | GPS **RX** (UART1) | ← GPS module **TX** |
 | 21 | Display **RESET** | TFT module |
-| 38, 39, 40 | Buttons UP / DOWN / OK | *Planned* (not wired) |
-| 41 | I2C **SDA** | DS3231 RTC (and sensors) |
-| 42 | I2C **SCL** | DS3231 RTC (and sensors) |
+| 38, 39 | Buttons UP / DOWN | *Planned* (not wired; OK moved off 40) |
+| 40 | **PN532 NFC** IRQ | PN532 module (pulled low when a result is ready) |
+| 41 | I2C **SDA** | DS3231 RTC + its EEPROM, and **PN532 NFC** (0x24) |
+| 42 | I2C **SCL** | shared: RTC + PN532 NFC |
+| 45 | **PN532 NFC** RST (RSTPDN) | PN532 reset, pulsed at boot (strapping pin, driven only after boot) |
 | 48 | Display **backlight** (PWM) | TFT backlight; also the board LED `G48` |
 | 19, 20 | USB (console) | **Reserved**, not on the headers |
 | 26–37 | Flash / octal PSRAM | **Reserved** |
 
-Free on the headers: 0 (BOOT), 3, 45, 46 (strapping — use with care).
+Free on the headers: 0 (BOOT), 3, 46 (strapping — use with care).
 
 The secondary SPI bus (5/6/7) was shared with a W5500 Ethernet controller; the W5500 is moving to
 the C5, so on the S3 that controller is dismantled (its ex-CS/INT pins 2/4 now carry the link, its
@@ -84,6 +86,23 @@ own EN pull-up runs it.
 With the RX wired, the S3 can put the module into backup mode for stand-by (UBX-RXM-PMREQ) and wake
 it again.
 
+## PN532 NFC reader
+
+On the S3's shared I2C bus (set the module's DIP switches to **I2C**), found at run time at address
+0x24. See [nfc](../tools/nfc.md).
+
+| PN532 pin | S3 pin | Note |
+|-----------|--------|------|
+| VCC | 3.3 V | |
+| GND | GND | Common |
+| SDA | GPIO 41 | Shared I2C (with the RTC and its EEPROM) |
+| SCL | GPIO 42 | Shared |
+| IRQ | GPIO 40 | Reader pulls it low when a result is ready (no polling) |
+| RST (RSTPDN / RSTO) | GPIO 45 | Pulsed low at boot to hard-reset the chip, so emulation never leaves it stuck |
+
+The RST line matters: the PN532 has no reset of its own over I2C, so after emulation (target mode) a
+reboot could leave it stuck and unresponsive. GPIO 45 pulses it at boot, so it always comes back.
+
 ## Power and ground
 
 - **5 V**: display module, GPS module. From the battery shield's 5 V output or USB.
@@ -94,6 +113,6 @@ it again.
 
 ## Not yet wired (planned)
 
-W5500 Ethernet and nRF24 on the C5; navigation buttons on the S3 (38/39/40); PN532 NFC, IR
-(VS1838B + 940 nm LED), CC1101 433 MHz. Pins are added to the profiles and to this map as each part
-is wired and tested.
+W5500 Ethernet and nRF24 on the C5; navigation buttons on the S3 (38/39); IR (VS1838B + 940 nm LED)
+and CC1101 433 MHz. Pins are added to the profiles and to this map as each part is wired and tested.
+The PN532 NFC reader is now wired (see above).

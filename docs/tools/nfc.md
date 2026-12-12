@@ -1,9 +1,9 @@
 # nfc - 13.56 MHz contactless tags (PN532)
 
-Reads, copies, writes, clones and emulates 13.56 MHz contactless tags with a PN532 reader: MIFARE
-Classic, MIFARE Ultralight / NTAG, and the UID of ISO 14443-4 smartcards (DESFire, contactless bank
-cards). It does **not** read 125 kHz tags or barcode/magnetic-stripe cards - those are other
-technologies. Source: [`src/tools/nfc/`](../../src/tools/nfc/) and the PN532 driver
+Reads, dumps, edits, clones, writes, formats and emulates 13.56 MHz contactless tags with a PN532
+reader, and recovers MIFARE Classic keys with a dictionary: MIFARE Classic, MIFARE Ultralight / NTAG,
+and the UID of ISO 14443-4 smartcards (DESFire, contactless bank cards). It does **not** read 125 kHz
+tags or barcode/magnetic-stripe cards - those are other technologies. Source: [`src/tools/nfc/`](../../src/tools/nfc/) and the PN532 driver
 [`src/drivers/pn532`](../../src/drivers/); the tag-type, NDEF and UID logic is in
 [`lib/MantisCore/src/mantis_nfc`](../../lib/MantisCore/src/), with host tests
 ([`test/test_nfc`](../../test/test_nfc/)).
@@ -53,6 +53,7 @@ Added keys last until reboot; `keys.txt` is permanent.
 | `nfc clone` | Write the last dump onto a presented blank/magic MIFARE Classic |
 | `nfc write` / `nfc format` | Write the dump back onto a tag / erase an NTAG to an empty NDEF |
 | `nfc key <hex>` / `nfc keys` | Add a MIFARE key / reload keys.txt and show the dictionary size |
+| `nfc setpwd <hex>` / `nfc rmpwd <hex>` | Set / remove an NTAG password (8 hex digits = 4 bytes) |
 | `nfc ndef` | Read and decode an NTAG's NDEF content (a URL or text) |
 | `nfc url <u>` / `nfc text <t>` | Write a URL or text NDEF message to a presented NTAG |
 | `nfc emulate` | Present the last read UID to an external reader (best-effort) |
@@ -73,9 +74,13 @@ four actions - **Dump** (save to SD), **View** (the dump in hex and ASCII on the
 **Emul**. A line notes if the tag was dumped before. Everything works from the touch screen alone - no
 console is needed on the device.
 
-**Emul** presents the last read tag's UID to an external reader and **keeps presenting it until you tap
-Stop**, so a phone or reader has time to come close; a live counter shows how many times it was read.
-It is best-effort and UID-only (see the notes).
+**Emul** makes the device act as a tag until you tap **Stop**, so a phone or reader has time to come
+close; a live counter shows how many times it was read. Two modes, chosen automatically:
+
+- If the current dump is an **NTAG/Ultralight**, it emulates the **whole tag** - it answers the
+  reader's READ commands from the dump, so a phone reads the real content (dump an NTAG, then Emul).
+- Otherwise (a MIFARE Classic, or no dump) it presents **only the UID** (best-effort; a Classic cannot
+  be emulated live - see the notes).
 
 **Write** opens a menu:
 
@@ -110,9 +115,12 @@ how many sectors read, any NDEF, and a hex + ASCII table).
   a reboot, and it then stops answering (CapNfc off, the NFC tool and screen disappear). Wiring
   **RSTPDN to GPIO 45** fixes this: the firmware hard-resets the chip at boot. Without that wire,
   recover a stuck reader by power-cycling the board (unplug and replug USB).
-- Emulation presents only the UID (best-effort, no MIFARE data or keys), for UID-only readers. The
-  PN532 is presented as a plain NfcA target (SEL_RES 0x00, no ISO-DEP), so a reader reads the UID
-  during anticollision; a phone may still not treat it as a normal tag, since there is no data behind
-  it. It runs until Stop.
+- Emulation: an **NTAG/Ultralight** dump is emulated in full (the reader reads the stored pages). A
+  **MIFARE Classic cannot be emulated live** - the PN532 in target mode cannot do its Crypto1
+  authentication - so for a Classic the device presents only the UID (clone it to a magic card instead).
+  UID-only emulation suits readers that check just the UID; a phone may not treat it as a normal tag.
+- NTAG password protection applies to NTAG213/215/216; removing a password needs the current one. Erase
+  (format) and the lock/config pages are handled carefully, but writing to a tag is still irreversible -
+  test on a spare tag first.
 
 Use only on tags you own or are authorized to test. See [responsible use](../responsible-use.md).
