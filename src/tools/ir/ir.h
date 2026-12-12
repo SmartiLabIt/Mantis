@@ -25,4 +25,18 @@ uint32_t bursts();       // IR marks (low pulses) counted since start - a rough 
 int8_t rxPin();          // the configured receiver pin
 int8_t txPin();          // the configured emitter pin
 
+// Learn: capture one remote press as a raw mark/space timing list (microseconds). Waits up to
+// timeoutMs for a signal, then until a long gap ends it. Returns the number of edges captured (0 if
+// nothing). The capture is kept for replay and for saving. Blocks - run it on the worker task.
+int learn(uint32_t timeoutMs);
+int captureLen();                 // edges in the last capture (0 = none)
+const uint16_t* captureData();    // the raw durations (microseconds), captureLen() of them
+
+// Replay the last (or a loaded) capture through the emitter LED, modulated at 38 kHz. Blocks for the
+// length of the signal (tens of ms) - run it on the worker task. False if there is nothing to send.
+bool transmit();
+
+// Set the capture from outside (a signal loaded from the SD library), so transmit() sends it.
+void setCapture(const uint16_t* durations, int len);
+
 }  // namespace mantis::ir
