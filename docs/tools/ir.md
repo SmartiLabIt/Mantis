@@ -21,16 +21,25 @@ screen appear as soon as the pins are set - point any remote at the receiver to 
 
 ## Screen
 
-**Infrared**, in **Modules → Infrared**: the receiver/emitter pins, a live **activity** indicator (it
-lights when the receiver sees an IR carrier - a quick way to confirm the wiring with any remote), a
-full-width **Universal power-off** button, and a row of four actions:
+**Infrared**, in **Modules → Infrared**. A header shows the receiver and emitter pins (`RX 3  TX 47`).
+Below it a **status card** holds a live **activity** indicator (it lights when the receiver sees an IR
+carrier - a quick way to confirm the wiring with any remote) and, kept on screen, the **loaded signal**
+- its name and size - so you always know what **Send** will transmit; the last action's result appears
+underneath it for a few seconds.
+
+Five actions sit below the card, over a full-width **Universal power-off** button. Send, Save and Clear
+act only once a signal is loaded:
 
 - **Learn** - point a remote and press a button; it captures the signal as a raw mark/space timing
   list, so **any** remote works even when its protocol is unknown.
-- **Send** - replay the captured (or loaded) signal through the emitter LED, modulated at 38 kHz.
+- **Send** - replay the loaded signal through the emitter LED, modulated at 38 kHz. The frame is sent
+  five times, the way a remote repeats it on a key press, because many devices ignore a lone frame.
 - **Save** - type a **name** on the on-screen keyboard (e.g. "TV power") and store the signal in
-  **/mantis/ir** (each tool keeps its own folder) under that name.
-- **Load** - pick a saved signal from the library **by its name** and replay it.
+  **/mantis/ir** (each tool keeps its own folder) under that name; the name then stays shown as the
+  loaded signal.
+- **Load** - pick a saved signal from the library **by its name**; it becomes the loaded signal, ready
+  for **Send**.
+- **Clear** - drop the loaded signal, to learn or load another button.
 - **Universal power-off** - sweep a built-in table of common TV power codes (a "TV-B-Gone"), so TVs in
   range switch off. The screen shows the progress (codes sent / total). It covers Samsung, LG, Sony and
   Philips today (NEC, Samsung, Sony SIRC and RC5 protocols); the table is easy to extend.
@@ -46,8 +55,28 @@ full-width **Universal power-off** button, and a row of four actions:
 |---------|--------------|
 | `ir` | Show the pins, whether a signal is present, the marks seen, and the last capture size |
 | `ir learn` | Capture one remote button (4 s) |
-| `ir send` | Replay the last captured signal |
+| `ir send` | Replay the loaded signal (five frames) |
 | `ir off` | Run the universal power-off sweep |
+| `ir save <name>` | Save the current capture to `/mantis/ir` under a name |
+| `ir mock` | Load a fake 12-edge signal, to test save/replay without a receiver |
+
+Diagnostics (for the bench):
+
+| Command | What it does |
+|---------|--------------|
+| `ir dump` | Print the raw mark/space list of the current capture |
+| `ir sendf <hz>` | Replay at a chosen carrier (20000–60000 Hz), to find a device that is not 38 kHz |
+| `ir loop` | Carrier self-test: replay while the on-board receiver watches - edges seen, with the emitter aimed at the receiver, mean the 38 kHz carrier is really present |
+| `ir hi` / `ir lo` | Hold the emitter steadily on / off (a phone camera shows 940 nm as a faint glow, to check the LED) |
+
+## How it works
+
+Learn records the receiver's edges as a raw microsecond mark/space list (it drops the idle lead-in and
+stops on a 15 ms gap), so a signal is stored without knowing its protocol. Send drives the carrier with
+the ESP32's **RMT** peripheral, not LEDC: RMT is the dedicated IR transmitter and emits the whole list
+with a hardware-generated 38 kHz carrier, so a mid-frame task switch cannot distort the timing, and it
+does not contend for the LEDC blocks the display backlight uses. A saved file is a small text format -
+the carrier frequency and the raw list - read back and replayed by **Load**.
 
 ## Notes
 

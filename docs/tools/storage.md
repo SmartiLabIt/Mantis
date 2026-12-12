@@ -55,8 +55,12 @@ three times. About 400 KB a second over USB. The script needs `pyserial`.
 ## If the card is not found
 
 `sd mount` answers "no card, or not readable" and the log shows `Card Failed! cmd: 0x00`: the
-card does not answer at all. Push it in until it clicks, then check the four `SD_` wires.
-`sd probe` tells two swapped wires from a wire with no contact:
+card does not answer at all. A card can be left in this state by an MCU reset with no power cycle, so
+each mount first pulses the clock with the card selected (the SD power-up sequence) to bring it back
+into SPI mode and then retries a few times; a card stuck only by a reset usually recovers on its own.
+If it still fails, push it in until it clicks, then check the four `SD_` wires - a loose or dirty
+contact is a hardware fault the firmware cannot work around. `sd probe` tells two swapped wires from a
+wire with no contact:
 
 ```
 mantis> sd probe
