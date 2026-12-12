@@ -36,6 +36,8 @@ bool g_running = false;
 uint8_t g_channel = 2;
 uint32_t g_lastHop = 0;
 Registry g_registry;
+bool g_capturing = false;
+PacketSink g_sink = nullptr;
 
 void radioPromiscuous(uint8_t channel) {
     rad::ce(false);
@@ -170,6 +172,7 @@ void validateAndRecord(const uint8_t* buf, uint8_t channel) {
     }
     if (calc != given) return;                        // not a valid ESB packet: drop it
     g_registry.record(buf, channel, payloadLen);      // the address is the first 5 bytes
+    if (g_capturing && g_sink != nullptr) g_sink(buf, channel, payloadLen);  // stream it to the SD
 }
 
 }  // namespace
@@ -276,6 +279,9 @@ bool begun() { return g_begun; }
 bool present() { return g_present; }
 uint8_t channel() { return g_channel; }
 const Registry& registry() { return g_registry; }
+void setPacketSink(PacketSink sink) { g_sink = sink; }
+void setCapturing(bool on) { g_capturing = on; }
+bool capturing() { return g_capturing; }
 
 }  // namespace mousejack
 

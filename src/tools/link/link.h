@@ -156,6 +156,15 @@ void mousejackStop();
 // to `addr` on `channel`. Best-effort on vulnerable (unencrypted-keystroke) receivers.
 void mousejackInject(const uint8_t addr[5], uint8_t channel, const char* text);
 
+// nRF24 packet sniffer capture: the C5 streams every captured packet and the master writes them to a
+// file in /mantis/nrf24. captureStart opens the file and tells the C5 to stream (false if no SD);
+// captureStop ends it and closes the file. capturing()/captureFile()/captureCount() are for the screen.
+bool mousejackCaptureStart();
+void mousejackCaptureStop();
+bool mousejackCapturing();
+const char* mousejackCaptureFile();
+uint32_t mousejackCaptureCount();
+
 // Link health for the System screen: pings sent, pongs received, and how long since any frame last
 // arrived from the C5 (everHeard() stays false until the first one).
 uint32_t pingSent();

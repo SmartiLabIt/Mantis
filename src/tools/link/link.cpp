@@ -97,6 +97,8 @@ constexpr uint8_t kCmdNrf24Stop = 0x29;  // Cmd payload[0]: "stop the 2.4 GHz sc
 constexpr uint8_t kCmdMouseStart = 0x2A; // Cmd payload[0]: "detect Mousejack dongles, stream me snapshots"
 constexpr uint8_t kCmdMouseStop = 0x2B;  // Cmd payload[0]: "stop the Mousejack detector"
 constexpr uint8_t kCmdMouseInject = 0x2C; // Cmd: [1..5]=address [6]=channel [7..]=keystroke text (ASCII)
+constexpr uint8_t kCmdMouseCapStart = 0x2D; // Cmd payload[0]: "capture nRF24 packets, stream them to me"
+constexpr uint8_t kCmdMouseCapStop = 0x2E;  // Cmd payload[0]: "stop the packet capture"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -173,6 +175,16 @@ void captureSink(const uint8_t* data, size_t len) {
     }
 }
 
+// The nRF24 packet-capture sink on the slave: the Mousejack detector hands each validated packet here;
+// we stream it to the master as a MouseCapture frame (channel, payload length, the 32-byte capture).
+void mouseCaptureSink(const uint8_t* buf, uint8_t channel, uint8_t payloadLen) {
+    uint8_t p[34];
+    p[0] = channel;
+    p[1] = payloadLen;
+    memcpy(p + 2, buf, 32);
+    sendFrame(link::MouseCapture, p, sizeof(p));
+}
+
 File g_capFile;        // the master writes the streamed PCAP here
 bool g_capOpen = false;
 char g_capPath[64] = "";  // the path the master opened, for the Deauth screen to show
@@ -193,6 +205,28 @@ bool openStreamFile(const char* prefix, const char* ext) {
     return true;
 }
 bool openCaptureFile() { return openStreamFile("cap", "pcap"); }
+
+// The nRF24 sniffer's capture file, separate from the PCAP stream so the two can never clash.
+File g_nrfCapFile;
+bool g_nrfCapOpen = false;
+char g_nrfCapPath[64] = "";
+uint32_t g_nrfCapCount = 0;
+
+bool openNrfCaptureFile() {
+    if (g_nrfCapOpen) {
+        g_nrfCapFile.flush();
+        g_nrfCapFile.close();
+        g_nrfCapOpen = false;
+    }
+    if (!sdcard::mount()) return false;
+    if (!files::newPathIn("nrf24", "sniff", "txt", g_nrfCapPath, sizeof(g_nrfCapPath))) return false;
+    g_nrfCapFile = SD.open(g_nrfCapPath, FILE_WRITE);
+    if (!g_nrfCapFile) return false;
+    g_nrfCapOpen = true;
+    g_nrfCapCount = 0;
+    g_nrfCapFile.print("Mantis nRF24 capture\r\nch   len  address       payload (hex, 32 bytes raw)\r\n");
+    return true;
+}
 
 // ---- the slave's radio commands ----
 // Scans are NON-BLOCKING: handleCmd starts the tool and returns at once; the tool scans in the
@@ -752,6 +786,11 @@ void handleCmd(uint8_t cmd) {
             text[m] = '\0';
             mousejack::inject(a + 1, a[6], text);
         }
+    } else if (cmd == kCmdMouseCapStart) {
+        if (!mousejack::running()) mousejack::start();  // the detector must run to capture
+        mousejack::setCapturing(true);
+    } else if (cmd == kCmdMouseCapStop) {
+        mousejack::setCapturing(false);
     }
 }
 
@@ -778,6 +817,7 @@ void linkBegin() {
         pinMode(l.resetPeer, INPUT);  // high-Z: the C5's EN pull-up runs it; we only pulse LOW to reset
     if (g_txMutex == nullptr) g_txMutex = xSemaphoreCreateMutex();
     if (!l.master) capture::setSink(&captureSink);  // on the C5 the capture streams to the master
+    if (!l.master) mousejack::setPacketSink(&mouseCaptureSink);  // nRF24 packet capture streams too
 
     MLOGI("link", "%s on uart%u tx=%d rx=%d @ %lu", l.master ? "master" : "slave",
           static_cast<unsigned>(l.uart), l.tx, l.rx, static_cast<unsigned long>(l.baud));
@@ -974,6 +1014,23 @@ void linkPoll() {
                         ++got;
                     }
                     mousejack::ingestSnapshot(p[0] != 0, p[1], devs, got);
+                }
+            } else if (t == link::MouseCapture && l.master) {  // one captured nRF24 packet -> SD
+                if (g_nrfCapOpen && g_parser.length() >= 34) {
+                    const uint8_t* d = g_parser.payload();  // [0]=channel [1]=len [2..33]=raw packet
+                    const uint8_t* raw = d + 2;
+                    char line[108];
+                    int k = snprintf(line, sizeof(line), "%3u  %3u  %02X%02X%02X%02X%02X  ", d[0], d[1],
+                                     raw[0], raw[1], raw[2], raw[3], raw[4]);
+                    for (int i = 0; i < 32 && k + 3 < static_cast<int>(sizeof(line)); ++i)
+                        k += snprintf(line + k, sizeof(line) - static_cast<size_t>(k), "%02X", raw[i]);
+                    if (k + 2 < static_cast<int>(sizeof(line))) {
+                        line[k++] = '\r';
+                        line[k++] = '\n';
+                    }
+                    g_nrfCapFile.write(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(k));
+                    ++g_nrfCapCount;
+                    if ((g_nrfCapCount & 0x1F) == 0) g_nrfCapFile.flush();
                 }
             } else if (t == link::RemoteCmd && !l.master) {
                 static char line[160];  // the slave runs the command and streams its output back
@@ -1605,6 +1662,24 @@ void mousejackInject(const uint8_t addr[5], uint8_t channel, const char* text) {
     sendFrame(link::Cmd, p, static_cast<size_t>(7 + n));
 }
 void mousejackStop() { const uint8_t c = kCmdMouseStop; sendFrame(link::Cmd, &c, 1); }
+bool mousejackCaptureStart() {
+    if (!openNrfCaptureFile()) return false;  // open the SD file in /mantis/nrf24 first
+    const uint8_t c = kCmdMouseCapStart;
+    sendFrame(link::Cmd, &c, 1);
+    return true;
+}
+void mousejackCaptureStop() {
+    const uint8_t c = kCmdMouseCapStop;
+    sendFrame(link::Cmd, &c, 1);
+    if (g_nrfCapOpen) {
+        g_nrfCapFile.flush();
+        g_nrfCapFile.close();
+        g_nrfCapOpen = false;
+    }
+}
+bool mousejackCapturing() { return g_nrfCapOpen; }
+const char* mousejackCaptureFile() { return g_nrfCapPath; }
+uint32_t mousejackCaptureCount() { return g_nrfCapCount; }
 uint32_t pingSent() { return g_pingSent; }
 uint32_t pongRecv() { return g_pongRecv; }
 uint32_t lastRxAgeMs() { return g_lastRx == 0 ? 0 : (millis() - g_lastRx); }
