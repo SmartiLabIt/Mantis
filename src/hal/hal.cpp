@@ -100,6 +100,7 @@ void begin() {
     if (kBoard.sd.cs != kNoPin) g_caps |= CapSdCard;
     if (kBoard.ethernet.phy != EthPhy::None && kBoard.ethernet.cs != kNoPin) g_caps |= CapEthernet;
     if (kBoard.gps.rx != kNoPin) g_caps |= CapGps;
+    if (kBoard.ir.rx != kNoPin) g_caps |= CapInfrared;  // no probe for IR: on when the profile has it
     if (kBoard.nrf24.csn != kNoPin) g_caps |= CapNrf24;
     if (kBoard.link.tx != kNoPin) g_caps |= CapLink;
     if (i2c::begin()) {
@@ -161,7 +162,7 @@ void capsToText(uint32_t mask, char* buf, unsigned size) {
         {CapButtons, "buttons"},      {CapBattery, "battery"},      {CapRtc, "RTC"},
         {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"}, {CapI2c, "I2C bus"},
         {CapEthernet, "Ethernet"},    {CapGps, "GPS"},            {CapLink, "board link"},
-        {CapNfc, "NFC"},
+        {CapNfc, "NFC"},             {CapInfrared, "infrared"},
     };
     if (size == 0) return;
     buf[0] = '\0';

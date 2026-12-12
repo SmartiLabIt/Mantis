@@ -40,6 +40,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `nrf24` | Modules → nRF24 | nRF24L01+ (SPI) | `nrf24` | [nrf24.md](nrf24.md) |
 | `mousejack` | Modules → nRF24 | nRF24L01+ (**transmits**: inject) | `mousejack` | [mousejack.md](mousejack.md) |
 | `nfc` | Modules | PN532 NFC (I2C) | `nfc` | [nfc.md](nfc.md) |
+| `ir` | Modules | IR receiver + 940 nm LED (**transmits**) | `ir` | [ir.md](ir.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
 | `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
@@ -54,6 +55,5 @@ Most tools only **listen**. These **transmit**, for targeted, authorized testing
 equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke injection), and the `nfc`
 tool when it writes, clones or emulates a tag. See [responsible use](../responsible-use.md).
 
-Tools planned for the next steps, each as its module is wired: infrared record/replay (a receiver and a
-940 nm LED), sub-GHz record/replay with a CC1101, and LoRa (868 MHz, SX1262). Each one gets its page
-here when it is published.
+Tools planned for the next steps, each as its module is wired: sub-GHz record/replay with a CC1101
+(433 MHz), and LoRa (868 MHz, SX1262). Each one gets its page here when it is published.

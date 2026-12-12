@@ -55,6 +55,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // RSTPDN on GPIO 45: pulsed to hard-reset the chip at boot, so emulation never leaves it stuck
     // (no reset of its own over I2C). Wire it; until then it is a harmless pulse on a free pin.
     {40, 45},
+    // Infrared: VS1838B receiver OUT on GPIO 3, 940 nm emitter LED on GPIO 46 (both free header pins;
+    // strapping, but safe here - the RX input idles high (JTAG-sel strap, harmless) and the TX is an
+    // output we drive only after boot). CapInfrared turns on from these pins (no probe for IR).
+    {3, 46},
     // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
     // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
     // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first
