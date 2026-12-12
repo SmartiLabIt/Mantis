@@ -20,29 +20,28 @@ screen appear as soon as the pins are set - point any remote at the receiver to 
 
 ## Screen
 
-**Infrared**, in **Modules → Infrared**: the receiver/emitter pins, a live **activity** indicator (it
-lights when the receiver sees an IR carrier - a quick way to confirm the wiring with any remote), and
-the count of marks seen. The capture, replay, library and universal actions land here as they are
-built (see below).
+**Infrared**, in **Modules → Infrared**: the receiver/emitter pins and a live **activity** indicator
+(it lights when the receiver sees an IR carrier - a quick way to confirm the wiring with any remote),
+with four actions:
 
-## Planned features
+- **Learn** - point a remote and press a button; it captures the signal as a raw mark/space timing
+  list, so **any** remote works even when its protocol is unknown.
+- **Send** - replay the captured (or loaded) signal through the emitter LED, modulated at 38 kHz.
+- **Save** - store the signal in **/mantis/ir** (each tool keeps its own folder) as a small text file.
+- **Load** - pick a saved signal from the library and replay it.
 
-Built incrementally, like the NFC module:
+## Still to come
 
-- **Learn** - capture a remote button: decode the common protocols (NEC, RC5/RC6, Sony SIRC, Samsung,
-  Panasonic, …) and keep the **raw timings** too, so any remote works even when its protocol is unknown.
-- **Replay / Transmit** - send a captured or saved signal through the emitter LED.
-- **Save to SD** - store captured signals in **/mantis/ir** (each tool keeps its own folder), as a
-  library of remotes and buttons.
-- **Library** - browse the saved signals on the device and transmit one.
 - **Universal power-off** - sweep the power codes of many TV brands to turn off any TV (a "TV-B-Gone").
-- **Record a whole remote** - capture several buttons into one named set.
+- Protocol decode (NEC, RC5/RC6, Sony, Samsung, …) to name a captured signal.
 
 ## Command `ir`
 
 | Command | What it does |
 |---------|--------------|
-| `ir` | Show the receiver/emitter pins, whether a signal is present, and the marks seen |
+| `ir` | Show the pins, whether a signal is present, the marks seen, and the last capture size |
+| `ir learn` | Capture one remote button (4 s) |
+| `ir send` | Replay the last captured signal |
 
 ## Notes
 
