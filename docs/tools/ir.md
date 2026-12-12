@@ -1,19 +1,20 @@
 # ir - infrared remote control
 
-Receives and replays infrared remote-control signals with a 38 kHz receiver (VS1838B) and a 940 nm
-emitter LED - learn a remote and play it back (TVs, air conditioners, set-top boxes, and more). The IR
-parts are on the ESP32-S3's GPIOs (no SPI/I2C bus, so no contention). Source:
+Receives and replays infrared remote-control signals with a 3-pin 38 kHz demodulating IR receiver
+(VS1838B-compatible) and a 940 nm emitter LED - learn a remote and play it back (TVs, air conditioners,
+set-top boxes, and more). The IR parts are on the ESP32-S3's GPIOs (no SPI/I2C bus, so no contention).
+Source:
 [`src/tools/ir/`](../../src/tools/ir/) and the screen [`src/ui/screens/ir_screen.cpp`](../../src/ui/screens/ir_screen.cpp).
 
 ## Wiring
 
-See the [wiring map](../hardware/wiring.md#infrared-vs1838b-receiver--940-nm-led) for the full details.
+See the [wiring map](../hardware/wiring.md#infrared-38-khz-ir-receiver--940-nm-led) for the full details.
 
 | Part | S3 | Note |
 |------|----|------|
-| VS1838B VCC / GND | 3.3 V / GND | |
-| VS1838B OUT | GPIO 3 | demodulated signal (idle high, pulses low) |
-| 940 nm LED (+ ~100 Ω) | GPIO 46 | 38 kHz carrier; a transistor adds range |
+| Receiver VCC / GND (3 pins) | 3.3 V / GND | demodulating 38 kHz receiver (2.7–5.5 V) |
+| Receiver OUT | GPIO 3 | demodulated signal (idle high, pulses low) |
+| 940 nm LED (+) through 100 Ω | GPIO 46 | resistor required (≥ 82 Ω); 38 kHz carrier; a transistor adds range |
 
 `CapInfrared` turns on from the board profile (there is no way to probe an IR part), so the tool and
 screen appear as soon as the pins are set - point any remote at the receiver to check the wiring.

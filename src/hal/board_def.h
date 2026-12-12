@@ -148,9 +148,11 @@ struct NfcDef {
     int8_t rst;
 };
 
-// Infrared: a 38 kHz receiver (e.g. VS1838B) on `rx` (its OUT pin, idle high, pulses low), and a
-// 940 nm emitter LED on `tx` (driven with a 38 kHz carrier). There is no way to probe an IR part, so
-// CapInfrared turns on simply when `rx` is set in the profile. kNoPin on a board without IR.
+// Infrared: a 3-pin 38 kHz demodulating IR receiver (VS1838B-compatible) on `rx` - its OUT pin idles
+// high and pulses low on a mark - and a 940 nm IR LED on `tx`, driven with a 38 kHz carrier through a
+// series resistor (100 Ohm; never below 82 Ohm, or the LED's 30 mA is exceeded). There is no way to
+// probe an IR part, so CapInfrared turns on simply when `rx` is set in the profile. kNoPin on a board
+// without IR.
 struct IrDef {
     int8_t rx;
     int8_t tx;

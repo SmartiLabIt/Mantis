@@ -40,8 +40,8 @@ this module). Never drive an ESP32 pin from a 5 V signal — use a level convert
 | 41 | I2C **SDA** | DS3231 RTC + its EEPROM, and **PN532 NFC** (0x24) |
 | 42 | I2C **SCL** | shared: RTC + PN532 NFC |
 | 45 | **PN532 NFC** RST (RSTPDN) | PN532 reset, pulsed at boot (strapping pin, driven only after boot) |
-| 3 | **Infrared** RX | VS1838B receiver OUT (strapping pin, input only after boot) |
-| 46 | **Infrared** TX | 940 nm emitter LED, 38 kHz carrier (strapping pin, output only after boot) |
+| 3 | **Infrared** RX | 38 kHz IR receiver OUT (strapping pin, input only after boot) |
+| 46 | **Infrared** TX | 940 nm LED through a 100 Ω resistor, 38 kHz carrier (strapping pin, output only after boot) |
 | 48 | Display **backlight** (PWM) | TFT backlight; also the board LED `G48` |
 | 19, 20 | USB (console) | **Reserved**, not on the headers |
 | 26–37 | Flash / octal PSRAM | **Reserved** |
@@ -112,28 +112,33 @@ On the S3's shared I2C bus (set the module's DIP switches to **I2C**), found at 
 The RST line matters: the PN532 has no reset of its own over I2C, so after emulation (target mode) a
 reboot could leave it stuck and unresponsive. GPIO 45 pulses it at boot, so it always comes back.
 
-## Infrared (VS1838B receiver + 940 nm LED)
+## Infrared (38 kHz IR receiver + 940 nm LED)
 
-On the S3's GPIOs (no bus). See [ir](../tools/ir.md).
+On the S3's GPIOs (no bus). See [ir](../tools/ir.md). The parts here are the LAOMAO IR pair: a **3-pin
+38 kHz demodulating receiver** (VS1838B-compatible, 2.7–5.5 V) and a **2-pin 940 nm IR LED** (forward
+0.9–1.3 V, 30 mA max).
 
-**Receiver (VS1838B, 38 kHz):**
+**Receiver (3 pins, 38 kHz demodulating):**
 
-| VS1838B pin | S3 pin | Note |
-|-------------|--------|------|
-| VCC | 3.3 V | |
+| Receiver pin | S3 pin | Note |
+|--------------|--------|------|
+| VCC | 3.3 V | 2.7–5.5 V, so 3.3 V is fine |
 | GND | GND | Common |
-| OUT | GPIO 3 | Demodulated signal (idle high, pulses low on an IR mark) |
+| OUT | GPIO 3 | Demodulated digital signal (idle high, pulses low on an IR mark) |
 
-**Emitter (940 nm IR LED):**
+The receiver's pin order varies by brand - check the silk/datasheet. If pointing a remote at it does
+not light the **SIGNAL** dot on the screen, swap the pins.
+
+**Emitter (940 nm IR LED, 2 pins):**
 
 | | S3 pin | Note |
 |-|--------|------|
-| LED anode (+) through a ~100 Ω resistor | GPIO 46 | Direct drive = short range (~1-3 m) |
-| LED cathode (-) | GND | |
+| LED anode (+, long leg) through a **100 Ω** resistor | GPIO 46 | **Resistor required** (≥ 82 Ω, or the 30 mA max is exceeded and the LED burns out). ~20–24 mA at 100 Ω. Direct drive = short range (a few metres) |
+| LED cathode (−, short leg) | GND | Reversed at 3.3 V it just will not light; it is not damaged |
 
-For more range, drive the LED through an NPN transistor (e.g. 2N2222): GPIO 46 → base through ~1 kΩ,
-collector → LED cathode, LED anode → 3.3 V through ~100 Ω, emitter → GND. The firmware modulates the
-pin at 38 kHz; the direct-drive version is enough to test and for close-range use.
+For the datasheet's 12–13 m range, drive the LED through an NPN transistor (e.g. 2N2222): GPIO 46 →
+base through ~1 kΩ, collector → LED cathode, LED anode → 3.3 V through ~100 Ω, emitter → GND. The
+firmware modulates the pin at 38 kHz; direct drive is enough to test and for close range.
 
 ## Power and ground
 

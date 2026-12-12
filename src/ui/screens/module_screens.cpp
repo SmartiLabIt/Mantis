@@ -51,7 +51,7 @@ public:
 // The PN532 NFC reader is wired on the S3's I2C bus: its real tool is "NFC" (nfc_screen). No
 // placeholder for it anymore.
 
-// Infrared is wired on the S3 (VS1838B receiver + 940 nm LED): its real tool is "Infrared"
+// Infrared is wired on the S3 (a 38 kHz IR receiver + a 940 nm LED): its real tool is "Infrared"
 // (ir_screen). No placeholder for it anymore.
 
 class SubGhzModule : public ModulePlaceholder {
