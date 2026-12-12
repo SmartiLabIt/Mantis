@@ -660,10 +660,18 @@ void onButtons(uint8_t fired) {
             if (fired & hal::BtnOk) openEntry(g_selected);
             break;
         case Mode::Screen:
-            if (fired & hal::BtnBack) showMenu();
+            // The screen gets first refusal: a keyboard or a selectable list drives itself. Only if
+            // it does not use the press does Back fall through to leaving the screen.
+            if (g_screen != nullptr && g_screen->buttons(fired)) {
+                g_dirty = true;
+            } else if (fired & hal::BtnBack) {
+                showMenu();
+            }
             break;
     }
 }
+
+bool g_simButtons = false;  // a `btn` console command was used: show the selection cursor for testing
 
 // ---- console commands -------------------------------------------------------------------------
 
@@ -680,6 +688,29 @@ void cmdTap(int argc, const char* const argv[], Output& out, void*) {
     onTap(static_cast<int16_t>(atoi(argv[1])), static_cast<int16_t>(atoi(argv[2])));
     loop();
     out.printf("tapped %s,%s\r\n", argv[1], argv[2]);
+}
+
+// Simulate a joystick press, to drive and test the button navigation without the keys wired yet.
+void cmdBtn(int argc, const char* const argv[], Output& out, void*) {
+    if (argc < 2) {
+        out.println("usage: btn <up|down|ok|back>   (simulate a navigation key)");
+        return;
+    }
+    uint8_t mask = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (equalsIgnoreCase(argv[i], "up")) mask |= hal::BtnUp;
+        else if (equalsIgnoreCase(argv[i], "down")) mask |= hal::BtnDown;
+        else if (equalsIgnoreCase(argv[i], "ok")) mask |= hal::BtnOk;
+        else if (equalsIgnoreCase(argv[i], "back")) mask |= hal::BtnBack;
+    }
+    if (mask == 0) {
+        out.println("keys: up, down, ok, back");
+        return;
+    }
+    g_simButtons = true;  // from now on, show the selection cursor (as if the joystick were wired)
+    onButtons(mask);
+    loop();
+    out.println("ok");
 }
 
 void cmdSplash(int, const char* const[], Output& out, void*) {
@@ -868,6 +899,8 @@ void standby() {
     g_dirty = true;
 }
 
+bool navByButtons() { return hal::has(hal::CapButtons) || g_simButtons; }
+
 int sleepPresetCount() { return kSleepPresetCount; }
 int sleepPreset() { return g_sleepPreset; }
 const char* sleepPresetLabel(int i) {
@@ -894,6 +927,7 @@ void addCommands(CommandTable& commands) {
     if (g_mode == Mode::Off) return;
     commands.add({"screenshot", "", "Send the screen to the PC (tools/screenshot.py)", cmdScreenshot, nullptr});
     commands.add({"tap", "<x> <y>", "Simulate a tap on the screen", cmdTap, nullptr});
+    commands.add({"btn", "<up|down|ok|back>", "Simulate a joystick press (navigation)", cmdBtn, nullptr});
     commands.add({"splash", "", "Show the splash screen again", cmdSplash, nullptr});
     commands.add({"screen", "<name> | menu", "Open a tool's screen by name (for screenshots)", cmdScreen, nullptr});
     commands.add({"bright", "[0-100]", "Show or set the display brightness, in %", cmdBright, nullptr});

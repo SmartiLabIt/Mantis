@@ -18,6 +18,11 @@ void addCommands(CommandTable& commands);
 // Touch, refresh, screens. Never blocks.
 void loop();
 
+// True when the interface should show a key/row selection cursor to be driven by the navigation
+// joystick: the board has the buttons wired (CapButtons), or they are being simulated for a test.
+// Screens gate their selection highlight on this so a touch-only board stays visually touch-only.
+bool navByButtons();
+
 // Stand-by: the single place that puts the whole device to sleep - GPS to backup, the C5 to deep
 // sleep over the link, the display and backlight off - then light-sleeps the S3, which resumes in
 // place on a touch (polled over SPI) and wakes the C5 again. Not a real power-off (that will be a

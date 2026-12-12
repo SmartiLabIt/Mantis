@@ -2,7 +2,10 @@
 
 On boards with a display, Mantis shows a splash screen at start, then a menu of the tools. Every
 screen has the same status bar at the top. The interface is built for a 240 × 320 portrait
-display and the stylus of a resistive touch screen; push buttons are optional.
+display and the stylus of a resistive touch screen; a navigation joystick is optional and drives
+the same actions without touch (see [Navigation keys](#navigation-keys-joystick)). The device is
+meant to be used on its own in the field - every feature works from touch (and the joystick); the
+console is for development only.
 
 <p align="center">
   <img src="images/ui-splash.png" alt="Splash screen" width="200">
@@ -121,6 +124,7 @@ The code of the interface is built only for the environments that define
 |---------|--------------|
 | `screenshot` | Sends the screen to the PC as text; `tools/screenshot.py` turns it into a PNG |
 | `tap <x> <y>` | Simulates a tap at x, y (0,0 = top left): to test the interface from the PC |
+| `btn <up\|down\|ok\|back>` | Simulates a navigation-joystick press, to test button navigation before the keys are wired |
 | `splash` | Shows the splash screen again for 5 seconds |
 | `bright [0-100]` | Shows or sets the backlight, in %; kept across restarts |
 | `touchcal` | Calibrates the touch screen |
@@ -131,6 +135,28 @@ The code of the interface is built only for the environments that define
 The screen is polled every 15 ms. A tap is a press and a release less than 24 pixels apart; the
 stylus counts as lifted only after 100 ms without contact, because a resistive screen pressed
 lightly loses contact for a moment, and each of those moments would otherwise be one more tap.
+
+## Navigation keys (joystick)
+
+A board can wire a navigation joystick (Up, Down, OK, Back) in its board profile; `CapButtons` then
+turns on. In the menu, Up/Down move the highlight, OK opens, Back steps out. In a screen the keys go
+to the screen first, through `Screen::buttons(fired)`: a screen that implements it is driven without
+touch (the on-screen keyboard and the NFC write flow do), and only if the screen does not use the
+press does Back fall through to leaving the screen. A screen shows a selection cursor (an accent
+frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
+- so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
+
+## On-screen keyboard
+
+[`src/ui/keyboard.h`](../src/ui/keyboard.h) is a reusable touch keyboard for typing on the device
+itself, so a field feature never needs the console. A screen owns a `Keyboard`, opens it with a
+prompt and an initial value, draws it in its content area and feeds it taps (and joystick moves);
+`tap()` / `activate()` return `Done` when the user confirms and `Cancel` when they back out, and the
+screen then reads `text()`. It is a QWERTY grid with a letter ⟷ symbol toggle (`123`/`abc`), a shift
+(`Sh`), space, backspace (`<-`) and `OK`, a cancel `X` at the top, and an optional password mask. The
+keys are tall so a resistive panel can hit them; with a joystick, Up/Down walk the keys and OK presses
+the selected one. The NFC tool's **Write → NDEF URL / text** is its first user; a Wi-Fi password and
+point-of-interest names are the planned next ones.
 
 ## Screenshots
 

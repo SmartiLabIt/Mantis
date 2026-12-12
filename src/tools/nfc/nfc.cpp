@@ -327,6 +327,23 @@ WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs) {
     return WriteResult::Done;
 }
 
+bool loadDump(const char* path, int& bytes) {
+    bytes = 0;
+    if (!sdcard::mounted()) return false;
+    File fp = SD.open(path, FILE_READ);
+    if (!fp) return false;
+    int n = static_cast<int>(fp.read(g_dump, sizeof(g_dump)));
+    fp.close();
+    if (n <= 0) return false;
+    g_dumpLen = n;
+    g_dumpClassic = (n == 1024);  // a Classic 1K dump is exactly 16 sectors x 64 bytes
+    g_ndef[0] = '\0';
+    if (!g_dumpClassic && n > 16) ndefDecode(g_dump + 16, n - 16, g_ndef, sizeof(g_ndef));
+    bytes = n;
+    MLOGI("nfc", "loaded %d bytes from %s", n, path);
+    return true;
+}
+
 const char* lastNdef() { return g_ndef; }
 
 bool readNdef(char* out, size_t size, uint32_t timeoutMs) {

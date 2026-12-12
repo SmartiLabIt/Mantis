@@ -58,6 +58,12 @@ const uint8_t* dumpData();
 int dumpLen();
 bool dumpIsClassic();
 
+// Load a saved .bin from the SD card back into the dump buffer, so it can be viewed or written to a
+// card again after a reboot (when the in-RAM dump is gone). A 1 KB file is taken as a MIFARE Classic
+// 1K layout (what dumpToSd writes for a Classic), anything else as an Ultralight/NTAG page dump.
+// Fills bytes with the length read. False if no SD card or the file cannot be read.
+bool loadDump(const char* path, int& bytes);
+
 // NDEF (the URL / text format on NTAG stickers). lastNdef() is the decoded content of the last
 // Ultralight/NTAG dump ("" if none). readNdef reads a tag now and decodes it. writeNdefUri/Text build
 // an NDEF message and write it to a presented NTAG (NotClassic here means "present an NTAG").
