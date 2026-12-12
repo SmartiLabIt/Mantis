@@ -77,7 +77,9 @@ public:
         messageAt_ = 0;
         dumping_ = cloning_ = emulating_ = writing_ = writingDump_ = formatting_ = false;
         viewing_ = writeMenu_ = typing_ = picking_ = confirmFmt_ = false;
+        editingByte_ = false;
         offset_ = 0;
+        viewSel_ = 0;
         nfc::start();
     }
     void leave() override {
@@ -152,7 +154,7 @@ public:
         if (typing_) return tapTyping(x, y, a);
         if (picking_) return tapPicker(x, y, a);
         if (writeMenu_) return tapWriteMenu(x, y, a);
-        if (viewing_) return tapView(x, y);
+        if (viewing_) return tapView(x, y, a);
         return tapInfo(x, y);
     }
 
@@ -162,7 +164,12 @@ public:
     bool back() override {
         if (emulating_) { stopEmulating(); return true; }
         if (confirmFmt_) { confirmFmt_ = false; writeMenu_ = true; return true; }
-        if (typing_) { typing_ = false; writeMenu_ = true; return true; }
+        if (typing_) {
+            typing_ = false;
+            if (editingByte_) { editingByte_ = false; viewing_ = true; }
+            else writeMenu_ = true;
+            return true;
+        }
         if (picking_) { picking_ = false; writeMenu_ = true; return true; }
         if (writeMenu_) { writeMenu_ = false; return true; }
         if (viewing_) { viewing_ = false; return true; }
@@ -210,8 +217,11 @@ public:
             return true;
         }
         if (viewing_) {
-            if ((fired & hal::BtnUp) && offset_ > 0) offset_ = offset_ >= kPage ? offset_ - kPage : 0;
-            if ((fired & hal::BtnDown) && offset_ + kPage < nfc::dumpLen()) offset_ += kPage;
+            const int len = nfc::dumpLen();
+            if ((fired & hal::BtnUp) && viewSel_ > 0) --viewSel_;
+            if ((fired & hal::BtnDown) && viewSel_ + 1 < len) ++viewSel_;
+            if (viewSel_ < offset_ || viewSel_ >= offset_ + kPage) offset_ = (viewSel_ / kPage) * kPage;
+            if (fired & hal::BtnOk) editByte(viewSel_);
             return true;
         }
         // Base info view: cycle the four footer actions; Back (handled above) leaves the screen.
@@ -224,7 +234,30 @@ public:
 private:
     // ---- info view (a presented tag, and the four actions) ------------------------------------
 
-    bool tapView(int16_t x, int16_t y) {
+    static constexpr int16_t kLabelW = 30;  // width of the "%03X" offset label in the hex view
+    static constexpr int16_t kCellW = 26;   // width of one byte cell
+    static constexpr int16_t kRowH = 16;    // height of one hex row
+    Rect cellRect(const Rect& a, int r, int c) const {
+        const Rect& h = list_.header();
+        return {static_cast<int16_t>(a.x + 8 + kLabelW + c * kCellW),
+                static_cast<int16_t>(h.y + h.h + 4 + r * kRowH), kCellW, kRowH};
+    }
+
+    // Open the hex keypad to change one byte of the dump (then Write dump to tag persists it).
+    void editByte(int i) {
+        if (i < 0 || i >= nfc::dumpLen()) return;
+        editIdx_ = i;
+        editingByte_ = true;
+        char cur[4];
+        snprintf(cur, sizeof(cur), "%02X", nfc::dumpData()[i]);
+        char prompt[24];
+        snprintf(prompt, sizeof(prompt), "Byte %03X =", i);
+        kb_.open(prompt, cur, 2, false, true);  // 2 hex digits
+        viewing_ = false;
+        typing_ = true;
+    }
+
+    bool tapView(int16_t x, int16_t y, const Rect& a) {
         if (list_.button(0, 3).contains(x, y)) {
             if (offset_ == 0) return false;
             offset_ = offset_ >= kPage ? offset_ - kPage : 0;
@@ -239,6 +272,18 @@ private:
             viewing_ = false;
             return true;
         }
+        const int len = nfc::dumpLen();  // a tap on a byte cell edits it
+        for (int r = 0; r < kRows; ++r) {
+            for (int c = 0; c < kCols; ++c) {
+                const int idx = offset_ + r * kCols + c;
+                if (idx >= len) return false;
+                if (cellRect(a, r, c).contains(x, y)) {
+                    viewSel_ = idx;
+                    editByte(idx);
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -249,7 +294,7 @@ private:
                 if (worker::start(&dumpJob)) dumping_ = true;
                 break;
             case 1:  // View the last dump
-                if (nfc::dumpLen() > 0) { viewing_ = true; offset_ = 0; }
+                if (nfc::dumpLen() > 0) { viewing_ = true; offset_ = 0; viewSel_ = 0; }
                 break;
             case 2:  // Write: open the submenu
                 writeMenu_ = true;
@@ -435,9 +480,25 @@ private:
 
     // ---- on-screen keyboard (NDEF URL / text) -------------------------------------------------
 
-    // The typed NDEF is handed to the worker to write to a presented NTAG.
+    // A keyboard confirm: either set the edited byte, or hand the typed NDEF to the worker.
     void finishTyping() {
         typing_ = false;
+        if (editingByte_) {
+            if (kb_.length() > 0) {
+                int v = 0;
+                for (const char* p = kb_.text(); *p != '\0'; ++p) {
+                    v <<= 4;
+                    const char ch = *p;
+                    if (ch >= '0' && ch <= '9') v |= ch - '0';
+                    else if (ch >= 'A' && ch <= 'F') v |= ch - 'A' + 10;
+                    else if (ch >= 'a' && ch <= 'f') v |= ch - 'a' + 10;
+                }
+                nfc::dumpSetByte(editIdx_, static_cast<uint8_t>(v & 0xFF));
+            }
+            editingByte_ = false;
+            viewing_ = true;  // back to the hex view
+            return;
+        }
         if (kb_.length() == 0) return;  // nothing typed: just close
         snprintf(g_typeText, sizeof(g_typeText), "%s", kb_.text());
         if (worker::start(&ndefJob)) writing_ = true;
@@ -450,7 +511,8 @@ private:
                 return true;
             case Keyboard::Result::Cancel:
                 typing_ = false;
-                writeMenu_ = true;  // back to the write menu
+                if (editingByte_) { editingByte_ = false; viewing_ = true; }  // back to the hex view
+                else writeMenu_ = true;                                        // back to the write menu
                 return true;
             case Keyboard::Result::Changed:
                 return true;
@@ -645,29 +707,41 @@ private:
         const int len = nfc::dumpLen();
         const uint8_t* d = nfc::dumpData();
         const Rect& h = list_.header();
-        char head[48];
-        snprintf(head, sizeof(head), "dump %d B%s   %d/%d", len, nfc::dumpIsClassic() ? " Classic" : "",
-                 offset_, len);
+        char head[40];
+        snprintf(head, sizeof(head), "%03X/%d  tap a byte to edit", offset_, len);
         g.setFont(theme::kFontSmall);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
         draw::fitted(g, head, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
 
         const int16_t x = static_cast<int16_t>(a.x + 8);
-        int16_t y = static_cast<int16_t>(h.y + h.h + 4);
+        const int16_t baseY = static_cast<int16_t>(h.y + h.h + 4);
+        const bool cursor = navByButtons();
         g.setFont(theme::kFontSmall);
-        g.setTextDatum(lgfx::textdatum_t::top_left);
         for (int r = 0; r < kRows; ++r) {
             const int base = offset_ + r * kCols;
             if (base >= len) break;
-            char line[48];
-            int p = snprintf(line, sizeof(line), "%03X ", base);
-            for (int c = 0; c < kCols; ++c) {
-                if (base + c < len) p += snprintf(line + p, sizeof(line) - p, "%02X ", d[base + c]);
-                else p += snprintf(line + p, sizeof(line) - p, "   ");
+            const int16_t y = static_cast<int16_t>(baseY + r * kRowH);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            g.setTextColor(theme::kTextDim);
+            char lbl[6];
+            snprintf(lbl, sizeof(lbl), "%03X", base);
+            g.drawString(lbl, x, y);
+            for (int c = 0; c < kCols && base + c < len; ++c) {
+                const int idx = base + c;
+                const Rect cell = cellRect(a, r, c);
+                if (cursor && idx == viewSel_) {
+                    g.fillRoundRect(cell.x - 1, static_cast<int16_t>(cell.y - 1), cell.w, cell.h, 3,
+                                    theme::kPanelSel);
+                    g.drawRoundRect(cell.x - 1, static_cast<int16_t>(cell.y - 1), cell.w, cell.h, 3,
+                                    theme::kAccent);
+                }
+                char hx[4];
+                snprintf(hx, sizeof(hx), "%02X", d[idx]);
+                g.setTextColor(theme::kAccent);
+                g.setTextDatum(lgfx::textdatum_t::top_left);
+                g.drawString(hx, cell.x, y);
             }
-            g.setTextColor(theme::kAccent);
-            g.drawString(line, x, y);
             char asc[kCols + 1];
             for (int c = 0; c < kCols; ++c) {
                 const uint8_t v = (base + c < len) ? d[base + c] : ' ';
@@ -677,8 +751,6 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_right);
             g.drawString(asc, static_cast<int16_t>(a.w - 8), y);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            y += 16;
         }
         draw::arrowButton(g, list_.button(0, 3), true, offset_ > 0);
         draw::arrowButton(g, list_.button(1, 3), false, offset_ + kPage < len);
@@ -801,6 +873,9 @@ private:
     int menuSel_ = 0;   // selected write-menu option (joystick), 0..6
     int fmtSel_ = 0;    // format confirm: 0 = Yes, 1 = Cancel
     int pickSel_ = 0;   // selected dump in the SD picker (joystick)
+    int viewSel_ = 0;   // selected byte in the hex view (tap or joystick), for the editor
+    bool editingByte_ = false;  // the keyboard is editing a dump byte (not an NDEF)
+    int editIdx_ = 0;
     Pick picks_[kMaxPick];
     int pickCount_ = 0;
     char message_[72] = "";

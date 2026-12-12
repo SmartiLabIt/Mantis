@@ -184,6 +184,9 @@ const Card* last() { return g_last >= 0 ? &g_cards[g_last] : nullptr; }
 const uint8_t* dumpData() { return g_dump; }
 int dumpLen() { return g_dumpLen; }
 bool dumpIsClassic() { return g_dumpClassic; }
+void dumpSetByte(int index, uint8_t value) {
+    if (index >= 0 && index < g_dumpLen) g_dump[index] = value;
+}
 
 bool readOnce(Card& out, uint32_t timeoutMs) {
     uint8_t uid[10];

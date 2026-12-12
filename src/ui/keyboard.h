@@ -23,8 +23,9 @@ public:
     enum class Result { None, Changed, Done, Cancel };
 
     // Start typing: a prompt shown above the field, an initial value (may be nullptr/empty), the most
-    // characters to accept, and whether to show the text as dots (a password). Resets the layout.
-    void open(const char* prompt, const char* initial, size_t maxLen, bool mask = false);
+    // characters to accept, whether to show the text as dots (a password), and whether to show a
+    // hex-only keypad (0-9 A-F) instead of the QWERTY layout - for byte values and keys. Resets it.
+    void open(const char* prompt, const char* initial, size_t maxLen, bool mask = false, bool hex = false);
 
     void draw(Gfx& g, const Rect& area);
     Result tap(int16_t x, int16_t y, const Rect& area);
@@ -66,6 +67,7 @@ private:
     char prompt_[40] = "";
     Mode mode_ = Mode::Lower;
     bool mask_ = false;
+    bool hex_ = false;  // a hex keypad (0-9 A-F) instead of QWERTY
     int sel_ = 0;  // selected key (flat index in reading order), for joystick navigation
 };
 

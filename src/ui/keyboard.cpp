@@ -34,7 +34,7 @@ char toUpperAscii(char c) { return (c >= 'a' && c <= 'z') ? static_cast<char>(c 
 
 }  // namespace
 
-void Keyboard::open(const char* prompt, const char* initial, size_t maxLen, bool mask) {
+void Keyboard::open(const char* prompt, const char* initial, size_t maxLen, bool mask, bool hex) {
     snprintf(prompt_, sizeof(prompt_), "%s", prompt ? prompt : "");
     max_ = (maxLen > 0 && maxLen < kMax) ? maxLen : kMax - 1;
     len_ = 0;
@@ -45,11 +45,23 @@ void Keyboard::open(const char* prompt, const char* initial, size_t maxLen, bool
     }
     mode_ = Mode::Lower;
     mask_ = mask;
+    hex_ = hex;
     sel_ = 0;
 }
 
 int Keyboard::buildRow(int row, Key out[12]) const {
     int n = 0;
+    if (hex_) {  // a compact hex keypad: 0-7, 8-F, then backspace and OK
+        if (row == 0) {
+            for (char c = '0'; c <= '7'; ++c) out[n++] = {Char, c, 1};
+        } else if (row == 1) {
+            for (const char* s = "89ABCDEF"; *s != '\0'; ++s) out[n++] = {Char, *s, 1};
+        } else if (row == 2) {
+            out[n++] = {Back, 0, 1};
+            out[n++] = {Done, 0, 1};
+        }
+        return n;  // row 3 stays empty
+    }
     auto addChars = [&](const char* s, bool letters) {
         for (const char* p = s; *p != '\0'; ++p) {
             char c = *p;
