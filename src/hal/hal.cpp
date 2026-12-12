@@ -105,6 +105,16 @@ void begin() {
     if (i2c::begin()) {
         g_caps |= CapI2c;
         if (rtc::begin()) g_caps |= CapRtc;  // found at run time, like the PSRAM
+        // Hard-reset the PN532 (if its RSTPDN is wired) before probing: emulation can leave the chip
+        // stuck in target mode, and it has no reset of its own over I2C, so without this a stuck reader
+        // would not answer and CapNfc would stay off until a power-cycle.
+        if (kBoard.nfc.rst != kNoPin) {
+            pinMode(kBoard.nfc.rst, OUTPUT);
+            digitalWrite(kBoard.nfc.rst, LOW);
+            delay(20);
+            digitalWrite(kBoard.nfc.rst, HIGH);
+            delay(20);
+        }
         if (i2c::present(0x24)) g_caps |= CapNfc;  // PN532 NFC reader on the shared I2C bus
     }
 }

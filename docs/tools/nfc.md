@@ -20,7 +20,7 @@ address 0x24, so the capability turns on when it answers - the same way the DS32
 | SDA | GPIO 41 | the shared I2C bus (with the RTC and its EEPROM) |
 | SCL | GPIO 42 | shared |
 | IRQ | GPIO 40 | the reader pulls it low when a result is ready, so the scan does not poll |
-| RST | - | not used (the reader is reset in software) |
+| RST (RSTPDN) | GPIO 45 | pulsed at boot and before each begin() to hard-reset the chip, so emulation never leaves it stuck (the PN532 has no reset of its own over I2C). Optional but recommended |
 
 ## What it reads
 
@@ -85,6 +85,10 @@ how many sectors read, any NDEF, and a hex + ASCII table).
 - A MIFARE Classic with custom keys reads only the sectors whose keys are in the dictionary.
 - Clone writes the data blocks to a card that still has the default key (a blank or magic card); it
   does not write the UID or the sector keys, and leaves a used card untouched (its auth fails).
+- The PN532 has no reset line of its own over I2C, so emulation (target mode) can leave it stuck after
+  a reboot, and it then stops answering (CapNfc off, the NFC tool and screen disappear). Wiring
+  **RSTPDN to GPIO 45** fixes this: the firmware hard-resets the chip at boot. Without that wire,
+  recover a stuck reader by power-cycling the board (unplug and replug USB).
 - Emulation presents only the UID (best-effort, no MIFARE data or keys), for UID-only readers. The
   PN532 is presented as a plain NfcA target (SEL_RES 0x00, no ISO-DEP), so a reader reads the UID
   during anticollision; a phone may still not treat it as a normal tag, since there is no data behind

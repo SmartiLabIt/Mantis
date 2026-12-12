@@ -138,10 +138,13 @@ struct Nrf24Def {
 };
 
 // A PN532 NFC reader on the I2C bus (13.56 MHz). It is found at run time (i2c address 0x24), so CapNfc
-// turns on when it answers - no pins in the profile except the optional `irq`: the PN532 pulls it low
-// when it has a result, so the tool waits on it instead of polling. kNoPin falls back to polling.
+// turns on when it answers. `irq` is optional: the PN532 pulls it low when it has a result, so the tool
+// waits on it instead of polling (kNoPin falls back to polling). `rst` (optional, kNoPin if not wired)
+// is the module's RSTPDN: pulsed at boot and in begin() to hard-reset the chip, so it never stays stuck
+// in target mode after emulation (the PN532 has no reset of its own over I2C).
 struct NfcDef {
     int8_t irq;
+    int8_t rst;
 };
 
 // The inter-board link (S3 <-> C5) on a UART. `tx` sends to the other board's RX, `rx` receives its

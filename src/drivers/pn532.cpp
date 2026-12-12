@@ -21,6 +21,7 @@ constexpr uint8_t kHostToPn532 = 0xD4;  // TFI, host -> PN532
 constexpr uint8_t kPn532ToHost = 0xD5;  // TFI, PN532 -> host
 
 int8_t g_irq = hal::kNoPin;
+int8_t g_rst = hal::kNoPin;
 bool g_present = false;
 bool g_listening = false;
 uint32_t g_fw = 0;
@@ -166,8 +167,18 @@ bool begin() {
     g_listening = false;
     g_fw = 0;
     g_irq = static_cast<int8_t>(hal::board().nfc.irq);
+    g_rst = static_cast<int8_t>(hal::board().nfc.rst);
     if (!i2c::ready()) return false;
     if (g_irq != hal::kNoPin) pinMode(g_irq, INPUT_PULLUP);
+    // Hard-reset the chip if RSTPDN is wired, so a begin() after emulation always starts from a clean
+    // state (the PN532 has no reset of its own over I2C).
+    if (g_rst != hal::kNoPin) {
+        pinMode(g_rst, OUTPUT);
+        digitalWrite(g_rst, LOW);
+        delay(20);
+        digitalWrite(g_rst, HIGH);
+        delay(20);
+    }
 
     uint8_t resp[20];
     uint8_t rlen = 0;
