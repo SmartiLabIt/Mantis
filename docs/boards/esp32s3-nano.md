@@ -49,8 +49,9 @@ does not use it until it is checked.
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
-| 38, 39, 40 | Push buttons UP, DOWN, OK (optional, planned) |
-| 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)), sensors |
+| 38, 39 | Push buttons UP, DOWN (optional, planned; OK moved off 40) |
+| 40 | PN532 **NFC IRQ**: the reader pulls it low when a result is ready (its data is on the I2C bus below) |
+| 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)) and its EEPROM, and the **PN532 NFC** reader (0x24). See [nfc](../tools/nfc.md) |
 
 GPIO 11, 12, 13 are the native pins of the first SPI controller: the display runs at 40 MHz
 through them. ADC1 (GPIO 1 to 10) is the only analog converter usable while the Wi-Fi is on, so

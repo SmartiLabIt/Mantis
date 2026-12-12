@@ -389,6 +389,17 @@ WriteResult writeNdefText(const char* text, uint32_t timeoutMs) {
     return writeNdef(ndef, len, timeoutMs);
 }
 
+bool emulate(uint32_t timeoutMs) {
+    const Card* c = last();
+    if (c == nullptr) return false;
+    g_dumping = true;
+    const bool ok = pn532::emulateUid(c->uid, c->uidLen, timeoutMs);
+    pn532::begin();  // leave target mode so tag reading works again
+    g_dumping = false;
+    if (g_running) pn532::listen();  // re-arm the background scan the screen started
+    return ok;
+}
+
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize) {
     if (name && nameSize) name[0] = '\0';
     if (!sdcard::mounted()) return false;
@@ -493,6 +504,15 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         }
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "emulate")) {
+        if (nfc::last() == nullptr) {
+            out.println("  read a tag first - its UID is what gets emulated");
+            return;
+        }
+        out.println("  emulating the last UID - hold the device to a reader (6 s)...");
+        out.println(nfc::emulate(6000) ? "  a reader activated us" : "  no reader (timed out)");
+        return;
+    }
     out.println("  present a tag to the reader (4 s)...");
     nfc::Card c;
     if (!nfc::readOnce(c, 4000)) {
@@ -517,8 +537,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[dump|clone|ndef|url <u>|text <t>]",
-                      "Read / dump / clone / NDEF a 13.56 MHz tag (PN532)", cmdNfc, this});
+        commands.add({"nfc", "[dump|clone|ndef|url|text|emulate]",
+                      "Read / dump / clone / NDEF / emulate a tag (PN532)", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

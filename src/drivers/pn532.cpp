@@ -267,4 +267,29 @@ bool ntagWrite(uint8_t page, const uint8_t data[4]) {
     return dataExchange(req, sizeof(req), out, sizeof(out), ol);
 }
 
+bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs) {
+    if (!g_present) return false;
+    const uint8_t n0 = uidLen > 0 ? uid[0] : 0;
+    const uint8_t n1 = uidLen > 1 ? uid[1] : 0;
+    const uint8_t n2 = uidLen > 2 ? uid[2] : 0;
+    const uint8_t cmd[] = {
+        0x8C,              // TgInitAsTarget
+        0x05,              // mode: PICC only, passive only
+        0x04, 0x00,        // SENS_RES (ATQA)
+        n0, n1, n2,        // NFCID1t: three UID bytes
+        0x20,              // SEL_RES: ISO-DEP compliant
+        0x01, 0xFE, 0x0F, 0xBB, 0xBA, 0xA6, 0xC9, 0x89,  // FeliCa NFCID2t (unused by ISO14443A)
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // FeliCa PAD
+        0xFF, 0xFF,        // system code
+        0x01, 0xFE, 0x0F, 0xBB, 0xBA, 0xA6, 0xC9, 0x89, 0x00, 0x00,  // NFCID3t
+        0x00,              // general-bytes length
+        0x00,              // historical-bytes length
+    };
+    if (!sendCommand(cmd, sizeof(cmd), 60)) return false;  // ACK
+    if (!waitReady(timeoutMs)) return false;               // a reader activated us within the timeout?
+    uint8_t resp[40];
+    uint8_t rlen = 0;
+    return readResponseNow(resp, sizeof(resp), rlen) && rlen >= 1 && resp[0] == 0x8D;  // TgInitAsTarget reply
+}
+
 }  // namespace mantis::pn532

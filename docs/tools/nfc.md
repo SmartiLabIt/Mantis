@@ -1,0 +1,77 @@
+# nfc - 13.56 MHz contactless tags (PN532)
+
+Reads, copies, writes, clones and emulates 13.56 MHz contactless tags with a PN532 reader: MIFARE
+Classic, MIFARE Ultralight / NTAG, and the UID of ISO 14443-4 smartcards (DESFire, contactless bank
+cards). It does **not** read 125 kHz tags or barcode/magnetic-stripe cards - those are other
+technologies. Source: [`src/tools/nfc/`](../../src/tools/nfc/) and the PN532 driver
+[`src/drivers/pn532`](../../src/drivers/); the tag-type, NDEF and UID logic is in
+[`lib/MantisCore/src/mantis_nfc`](../../lib/MantisCore/src/), with host tests
+([`test/test_nfc`](../../test/test_nfc/)).
+
+## Wiring
+
+The PN532 is on the ESP32-S3's I2C bus (set the module's DIP switches to I2C), found at run time at
+address 0x24, so the capability turns on when it answers - the same way the DS3231 RTC is found.
+
+| PN532 | S3 | Note |
+|-------|----|------|
+| VCC | 3V3 | |
+| GND | GND | |
+| SDA | GPIO 41 | the shared I2C bus (with the RTC and its EEPROM) |
+| SCL | GPIO 42 | shared |
+| IRQ | GPIO 40 | the reader pulls it low when a result is ready, so the scan does not poll |
+| RST | - | not used (the reader is reset in software) |
+
+## What it reads
+
+A card answers an anticollision with its UID, ATQA (SENS_RES) and SAK (SEL_RES); the SAK names the
+family: MIFARE Classic 1K/4K, Ultralight / NTAG, or an ISO 14443-4 smartcard. For MIFARE Classic the
+dump authenticates each sector with a short dictionary of the well-known keys (factory default, MAD,
+NDEF public and a few common ones), as key A then key B; a sector whose key is not in the dictionary is
+left as zeros. Ultralight / NTAG pages have no keys. An ISO 14443-4 card (a contactless bank card) has
+its file data protected, so only the UID is read.
+
+## Command `nfc`
+
+| Command | What it does |
+|---------|--------------|
+| `nfc` | Read one tag: UID, type, SAK/ATQA (and "known" if it was dumped before) |
+| `nfc dump` | Read the tag's data and save it to the SD card |
+| `nfc clone` | Write the last dump onto a presented blank/magic MIFARE Classic |
+| `nfc ndef` | Read and decode an NTAG's NDEF content (a URL or text) |
+| `nfc url <u>` / `nfc text <t>` | Write a URL or text NDEF message to a presented NTAG |
+| `nfc emulate` | Present the last read UID to an external reader (best-effort) |
+| `nfc list` | The tags seen this session |
+
+```
+mantis> nfc
+  UID   69:86:F2:E6  (4 bytes)
+  type  MIFARE Classic 1K
+  SAK 0x08  ATQA 0x0004
+  known: dumped before (6986F2E6-20261212-003711.bin)
+```
+
+## Screen
+
+**NFC**, in **Modules → NFC**: present a tag to see its UID, type and (for NTAG) its NDEF content, with
+four actions - **Dump** (save to SD), **View** (the dump in hex and ASCII on the device), **Write**
+(clone the last dump to a blank MIFARE Classic) and **Emul** (present the last UID to a reader). A line
+notes if the tag was dumped before.
+
+## Files
+
+Dumps go in **/mantis/nfc**, named by the tag's UID: a raw `.bin` and a readable `.txt` (the identity,
+how many sectors read, any NDEF, and a hex + ASCII table).
+
+## Notes
+
+- 13.56 MHz only. 125 kHz tags (many thick keyfobs, pet chips) and barcode / magnetic-stripe cards have
+  no 13.56 MHz chip and cannot be read.
+- Contactless bank cards and other ISO 14443-4 smartcards: the UID is read, but the payment data is
+  cryptographically protected and cannot be copied - by design. No reader can clone them.
+- A MIFARE Classic with custom keys reads only the sectors whose keys are in the dictionary.
+- Clone writes the data blocks to a card that still has the default key (a blank or magic card); it
+  does not write the UID or the sector keys, and leaves a used card untouched (its auth fails).
+- Emulation presents only the UID (best-effort, no MIFARE data or keys), for UID-only readers.
+
+Use only on tags you own or are authorized to test. See [responsible use](../responsible-use.md).

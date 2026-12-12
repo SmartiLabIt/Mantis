@@ -49,4 +49,10 @@ bool mifareWrite(uint8_t block, const uint8_t data[16]);
 // page). Used to write an NDEF message page by page.
 bool ntagWrite(uint8_t page, const uint8_t data[4]);
 
+// Act as an ISO14443A target (card) presenting `uid` to an external reader. Blocks up to timeoutMs
+// for a reader to activate us; true if one did. Best-effort: the PN532 presents only the UID (3 of its
+// bytes as NFCID1), with no MIFARE data or authentication, so it suits UID-only readers. After this
+// the reader is in target mode - call begin() again to read tags.
+bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs);
+
 }  // namespace mantis::pn532

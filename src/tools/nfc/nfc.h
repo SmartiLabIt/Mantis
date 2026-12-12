@@ -70,4 +70,8 @@ WriteResult writeNdefText(const char* text, uint32_t timeoutMs);
 // Fills name with the matching file, if any. False if no SD card or no match.
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize);
 
+// Emulate the last read tag's UID to an external reader (best-effort, UID only - no MIFARE data or
+// keys). Blocks up to timeoutMs; true if a reader activated us. Reading works again afterwards.
+bool emulate(uint32_t timeoutMs);
+
 }  // namespace mantis::nfc
