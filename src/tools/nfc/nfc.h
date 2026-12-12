@@ -51,6 +51,17 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
 enum class WriteResult { NoTag, NotClassic, Empty, Done };
 WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs);
 
+// Write the current dump's data back onto a presented tag (restore/clone to the same or another tag).
+// NTAG/Ultralight: the user data pages (4..). MIFARE Classic: the data blocks, authenticating each
+// sector with the key dictionary (so it works on the original card, not only a default-key blank).
+// Fills written/attempted. NotClassic means the tag type cannot be written here (an ISO 14443-4 card).
+WriteResult writeDumpToTag(int& written, int& attempted, uint32_t timeoutMs);
+
+// Format an NTAG/Ultralight: write an empty NDEF and zero the user data pages (bounded by the tag's
+// capability container, so the lock/config pages are never touched). Destructive. Fills pages with how
+// many were written. NotClassic means it is not an NTAG/Ultralight (only those are formatted here).
+WriteResult formatTag(int& pages, uint32_t timeoutMs);
+
 // The bytes of the last dump, for the on-screen hex/ASCII view. dumpData() is valid for dumpLen()
 // bytes; dumpLen() is 0 until the first dump of the session. dumpIsClassic() marks a 16-byte-block
 // (MIFARE Classic) layout, so the view can label sectors and the key trailer.
