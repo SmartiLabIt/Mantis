@@ -69,6 +69,10 @@ const uint8_t* dumpData();
 int dumpLen();
 bool dumpIsClassic();
 
+// Edit one byte of the in-RAM dump (the on-screen hex editor), then write it back with writeDumpToTag.
+// Out-of-range indices are ignored.
+void dumpSetByte(int index, uint8_t value);
+
 // Load a saved .bin from the SD card back into the dump buffer, so it can be viewed or written to a
 // card again after a reboot (when the in-RAM dump is gone). A 1 KB file is taken as a MIFARE Classic
 // 1K layout (what dumpToSd writes for a Classic), anything else as an Ultralight/NTAG page dump.
