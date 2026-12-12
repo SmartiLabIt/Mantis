@@ -87,6 +87,15 @@ bool readNdef(char* out, size_t size, uint32_t timeoutMs);
 WriteResult writeNdefUri(const char* uri, uint32_t timeoutMs);
 WriteResult writeNdefText(const char* text, uint32_t timeoutMs);
 
+// MIFARE Classic key dictionary. Beyond the built-in well-known keys, more can be added to crack a
+// card whose keys are not built in (the reliable alternative to a nested attack): addKey parses a
+// 6-byte key as 12 hex digits (separators ignored); loadKeys reads /mantis/nfc/keys.txt (one hex key
+// per line) and returns how many new ones it added; keyCount is the dictionary size now. A dump
+// automatically loads keys.txt first.
+bool addKey(const char* hex);
+int loadKeys();
+int keyCount();
+
 // Recognition: is there already a saved dump of this UID in /mantis/nfc? (The dumps are named by UID.)
 // Fills name with the matching file, if any. False if no SD card or no match.
 bool recognize(const uint8_t* uid, uint8_t uidLen, char* name, size_t nameSize);

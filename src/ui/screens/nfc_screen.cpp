@@ -77,7 +77,7 @@ public:
         messageAt_ = 0;
         dumping_ = cloning_ = emulating_ = writing_ = writingDump_ = formatting_ = false;
         viewing_ = writeMenu_ = typing_ = picking_ = confirmFmt_ = false;
-        editingByte_ = false;
+        editingByte_ = editingKey_ = reviewAfterDump_ = false;
         offset_ = 0;
         viewSel_ = 0;
         nfc::start();
@@ -91,6 +91,7 @@ public:
         if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) {
             if (worker::consumeDone()) {
                 const bool wasClone = cloning_, wasWrite = writing_, wasWd = writingDump_, wasFmt = formatting_;
+                const bool wasDump = dumping_;
                 dumping_ = cloning_ = writing_ = writingDump_ = formatting_ = false;
                 if (wasFmt) buildFormatMessage();
                 else if (wasWd) buildWriteDumpMessage();
@@ -98,6 +99,10 @@ public:
                 else if (wasClone) buildCloneMessage();
                 else buildMessage();
                 messageAt_ = millis();
+                if (wasDump && reviewAfterDump_) {  // re-read after +Key: go straight back to the view
+                    reviewAfterDump_ = false;
+                    viewing_ = true;
+                }
             }
             return true;
         }
@@ -166,7 +171,8 @@ public:
         if (confirmFmt_) { confirmFmt_ = false; writeMenu_ = true; return true; }
         if (typing_) {
             typing_ = false;
-            if (editingByte_) { editingByte_ = false; viewing_ = true; }
+            if (editingKey_) { editingKey_ = false; viewing_ = true; }
+            else if (editingByte_) { editingByte_ = false; viewing_ = true; }
             else writeMenu_ = true;
             return true;
         }
@@ -257,18 +263,32 @@ private:
         typing_ = true;
     }
 
+    // Open the hex keypad to add a MIFARE key, then re-read the card with the enlarged dictionary.
+    void addKeyAndReread() {
+        editingKey_ = true;
+        kb_.open("MIFARE key (6 bytes hex)", "", 12, false, true);
+        viewing_ = false;
+        typing_ = true;
+    }
+
     bool tapView(int16_t x, int16_t y, const Rect& a) {
-        if (list_.button(0, 3).contains(x, y)) {
+        const bool classic = nfc::dumpIsClassic();
+        const int nb = classic ? 4 : 3;
+        if (list_.button(0, nb).contains(x, y)) {
             if (offset_ == 0) return false;
             offset_ = offset_ >= kPage ? offset_ - kPage : 0;
             return true;
         }
-        if (list_.button(1, 3).contains(x, y)) {
+        if (list_.button(1, nb).contains(x, y)) {
             if (offset_ + kPage >= nfc::dumpLen()) return false;
             offset_ += kPage;
             return true;
         }
-        if (list_.button(2, 3).contains(x, y)) {
+        if (classic && list_.button(2, 4).contains(x, y)) {
+            addKeyAndReread();
+            return true;
+        }
+        if (list_.button(classic ? 3 : 2, nb).contains(x, y)) {
             viewing_ = false;
             return true;
         }
@@ -480,9 +500,16 @@ private:
 
     // ---- on-screen keyboard (NDEF URL / text) -------------------------------------------------
 
-    // A keyboard confirm: either set the edited byte, or hand the typed NDEF to the worker.
+    // A keyboard confirm: add a MIFARE key and re-read, set the edited byte, or write the typed NDEF.
     void finishTyping() {
         typing_ = false;
+        if (editingKey_) {
+            editingKey_ = false;
+            if (kb_.length() > 0) nfc::addKey(kb_.text());
+            if (worker::start(&dumpJob)) { dumping_ = true; reviewAfterDump_ = true; }  // re-read the card
+            else viewing_ = true;
+            return;
+        }
         if (editingByte_) {
             if (kb_.length() > 0) {
                 int v = 0;
@@ -511,7 +538,8 @@ private:
                 return true;
             case Keyboard::Result::Cancel:
                 typing_ = false;
-                if (editingByte_) { editingByte_ = false; viewing_ = true; }  // back to the hex view
+                if (editingKey_) { editingKey_ = false; viewing_ = true; }     // back to the hex view
+                else if (editingByte_) { editingByte_ = false; viewing_ = true; }
                 else writeMenu_ = true;                                        // back to the write menu
                 return true;
             case Keyboard::Result::Changed:
@@ -752,9 +780,16 @@ private:
             g.setTextDatum(lgfx::textdatum_t::top_right);
             g.drawString(asc, static_cast<int16_t>(a.w - 8), y);
         }
-        draw::arrowButton(g, list_.button(0, 3), true, offset_ > 0);
-        draw::arrowButton(g, list_.button(1, 3), false, offset_ + kPage < len);
-        draw::button(g, list_.button(2, 3), "Back");
+        if (nfc::dumpIsClassic()) {  // a Classic may have unread sectors: offer adding a key and re-reading
+            draw::arrowButton(g, list_.button(0, 4), true, offset_ > 0);
+            draw::arrowButton(g, list_.button(1, 4), false, offset_ + kPage < len);
+            draw::button(g, list_.button(2, 4), "+Key");
+            draw::button(g, list_.button(3, 4), "Back");
+        } else {
+            draw::arrowButton(g, list_.button(0, 3), true, offset_ > 0);
+            draw::arrowButton(g, list_.button(1, 3), false, offset_ + kPage < len);
+            draw::button(g, list_.button(2, 3), "Back");
+        }
     }
 
     void buildMessage() {
@@ -875,6 +910,8 @@ private:
     int pickSel_ = 0;   // selected dump in the SD picker (joystick)
     int viewSel_ = 0;   // selected byte in the hex view (tap or joystick), for the editor
     bool editingByte_ = false;  // the keyboard is editing a dump byte (not an NDEF)
+    bool editingKey_ = false;   // the keyboard is entering a MIFARE key to add and re-read
+    bool reviewAfterDump_ = false;  // reopen the hex view when the +Key re-read finishes
     int editIdx_ = 0;
     Pick picks_[kMaxPick];
     int pickCount_ = 0;
