@@ -37,9 +37,22 @@ With the radio on the C5, run the commands on the C5 with the `c5` prefix (for e
 
 ## Screen
 
-**2.4 GHz**, in **Modules → 2.4 GHz**: a bar per channel across the band, taller where it is busier,
+**Scan**, in **Modules → nRF24 → Scan**: a bar per channel across the band, taller where it is busier,
 with dotted markers at Wi-Fi channels 1, 6 and 11 and the busiest channel, its frequency and its
 Wi-Fi overlap below. The sweep runs while the screen is open.
+
+It measures **energy**, not packets: it cannot tell who emits, only that a carrier is present on a
+channel. Most of what it shows is 2.4 GHz Wi-Fi (the bars cluster around the Wi-Fi markers), plus
+Bluetooth/BLE and any other 2.4 GHz device.
+
+### Jammer detection
+
+A broadband jammer lights up most of the band at once, unlike Wi-Fi/BLE which cluster on a few
+channels. When a large fraction of the 126 channels is active at a high level, the screen shows a red
+**JAMMER?** warning. The threshold is set so ordinary Wi-Fi/BLE traffic does not trip it (host-tested
+in [`test/test_nrf24`](../../test/test_nrf24/)). This is detection only, on screen - acting on it over
+the wired link (the jammer blocks 2.4 GHz but not Ethernet) is a future idea, held back by the C5's one
+shared SPI host (the nRF24 and the W5500 cannot run at the same instant).
 
 ## Notes
 

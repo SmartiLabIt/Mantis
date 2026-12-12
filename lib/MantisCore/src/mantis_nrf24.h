@@ -40,6 +40,12 @@ public:
     int peakChannel() const;                       // channel with the highest level, -1 if all zero
     int activeCount(uint8_t threshold = 1) const;  // channels at or above `threshold`
 
+    // A broadband jammer lights up most of the band at once, unlike Wi-Fi/BLE which cluster on a few
+    // channels. True when at least `percent`% of the 126 channels are active above `level` - the
+    // signature of broadband interference. The defaults are set so ordinary Wi-Fi/BLE traffic (a
+    // handful of busy channels) does not trip it; a real jammer saturates the whole band.
+    bool jammerSuspected(uint8_t level = 128, int percent = 55) const;
+
     // The 2.4 GHz Wi-Fi channel (1..14) whose 20 MHz band overlaps nRF channel `c`, or 0 if `c` is
     // outside the Wi-Fi band.
     static int wifiChannel(int c);
