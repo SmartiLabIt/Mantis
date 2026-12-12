@@ -70,8 +70,11 @@ module on hand), **excluded** (left out on purpose, see the end).
 
 | Tool | Status |
 |------|--------|
-| 2.4 GHz spectrum analyser (activity on 126 channels, not only Wi-Fi) | hardware |
-| Wireless mouse / keyboard detector (Mousejack-style) | hardware |
+| 2.4 GHz spectrum analyser (activity on 126 channels, not only Wi-Fi) | done |
+| Broadband jammer detection on the spectrum | done |
+| Wireless mouse / keyboard detector (Mousejack-style) | done |
+| MouseJack keystroke injection into a vulnerable dongle | done |
+| nRF24 packet capture to the SD card | done |
 
 ## Sub-GHz with a CC1101 (module on hand)
 
@@ -94,15 +97,16 @@ module on hand), **excluded** (left out on purpose, see the end).
 
 | Tool | Status |
 |------|--------|
+| 13.56 MHz NFC (PN532): read, dump, hex-edit, MIFARE key dictionary, clone, write, format, NTAG password, emulate | done |
 | 125 kHz RFID: read and clone your own tag (RC522 / RDM6300) | hardware |
-| 13.56 MHz NFC: read and emulate your own card (PN532) | hardware |
 | iButton / 1-Wire key read (contact) | hardware |
 
 ## Infrared (module on hand)
 
 | Tool | Status |
 |------|--------|
-| Infrared receive and replay (remote controls) | hardware |
+| Receiver activity indicator (module wired, GPIO 3 / 46) | done |
+| Infrared receive (learn) and replay a remote | next |
 
 ## Wired network with a W5500 (module on hand) — nobody else on ESP32 does this
 

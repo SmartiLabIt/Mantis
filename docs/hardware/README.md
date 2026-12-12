@@ -34,12 +34,12 @@ it shows as planned. Most of the radios go on the C5's FSPI bus (see [the C5 boa
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
 | GPS (u-blox NEO-6M) | Position for wardriving, exact time; power-save over its TX | UART | **Supported** (on the S3): [gps](../tools/gps.md) |
-| nRF24L01+ with PA and LNA | 2.4 GHz: channel activity, Mousejack on wireless keyboards/mice | SPI | Planned (C5) |
-| PN532 | NFC / RFID: read, write, emulate 13.56 MHz tags | I2C/SPI | Planned |
-| IR receiver (VS1838B, 38 kHz) + IR LED | Capture and replay infrared remotes | GPIO | Planned |
-| CC1101 | Sub-GHz (433/868 MHz): capture and replay remotes and fobs (OOK/FSK) | SPI | Planned (C5) |
-| SX1262 | LoRa: long-range, low-power radio | SPI | Planned (C5) |
-| W5500 | Wired Ethernet | SPI | Planned (moving to the C5) |
+| nRF24L01+ with PA and LNA | 2.4 GHz: spectrum + jammer detection, MouseJack detect/inject, packet capture | SPI | **Supported** (on the C5): [nrf24](../tools/nrf24.md), [mousejack](../tools/mousejack.md) |
+| PN532 | NFC: read, dump, edit, clone, write, format, NTAG password, emulate 13.56 MHz tags | I2C | **Supported** (on the S3): [nfc](../tools/nfc.md) |
+| IR receiver (VS1838B, 38 kHz) + 940 nm LED | Capture and replay infrared remotes | GPIO | **Supported** (on the S3, receive/replay in progress): [ir](../tools/ir.md) |
+| W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP, PCAP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
+| CC1101 | Sub-GHz (433/868 MHz): capture and replay remotes and fobs (OOK/FSK) | SPI | Planned |
+| SX1262 | LoRa: long-range, low-power radio | SPI | Planned |
 
 ## Utilities
 

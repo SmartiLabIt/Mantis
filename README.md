@@ -35,10 +35,12 @@
 ---
 
 > **Status: early development.** The core is in place — hardware abstraction layer, board
-> profiles, serial console, colour touch display, SD card, clock and battery — along with the
-> radio tools: Wi-Fi and Bluetooth scanners, packet monitor with attack detection and capture,
-> and the first wired-network tools over Ethernet. More arrive step by step, each one tested on
-> real hardware before it is published. See [CHANGES.md](CHANGES.md).
+> profiles, serial console, colour touch display with an on-screen keyboard, SD card, clock and
+> battery — along with the tools: Wi-Fi and Bluetooth scanners, packet monitor with attack
+> detection and capture, the wired-network tools over Ethernet, and the plug-in modules — NFC
+> (PN532), 2.4 GHz with an nRF24 (spectrum, jammer detection, MouseJack), GPS, and infrared. More
+> arrive step by step, each one tested on real hardware before it is published. See
+> [CHANGES.md](CHANGES.md).
 
 ## What Mantis is
 
@@ -52,11 +54,11 @@ builds for an ESP32-S3 and for an ESP32-C5, the latter with **5 GHz Wi-Fi**. Ext
 (display, SD card, battery, real-time clock, radio modules, Ethernet, sensors) are optional and
 are detected from the board profile.
 
-Mantis mostly **listens**. One tool, the deauth tool, **transmits** deauthentication frames for
-the standard Wi-Fi audit of networks you own or are authorized to test (802.11w test, handshake
-capture). It never jams, never deauthenticates indiscriminately, and never floods the air: the
-line is a target you are allowed to test, not the whole band. See
-[Responsible use](docs/responsible-use.md).
+Mantis mostly **listens**. A few tools **transmit**, for targeted, authorized testing of your own
+equipment: the deauth tool (Wi-Fi handshake capture), the wired ARP-MITM, MouseJack keystroke
+injection (nRF24), writing, cloning or emulating an NFC tag, and replaying an infrared remote. It
+never jams, never deauthenticates indiscriminately, and never floods the air: the line is a target
+you are allowed to test, not the whole band. See [Responsible use](docs/responsible-use.md).
 
 ## Two boards, two radios
 
@@ -125,7 +127,21 @@ signals above the mantis in the logo stand for it. See
 </td>
 <td valign="top">
 🟨 <strong>Touch UI · SD · clock</strong><br>
-<sub>2.8" colour touch display, SD card, real-time clock and battery.</sub>
+<sub>2.8" colour touch display with an on-screen keyboard, SD card, real-time clock and battery.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+🟦 <strong>NFC (PN532)</strong><br>
+<sub>Read, dump, edit, clone, write, format, NTAG password and emulate 13.56 MHz tags.</sub>
+</td>
+<td valign="top">
+🟥 <strong>2.4 GHz (nRF24)</strong><br>
+<sub>Spectrum with jammer detection; MouseJack detect, keystroke injection and packet capture.</sub>
+</td>
+<td valign="top">
+🟩 <strong>GPS &amp; infrared</strong><br>
+<sub>Position and wardriving to WiGLE; receive and replay infrared remotes.</sub>
 </td>
 </tr>
 </table>
@@ -165,10 +181,11 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | Honeypot: decoy access point that logs connection attempts | Available |
 | Wired Ethernet with a W5500 module: link state and DHCP address | Available |
 | Network scan: join a network, read the link, scan a host's open ports | Available |
-| More wired tools: device discovery, port scan over the wire, PCAP of the wire | Planned |
-| RFID: read and identify tags | Planned |
-| NFC: read and identify tags | Planned |
-| 2.4 GHz spectrum view with an nRF24L01+ (receive only) | Planned |
+| More wired tools: device discovery, service discovery, port scan over the wire, ARP watch, LLDP/CDP neighbours, ARP-MITM, PCAP of the wire | Available |
+| NFC (PN532): read, dump to SD, on-device hex editor, MIFARE key dictionary, clone, write, format, NTAG password, card emulation | Available |
+| 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
+| Infrared (VS1838B + 940 nm LED): receive and replay remotes | In progress |
+| On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
 
