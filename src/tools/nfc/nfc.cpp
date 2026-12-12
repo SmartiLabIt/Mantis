@@ -403,6 +403,139 @@ WriteResult cloneToCard(int& written, int& attempted, uint32_t timeoutMs) {
     return WriteResult::Done;
 }
 
+namespace {
+
+// How many NTAG/Ultralight user pages the dump describes, from its capability container (page 3,
+// byte 2 = memory size in units of 8 bytes). Falls back to "all pages after page 4" if the CC is not
+// a sensible value. The config/lock pages that follow the user area are left out, so a format or a
+// write never touches them.
+int ntagUserPages() {
+    if (g_dumpLen < 16) return 0;
+    const int ccBytes = g_dump[14] * 8;      // page 3, byte 2
+    int up = ccBytes / 4;
+    const int haveUser = g_dumpLen / 4 - 4;  // pages we actually have after page 4
+    if (up <= 0 || up > haveUser) up = haveUser;
+    return up < 0 ? 0 : up;
+}
+
+// Write the dump's data blocks back onto a presented MIFARE Classic, authenticating each sector with
+// the key dictionary (A then B), so it works on the original card, not only a default-key blank.
+// Skips block 0 and the sector trailers. Returns the blocks written; fills attempted.
+int writeClassicDump(const uint8_t* uid, uint8_t uidLen, int& attempted) {
+    int written = 0;
+    attempted = 0;
+    const int sectors = g_dumpLen / 64;
+    int lastKey = -1;
+    bool lastB = false;
+    bool gone = false;
+    for (int s = 0; s < sectors && !gone; ++s) {
+        const uint8_t first = static_cast<uint8_t>(s * 4);
+        int foundKey = -1;
+        bool foundB = false;
+        for (int cand = -1; cand < 2 * kNumKeys && foundKey < 0; ++cand) {
+            int ki;
+            bool kb;
+            if (cand == -1) {
+                if (lastKey < 0) continue;
+                ki = lastKey;
+                kb = lastB;
+            } else {
+                ki = cand % kNumKeys;
+                kb = cand >= kNumKeys;
+            }
+            uint8_t u[10], ul, sk;
+            uint16_t aq;
+            if (!pn532::readTargetA(u, ul, sk, aq, 400)) {
+                gone = true;
+                break;
+            }
+            if (pn532::mifareAuth(first, kb, kKeys[ki], uid, uidLen)) {
+                foundKey = ki;
+                foundB = kb;
+            }
+        }
+        if (foundKey < 0) continue;
+        lastKey = foundKey;
+        lastB = foundB;
+        for (int b = 0; b < 3; ++b) {  // data blocks only (skip the trailer, block 3, and block 0)
+            const int blk = first + b;
+            if (blk == 0) continue;
+            ++attempted;
+            if (pn532::mifareWrite(static_cast<uint8_t>(blk), g_dump + blk * 16)) ++written;
+        }
+    }
+    return written;
+}
+
+}  // namespace
+
+WriteResult writeDumpToTag(int& written, int& attempted, uint32_t timeoutMs) {
+    written = 0;
+    attempted = 0;
+    if (g_dumpLen == 0) return WriteResult::Empty;
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    if (sak & 0x20) {  // ISO 14443-4 smartcard: not writable here
+        g_dumping = false;
+        return WriteResult::NotClassic;
+    }
+    if (sak == 0x00) {  // NTAG/Ultralight: write the user data pages from the dump
+        const int last = 4 + ntagUserPages();
+        for (int p = 4; p < last && p < g_dumpLen / 4; ++p) {
+            ++attempted;
+            if (pn532::ntagWrite(static_cast<uint8_t>(p), g_dump + p * 4)) ++written;
+            else break;  // a locked page: stop
+        }
+    } else if (g_dumpClassic) {  // MIFARE Classic: write the data blocks with the key dictionary
+        written = writeClassicDump(uid, uidLen, attempted);
+    }
+    g_dumping = false;
+    MLOGI("nfc", "wrote %d/%d back to tag", written, attempted);
+    return WriteResult::Done;
+}
+
+WriteResult formatTag(int& pages, uint32_t timeoutMs) {
+    pages = 0;
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    if (sak != 0x00) {  // only NTAG / Ultralight are formatted here (no keys)
+        g_dumping = false;
+        return WriteResult::NotClassic;
+    }
+    // An empty NDEF TLV at page 4 (03 00 FE 00), then zero the rest of the user area. The user-page
+    // count comes from the tag's own CC (read page 3), so the lock/config pages are never written.
+    uint8_t cc[16];
+    int userPages = 36;  // NTAG213 default if the CC cannot be read
+    if (pn532::read16(0, cc)) {
+        const int ccBytes = cc[14] * 8;  // page 3, byte 2
+        if (ccBytes > 0 && ccBytes <= 888) userPages = ccBytes / 4;
+    }
+    static const uint8_t empty[4] = {0x03, 0x00, 0xFE, 0x00};
+    if (!pn532::ntagWrite(4, empty)) {
+        g_dumping = false;
+        return WriteResult::Done;  // could not write even the first page
+    }
+    ++pages;
+    static const uint8_t zero[4] = {0, 0, 0, 0};
+    for (int p = 5; p < 4 + userPages; ++p) {
+        if (!pn532::ntagWrite(static_cast<uint8_t>(p), zero)) break;
+        ++pages;
+    }
+    g_dumping = false;
+    MLOGI("nfc", "formatted %d pages", pages);
+    return WriteResult::Done;
+}
+
 bool loadDump(const char* path, int& bytes) {
     bytes = 0;
     if (!sdcard::mounted()) return false;
@@ -605,6 +738,28 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         }
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "write")) {
+        out.println("  present a tag to write the current dump back onto it (4 s)...");
+        int w = 0, a = 0;
+        switch (nfc::writeDumpToTag(w, a, 4000)) {
+            case nfc::WriteResult::NoTag: out.println("  no tag"); break;
+            case nfc::WriteResult::Empty: out.println("  no dump in memory - dump or load one first"); break;
+            case nfc::WriteResult::NotClassic: out.println("  this tag type cannot be written (an ISO 14443-4 card)"); break;
+            case nfc::WriteResult::Done: out.printf("  wrote %d/%d blocks/pages\r\n", w, a); break;
+        }
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "format")) {
+        out.println("  present an NTAG/Ultralight to erase it to an empty NDEF (4 s)...");
+        int p = 0;
+        switch (nfc::formatTag(p, 4000)) {
+            case nfc::WriteResult::NoTag: out.println("  no tag"); break;
+            case nfc::WriteResult::NotClassic: out.println("  only NTAG/Ultralight can be formatted here"); break;
+            case nfc::WriteResult::Empty: out.println("  nothing to do"); break;
+            case nfc::WriteResult::Done: out.printf("  formatted %d pages\r\n", p); break;
+        }
+        return;
+    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "ndef")) {
         out.println("  present an NTAG to read its NDEF (4 s)...");
         char text[128];
@@ -664,8 +819,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[dump|clone|ndef|url|text|emulate]",
-                      "Read / dump / clone / NDEF / emulate a tag (PN532)", cmdNfc, this});
+        commands.add({"nfc", "[dump|clone|write|format|ndef|url|text|emulate]",
+                      "Read / dump / clone / write / format / NDEF / emulate a tag (PN532)", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

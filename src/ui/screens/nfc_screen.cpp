@@ -54,6 +54,15 @@ void ndefJob() {
     g_ndefResult = g_typeUri ? nfc::writeNdefUri(g_typeText, 4000) : nfc::writeNdefText(g_typeText, 4000);
 }
 
+int g_wdWritten = 0;
+int g_wdAttempted = 0;
+nfc::WriteResult g_wdResult = nfc::WriteResult::NoTag;
+void writeDumpJob() { g_wdResult = nfc::writeDumpToTag(g_wdWritten, g_wdAttempted, 4000); }
+
+int g_fmtPages = 0;
+nfc::WriteResult g_fmtResult = nfc::WriteResult::NoTag;
+void formatJob() { g_fmtResult = nfc::formatTag(g_fmtPages, 4000); }
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
@@ -66,8 +75,8 @@ public:
 
     void enter() override {
         messageAt_ = 0;
-        dumping_ = cloning_ = emulating_ = writing_ = false;
-        viewing_ = writeMenu_ = typing_ = picking_ = false;
+        dumping_ = cloning_ = emulating_ = writing_ = writingDump_ = formatting_ = false;
+        viewing_ = writeMenu_ = typing_ = picking_ = confirmFmt_ = false;
         offset_ = 0;
         nfc::start();
     }
@@ -77,11 +86,13 @@ public:
     }
 
     bool update() override {
-        if (dumping_ || cloning_ || writing_) {
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) {
             if (worker::consumeDone()) {
-                const bool wasClone = cloning_, wasWrite = writing_;
-                dumping_ = cloning_ = writing_ = false;
-                if (wasWrite) buildNdefMessage();
+                const bool wasClone = cloning_, wasWrite = writing_, wasWd = writingDump_, wasFmt = formatting_;
+                dumping_ = cloning_ = writing_ = writingDump_ = formatting_ = false;
+                if (wasFmt) buildFormatMessage();
+                else if (wasWd) buildWriteDumpMessage();
+                else if (wasWrite) buildNdefMessage();
                 else if (wasClone) buildCloneMessage();
                 else buildMessage();
                 messageAt_ = millis();
@@ -89,7 +100,7 @@ public:
             return true;
         }
         if (emulating_) return true;  // keep the spinner animating and the read count fresh
-        if (viewing_ || writeMenu_ || typing_ || picking_) return false;  // static; redraw on tap
+        if (viewing_ || writeMenu_ || typing_ || picking_ || confirmFmt_) return false;  // static; on tap
         const uint32_t now = millis();
         if (now - lastDraw_ < 250) return false;
         lastDraw_ = now;
@@ -109,20 +120,24 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_ || cloning_ || writing_) {
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            const char* l = writing_ ? "Writing NDEF..." : cloning_ ? "Writing to card..." : "Dumping to SD...";
+            const char* l = formatting_    ? "Formatting..."
+                            : writingDump_ ? "Writing dump..."
+                            : writing_     ? "Writing NDEF..."
+                            : cloning_     ? "Writing to card..."
+                                           : "Dumping to SD...";
             g.drawString(l, a.x + a.w / 2, a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            const char* s = cloning_ ? "hold the blank card still" : "hold the tag still";
-            g.drawString(s, a.x + a.w / 2, a.y + a.h / 2 + 42);
+            g.drawString("hold the tag still", a.x + a.w / 2, a.y + a.h / 2 + 42);
             return;
         }
         if (emulating_) { drawEmulating(g, a); return; }
+        if (confirmFmt_) { drawConfirmFmt(g, a); return; }
         if (typing_) { kb_.draw(g, a); return; }
         if (picking_) { drawPicker(g, a); return; }
         if (writeMenu_) { drawWriteMenu(g, a); return; }
@@ -133,6 +148,7 @@ public:
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         list_.place(a);
         if (emulating_) return tapEmulating(x, y, a);
+        if (confirmFmt_) return tapConfirmFmt(x, y, a);
         if (typing_) return tapTyping(x, y, a);
         if (picking_) return tapPicker(x, y, a);
         if (writeMenu_) return tapWriteMenu(x, y, a);
@@ -145,6 +161,7 @@ public:
     // the UI leave to the menu.
     bool back() override {
         if (emulating_) { stopEmulating(); return true; }
+        if (confirmFmt_) { confirmFmt_ = false; writeMenu_ = true; return true; }
         if (typing_) { typing_ = false; writeMenu_ = true; return true; }
         if (picking_) { picking_ = false; writeMenu_ = true; return true; }
         if (writeMenu_) { writeMenu_ = false; return true; }
@@ -155,10 +172,19 @@ public:
     // Joystick navigation: Up/Down move the selection, OK presses it, Back steps out of the current
     // sub-view (via back(), which on the base view lets the UI leave the screen). Mirrors the touch.
     bool buttons(uint8_t fired) override {
-        if (dumping_ || cloning_ || writing_) return true;  // a worker job runs: ignore
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) return true;  // a job runs
         if (fired & hal::BtnBack) return back();  // sub-view back, or false to leave the screen
         if (emulating_) {
             if (fired & hal::BtnOk) stopEmulating();  // OK or Back (above) stops emulating
+            return true;
+        }
+        if (confirmFmt_) {
+            if (fired & hal::BtnUp) fmtSel_ = 0;
+            if (fired & hal::BtnDown) fmtSel_ = 1;
+            if (fired & hal::BtnOk) {
+                if (fmtSel_ == 0) { confirmFmt_ = false; if (worker::start(&formatJob)) formatting_ = true; }
+                else { confirmFmt_ = false; writeMenu_ = true; }
+            }
             return true;
         }
         if (typing_) {
@@ -178,8 +204,8 @@ public:
             return true;
         }
         if (writeMenu_) {
-            if (fired & hal::BtnUp) menuSel_ = (menuSel_ + 4) % 5;
-            if (fired & hal::BtnDown) menuSel_ = (menuSel_ + 1) % 5;
+            if (fired & hal::BtnUp) menuSel_ = (menuSel_ + kMenuItems - 1) % kMenuItems;
+            if (fired & hal::BtnDown) menuSel_ = (menuSel_ + 1) % kMenuItems;
             if (fired & hal::BtnOk) activateWriteMenu(menuSel_);
             return true;
         }
@@ -298,8 +324,9 @@ private:
 
     // ---- write submenu ------------------------------------------------------------------------
 
+    static constexpr int kMenuItems = 7;
     Rect menuButton(const Rect& a, int i) const {
-        return {12, static_cast<int16_t>(a.y + 34 + i * 48), static_cast<int16_t>(a.w - 24), 40};
+        return {12, static_cast<int16_t>(a.y + 24 + i * 36), static_cast<int16_t>(a.w - 24), 30};
     }
     bool cloneReady() const { return nfc::dumpLen() > 0 && nfc::dumpIsClassic(); }
 
@@ -307,12 +334,14 @@ private:
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.drawString("Write to a tag", a.x + 12, a.y + 8);
+        g.drawString("Write to a tag", a.x + 12, a.y + 6);
         draw::button(g, menuButton(a, 0), "Clone to blank Classic", cloneReady());
-        draw::button(g, menuButton(a, 1), "Write NDEF URL");
-        draw::button(g, menuButton(a, 2), "Write NDEF text");
-        draw::button(g, menuButton(a, 3), "Load saved dump (SD)");
-        draw::button(g, menuButton(a, 4), "Back");
+        draw::button(g, menuButton(a, 1), "Write dump to tag", nfc::dumpLen() > 0);
+        draw::button(g, menuButton(a, 2), "Write NDEF URL");
+        draw::button(g, menuButton(a, 3), "Write NDEF text");
+        draw::button(g, menuButton(a, 4), "Format / erase tag");
+        draw::button(g, menuButton(a, 5), "Load saved dump (SD)");
+        draw::button(g, menuButton(a, 6), "Back");
         if (navByButtons()) highlight(g, menuButton(a, menuSel_));
     }
 
@@ -324,34 +353,82 @@ private:
                     if (worker::start(&cloneJob)) cloning_ = true;
                 }
                 break;
-            case 1:  // type an NDEF URL
+            case 1:  // Write the current dump back onto a presented tag
+                if (nfc::dumpLen() > 0) {
+                    writeMenu_ = false;
+                    if (worker::start(&writeDumpJob)) writingDump_ = true;
+                }
+                break;
+            case 2:  // type an NDEF URL
                 g_typeUri = true;
-                kb_.open("NDEF URL (e.g. example.com)", "", 80);
+                kb_.open("NDEF URL (e.g. example.com)", nfc::lastNdef(), 80);
                 writeMenu_ = false;
                 typing_ = true;
                 break;
-            case 2:  // type NDEF text
+            case 3:  // type NDEF text
                 g_typeUri = false;
-                kb_.open("NDEF text", "", 80);
+                kb_.open("NDEF text", nfc::lastNdef(), 80);
                 writeMenu_ = false;
                 typing_ = true;
                 break;
-            case 3:  // load a saved dump from the card
+            case 4:  // format / erase an NTAG (destructive: confirm first)
+                writeMenu_ = false;
+                confirmFmt_ = true;
+                break;
+            case 5:  // load a saved dump from the card
                 openPicker();
                 break;
-            case 4:  // back
+            case 6:  // back
                 writeMenu_ = false;
                 break;
         }
     }
 
     bool tapWriteMenu(int16_t x, int16_t y, const Rect& a) {
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < kMenuItems; ++i) {
             if (menuButton(a, i).contains(x, y)) {
                 menuSel_ = i;
                 activateWriteMenu(i);
                 return true;
             }
+        }
+        return false;
+    }
+
+    // ---- format confirmation (destructive) ----------------------------------------------------
+
+    Rect fmtYesButton(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + a.h - 100), static_cast<int16_t>(a.w - 24), 40};
+    }
+    Rect fmtCancelButton(const Rect& a) const {
+        return {12, static_cast<int16_t>(a.y + a.h - 52), static_cast<int16_t>(a.w - 24), 40};
+    }
+
+    void drawConfirmFmt(Gfx& g, const Rect& a) {
+        g.setFont(theme::kFontBold);
+        g.setTextColor(theme::kError);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("Erase this tag?", a.x + 12, a.y + 16);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kText);
+        draw::wrapped(g, "Writes an empty NDEF and zeros the user pages of a presented NTAG/Ultralight. "
+                         "The data cannot be recovered.",
+                      a.x + 12, static_cast<int16_t>(a.y + 44), static_cast<int16_t>(a.w - 24), 16);
+        draw::button(g, fmtYesButton(a), "Yes, erase");
+        draw::button(g, fmtCancelButton(a), "Cancel");
+        if (navByButtons()) highlight(g, fmtSel_ == 0 ? fmtYesButton(a) : fmtCancelButton(a));
+    }
+
+    bool tapConfirmFmt(int16_t x, int16_t y, const Rect& a) {
+        if (fmtYesButton(a).contains(x, y)) {
+            confirmFmt_ = false;
+            if (worker::start(&formatJob)) formatting_ = true;
+            return true;
+        }
+        if (fmtCancelButton(a).contains(x, y)) {
+            confirmFmt_ = false;
+            writeMenu_ = true;
+            return true;
         }
         return false;
     }
@@ -646,6 +723,41 @@ private:
         }
     }
 
+    void buildWriteDumpMessage() {
+        switch (g_wdResult) {
+            case nfc::WriteResult::NoTag:
+                snprintf(message_, sizeof(message_), "No tag - present one and tap again.");
+                break;
+            case nfc::WriteResult::Empty:
+                snprintf(message_, sizeof(message_), "No dump in memory - dump or load one first.");
+                break;
+            case nfc::WriteResult::NotClassic:
+                snprintf(message_, sizeof(message_), "This tag type cannot be written.");
+                break;
+            case nfc::WriteResult::Done:
+                snprintf(message_, sizeof(message_), "Wrote %d/%d blocks back to the tag.", g_wdWritten,
+                         g_wdAttempted);
+                break;
+        }
+    }
+
+    void buildFormatMessage() {
+        switch (g_fmtResult) {
+            case nfc::WriteResult::NoTag:
+                snprintf(message_, sizeof(message_), "No tag - present an NTAG and tap again.");
+                break;
+            case nfc::WriteResult::NotClassic:
+                snprintf(message_, sizeof(message_), "Only NTAG/Ultralight can be formatted.");
+                break;
+            case nfc::WriteResult::Empty:
+                snprintf(message_, sizeof(message_), "Nothing to do.");
+                break;
+            case nfc::WriteResult::Done:
+                snprintf(message_, sizeof(message_), "Formatted %d pages (empty NDEF).", g_fmtPages);
+                break;
+        }
+    }
+
     void buildNdefMessage() {
         switch (g_ndefResult) {
             case nfc::WriteResult::Done:
@@ -677,13 +789,17 @@ private:
     bool cloning_ = false;
     bool emulating_ = false;
     bool writing_ = false;
+    bool writingDump_ = false;
+    bool formatting_ = false;
     bool viewing_ = false;
     bool writeMenu_ = false;
     bool typing_ = false;
     bool picking_ = false;
+    bool confirmFmt_ = false;
     int offset_ = 0;
     int infoSel_ = 0;   // selected footer action (joystick), 0..3
-    int menuSel_ = 0;   // selected write-menu option (joystick), 0..4
+    int menuSel_ = 0;   // selected write-menu option (joystick), 0..6
+    int fmtSel_ = 0;    // format confirm: 0 = Yes, 1 = Cancel
     int pickSel_ = 0;   // selected dump in the SD picker (joystick)
     Pick picks_[kMaxPick];
     int pickCount_ = 0;
