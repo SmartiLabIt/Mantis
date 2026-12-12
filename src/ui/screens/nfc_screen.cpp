@@ -229,8 +229,8 @@ private:
                 writeMenu_ = true;
                 menuSel_ = 0;
                 break;
-            case 3:  // Emulate the last UID (continuous, until Stop)
-                if (nfc::last() != nullptr && nfc::emulateStart()) emulating_ = true;
+            case 3:  // Emulate: full NTAG dump if present, else the last UID (continuous, until Stop)
+                if ((nfc::last() != nullptr || nfc::dumpLen() > 0) && nfc::emulateStart()) emulating_ = true;
                 break;
         }
     }
@@ -250,7 +250,7 @@ private:
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
         g.setTextDatum(lgfx::textdatum_t::middle_center);
-        g.drawString("Emulating", a.x + a.w / 2, a.y + 108);
+        g.drawString(nfc::emulateFull() ? "Emulating tag" : "Emulating UID", a.x + a.w / 2, a.y + 108);
         const nfc::Card* c = nfc::last();
         if (c != nullptr) {
             char uidbuf[32];
@@ -506,7 +506,7 @@ private:
         draw::button(g, list_.button(0, 4), "Dump");
         draw::button(g, list_.button(1, 4), "View", nfc::dumpLen() > 0);
         draw::button(g, list_.button(2, 4), "Write");
-        draw::button(g, list_.button(3, 4), "Emul", nfc::last() != nullptr);
+        draw::button(g, list_.button(3, 4), "Emul", nfc::last() != nullptr || nfc::dumpLen() > 0);
         if (navByButtons()) highlight(g, list_.button(infoSel_, 4));
     }
 

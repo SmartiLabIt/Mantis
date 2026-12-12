@@ -88,6 +88,7 @@ bool emulate(uint32_t timeoutMs);
 bool emulateStart();
 void emulateStop();
 bool emulating();
+bool emulateFull();  // true = serving an NTAG/Ultralight dump's content; false = UID only
 int emulateReads();
 
 }  // namespace mantis::nfc
