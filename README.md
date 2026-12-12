@@ -184,7 +184,7 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | More wired tools: device discovery, service discovery, port scan over the wire, ARP watch, LLDP/CDP neighbours, ARP-MITM, PCAP of the wire | Available |
 | NFC (PN532): read, dump to SD, on-device hex editor, MIFARE key dictionary, clone, write, format, NTAG password, card emulation | Available |
 | 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
-| Infrared (VS1838B + 940 nm LED): learn, replay, save and reload remotes (hardware test pending) | In progress |
+| Infrared (38 kHz IR receiver + 940 nm LED): learn, replay, save and reload remotes (hardware test pending) | In progress |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |

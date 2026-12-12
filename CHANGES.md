@@ -293,5 +293,5 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - 2.4 GHz with the nRF24L01+ on the C5: the activity scanner now flags a broadband **jammer**; the
   Mousejack tool adds **keystroke injection** into a vulnerable dongle (MouseJack) and **packet
   capture** streamed to the S3's SD card.
-- Infrared module wired on the S3 (VS1838B receiver on GPIO 3, 940 nm emitter on GPIO 46): the screen
+- Infrared module wired on the S3 (a 38 kHz IR receiver on GPIO 3, a 940 nm LED via a 100 Ohm resistor on GPIO 46): the screen
   shows a live receiver-activity indicator; capture (learn) and replay follow.

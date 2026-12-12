@@ -24,7 +24,7 @@ int8_t g_tx = hal::kNoPin;
 bool g_begun = false;
 uint32_t g_lastActivity = 0;
 uint32_t g_bursts = 0;
-bool g_lastLevel = true;  // the VS1838B OUT idles high, pulses low on an IR mark
+bool g_lastLevel = true;  // the 38 kHz receiver's OUT idles high, pulses low on an IR mark
 
 constexpr uint32_t kActivityMs = 400;
 

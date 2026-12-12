@@ -1,6 +1,7 @@
 // Mantis - tool "ir": infrared remote control (receive, replay, library).
 //
-// A 38 kHz receiver (VS1838B) on the board's ir.rx pin decodes a remote's bursts; a 940 nm LED on
+// A 3-pin 38 kHz demodulating IR receiver (VS1838B-compatible) on the board's ir.rx pin decodes a
+// remote's bursts; a 940 nm LED (through a series resistor) on
 // ir.tx replays them. This first cut exposes a live activity indicator (so the wiring can be checked
 // by pointing any remote at the receiver); capture to SD, protocol decode, replay and a universal
 // power-off sweep follow. The tool begins only on a board that has the IR pins (CapInfrared). The IR
