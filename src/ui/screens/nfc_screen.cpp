@@ -40,6 +40,9 @@ int g_cloneAttempted = 0;
 nfc::WriteResult g_cloneResult = nfc::WriteResult::NoTag;
 void cloneJob() { g_cloneResult = nfc::cloneToCard(g_cloneWritten, g_cloneAttempted, 4000); }
 
+bool g_emulResult = false;
+void emulJob() { g_emulResult = nfc::emulate(6000); }
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
@@ -60,12 +63,15 @@ public:
     void leave() override { nfc::stop(); }
 
     bool update() override {
-        if (dumping_ || cloning_) {
+        if (dumping_ || cloning_ || emulating_) {
             if (worker::consumeDone()) {
                 const bool wasClone = cloning_;
+                const bool wasEmul = emulating_;
                 dumping_ = false;
                 cloning_ = false;
-                if (wasClone) buildCloneMessage();
+                emulating_ = false;
+                if (wasEmul) buildEmulMessage();
+                else if (wasClone) buildCloneMessage();
                 else buildMessage();
                 messageAt_ = millis();
             }
@@ -91,17 +97,18 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_ || cloning_) {
+        if (dumping_ || cloning_ || emulating_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            g.drawString(cloning_ ? "Writing to card..." : "Dumping to SD...", a.x + a.w / 2,
-                         a.y + a.h / 2 + 20);
+            const char* l = emulating_ ? "Emulating..." : cloning_ ? "Writing to card..." : "Dumping to SD...";
+            g.drawString(l, a.x + a.w / 2, a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            g.drawString(cloning_ ? "hold the blank card still" : "hold the tag still", a.x + a.w / 2,
-                         a.y + a.h / 2 + 42);
+            const char* s =
+                emulating_ ? "hold near a reader" : cloning_ ? "hold the blank card still" : "hold the tag still";
+            g.drawString(s, a.x + a.w / 2, a.y + a.h / 2 + 42);
             return;
         }
         if (viewing_) drawView(g, a);
@@ -127,17 +134,21 @@ public:
             }
             return false;
         }
-        if (list_.button(0, 3).contains(x, y)) {  // Dump
+        if (list_.button(0, 4).contains(x, y)) {  // Dump
             if (worker::start(&dumpJob)) dumping_ = true;
             return true;
         }
-        if (list_.button(1, 3).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
+        if (list_.button(1, 4).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
             viewing_ = true;
             offset_ = 0;
             return true;
         }
-        if (list_.button(2, 3).contains(x, y) && nfc::dumpLen() > 0 && nfc::dumpIsClassic()) {  // Write/clone
+        if (list_.button(2, 4).contains(x, y) && nfc::dumpLen() > 0 && nfc::dumpIsClassic()) {  // Write/clone
             if (worker::start(&cloneJob)) cloning_ = true;
+            return true;
+        }
+        if (list_.button(3, 4).contains(x, y) && nfc::last() != nullptr) {  // Emulate the last UID
+            if (worker::start(&emulJob)) emulating_ = true;
             return true;
         }
         return false;
@@ -167,9 +178,10 @@ private:
                 drawCard(g, a, x, *c);
             }
         }
-        draw::button(g, list_.button(0, 3), "Dump");
-        draw::button(g, list_.button(1, 3), "View", nfc::dumpLen() > 0);
-        draw::button(g, list_.button(2, 3), "Write", nfc::dumpLen() > 0 && nfc::dumpIsClassic());
+        draw::button(g, list_.button(0, 4), "Dump");
+        draw::button(g, list_.button(1, 4), "View", nfc::dumpLen() > 0);
+        draw::button(g, list_.button(2, 4), "Write", nfc::dumpLen() > 0 && nfc::dumpIsClassic());
+        draw::button(g, list_.button(3, 4), "Emul", nfc::last() != nullptr);
     }
 
     void drawCard(Gfx& g, const Rect& a, int16_t x, const nfc::Card& c) {
@@ -302,10 +314,16 @@ private:
         }
     }
 
+    void buildEmulMessage() {
+        snprintf(message_, sizeof(message_),
+                 g_emulResult ? "A reader read our UID." : "No reader (timed out).");
+    }
+
     ListLayout list_;
     uint32_t lastDraw_ = 0;
     bool dumping_ = false;
     bool cloning_ = false;
+    bool emulating_ = false;
     bool viewing_ = false;
     int offset_ = 0;
     char message_[72] = "";
