@@ -279,3 +279,19 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   (`assets/logo/mantis-signal.svg`) and a "Two boards, two radios" section. The device splash is
   unchanged (its logo is a single-colour alpha map). `tools/assets/make_banner.py` splits the logo for
   it.
+- On-screen keyboard (`src/ui/keyboard`): a touch QWERTY with a letter/symbol toggle, shift, a hex
+  keypad mode and an optional password mask, so text is typed on the device with no console. Optional
+  navigation-joystick support (`Screen::buttons`), shown only when the keys are wired. The Back arrow
+  steps back through a screen's sub-views instead of jumping to the menu.
+- Each module is its own entry under **Modules**; the nRF24 tools group under an **nRF24** hub. Each
+  tool saves its files in its own `/mantis/<tool>` folder.
+- NFC (PN532 on the S3's I2C bus, optional RSTPDN reset on GPIO 45): read and identify a tag; dump to
+  the SD card with a readable report; an on-device hex editor; a MIFARE Classic key dictionary with
+  extra keys from `/mantis/nfc/keys.txt` or typed in; clone to a magic card; write a dump back; write,
+  read and edit NDEF (URL/text); format/erase an NTAG; set/remove an NTAG password; and best-effort
+  card emulation (full NTAG/Ultralight from a dump, UID-only otherwise).
+- 2.4 GHz with the nRF24L01+ on the C5: the activity scanner now flags a broadband **jammer**; the
+  Mousejack tool adds **keystroke injection** into a vulnerable dongle (MouseJack) and **packet
+  capture** streamed to the S3's SD card.
+- Infrared module wired on the S3 (VS1838B receiver on GPIO 3, 940 nm emitter on GPIO 46): the screen
+  shows a live receiver-activity indicator; capture (learn) and replay follow.

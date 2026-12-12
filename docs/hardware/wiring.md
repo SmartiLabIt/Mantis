@@ -60,8 +60,15 @@ ex-RST pin 8 is the GPS TX).
 | 24 | Link **TX** (UART1) | → S3 RX (GPIO 2) |
 | EN | Reset / wake | ← S3 GPIO 9 |
 
-The C5's own modules (W5500 Ethernet, nRF24, CC1101, …) are *planned*: their pins are assigned in the
-profile when each is wired on the bench. The C5 has no PSRAM.
+The C5's own modules — the **W5500 Ethernet** and the **nRF24L01+** — are wired and share its single
+FSPI bus (SCK 9, MOSI 8, MISO 1), one at a time; the CC1101 and LoRa (SX1262) will join the same bus
+when added. Their pins are in the C5 profile. The C5 has no PSRAM.
+
+| GPIO | Function | Connects to |
+|------|----------|-------------|
+| 9, 8, 1 | nRF24 / W5500 shared SPI: SCK, MOSI, MISO | the active module |
+| 3, 4 | nRF24 CE, CSN | nRF24L01+ (CE 3, CSN 4) |
+| 10, 0, 5 | W5500 CS, INT, RST | W5500 Ethernet |
 
 ## Inter-board connections
 

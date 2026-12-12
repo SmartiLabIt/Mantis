@@ -158,12 +158,25 @@ wiring; the optional arguments set the SPI clock and how many reads to take in o
 
 ## Radio (nRF24L01+)
 
-Planned on the C5; the commands appear once the module is wired.
+The nRF24 is on the C5; the S3 drives it over the link. The scanner also flags a broadband jammer.
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `nrf24 [stop]` | C5 (planned) | Scan 2.4 GHz channel activity (nRF24 RPD) | `c5 nrf24` |
-| `mousejack [stop]` | C5 (planned) | Detect wireless mouse/keyboard dongles (nRF24) | `c5 mousejack` |
+| `nrf24 [stop]` | S3 + C5 | Scan 2.4 GHz channel activity (nRF24 RPD), with jammer detection | `nrf24` |
+| `mousejack [stop]` | S3 + C5 | Detect wireless mouse/keyboard dongles | `mousejack` |
+| `mousejack inject <addr> <ch> <text>` | S3 + C5 | Inject HID keystrokes into a dongle (MouseJack) | `mousejack inject AABBCCDDEE 5 hi` |
+
+## NFC (PN532)
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `nfc [dump\|clone\|write\|format\|key\|keys\|setpwd\|rmpwd\|ndef\|url\|text\|emulate]` | S3 | Read / dump / edit / clone / write / keys / NTAG password / NDEF / emulate a tag | `nfc dump` |
+
+## Infrared
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `ir` | S3 | Receiver activity (capture/replay from the screen) | `ir` |
 
 ## GPS
 
