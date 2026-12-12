@@ -206,22 +206,87 @@ bool readOnce(Card& out, uint32_t timeoutMs) {
 namespace {
 
 // Well-known MIFARE Classic keys, tried in order (the factory default first). Many access, transport
-// and NDEF cards use one of these; a sector with an unknown key is left as zeros in the dump.
+// and NDEF cards use one of these; a sector with an unknown key is left as zeros in the dump. More
+// keys can be loaded from /mantis/nfc/keys.txt or typed in (see the extra-key store below).
 const uint8_t kKeys[][6] = {
     {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},  // factory default
     {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5},  // MAD / public
     {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7},  // NDEF public
     {0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
     {0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5},
+    {0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5},
+    {0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5},
+    {0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0},
+    {0xA1, 0xB1, 0xC1, 0xD1, 0xE1, 0xF1},
     {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF},
+    {0x1A, 0x2B, 0x3C, 0x4D, 0x5E, 0x6F},
+    {0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC},
+    {0x01, 0x02, 0x03, 0x04, 0x05, 0x06},
+    {0x11, 0x11, 0x11, 0x11, 0x11, 0x11},
+    {0x22, 0x22, 0x22, 0x22, 0x22, 0x22},
+    {0x33, 0x33, 0x33, 0x33, 0x33, 0x33},
+    {0x44, 0x44, 0x44, 0x44, 0x44, 0x44},
+    {0x55, 0x55, 0x55, 0x55, 0x55, 0x55},
+    {0x66, 0x66, 0x66, 0x66, 0x66, 0x66},
+    {0x77, 0x77, 0x77, 0x77, 0x77, 0x77},
+    {0x88, 0x88, 0x88, 0x88, 0x88, 0x88},
+    {0x99, 0x99, 0x99, 0x99, 0x99, 0x99},
+    {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA},
+    {0xBB, 0xBB, 0xBB, 0xBB, 0xBB, 0xBB},
+    {0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC},
+    {0xDD, 0xDD, 0xDD, 0xDD, 0xDD, 0xDD},
+    {0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE},
     {0x4D, 0x3A, 0x99, 0xC3, 0x51, 0xDD},
     {0x1A, 0x98, 0x2C, 0x7E, 0x45, 0x9A},
     {0x71, 0x4C, 0x5C, 0x88, 0x6E, 0x97},
     {0x58, 0x7E, 0xE5, 0xF9, 0x35, 0x0F},
     {0xA0, 0x47, 0x8C, 0xC3, 0x90, 0x91},
     {0x53, 0x3C, 0xB6, 0xC7, 0x23, 0xF6},
+    {0x8F, 0xD0, 0xA4, 0xF2, 0x56, 0xE9},
+    {0x48, 0x4F, 0x54, 0x45, 0x4C, 0x53},  // "HOTELS"
+    {0x5C, 0x8F, 0xF9, 0x99, 0x0D, 0xA2},
+    {0xD0, 0x1A, 0xFE, 0xEB, 0x89, 0x0A},
+    {0x6A, 0x19, 0x87, 0xC4, 0x0A, 0x21},
+    {0xB5, 0xFF, 0x67, 0xCB, 0xA9, 0x51},
+    {0x2B, 0xA9, 0x62, 0x1E, 0x0A, 0x36},
 };
 constexpr int kNumKeys = static_cast<int>(sizeof(kKeys) / sizeof(kKeys[0]));
+
+// Extra keys loaded from /mantis/nfc/keys.txt or typed in, appended to the dictionary so the dump can
+// crack cards whose keys are not built in - the reliable alternative to a nested attack.
+constexpr int kMaxExtraKeys = 128;
+uint8_t g_extraKeys[kMaxExtraKeys][6];
+int g_extraCount = 0;
+
+int totalKeys() { return kNumKeys + g_extraCount; }
+const uint8_t* keyAt(int i) { return i < kNumKeys ? kKeys[i] : g_extraKeys[i - kNumKeys]; }
+
+void addKeyRaw(const uint8_t key[6]) {
+    for (int i = 0; i < totalKeys(); ++i) {
+        if (memcmp(keyAt(i), key, 6) == 0) return;  // dedup
+    }
+    if (g_extraCount < kMaxExtraKeys) memcpy(g_extraKeys[g_extraCount++], key, 6);
+}
+
+// Parse 12 hex digits (separators ignored) into a 6-byte key. False if there are not exactly 6 bytes.
+bool parseHexKey(const char* hex, uint8_t out[6]) {
+    int n = 0, nib = 0;
+    uint8_t cur = 0;
+    for (const char* p = hex; *p != '\0' && n < 6; ++p) {
+        int v;
+        if (*p >= '0' && *p <= '9') v = *p - '0';
+        else if (*p >= 'A' && *p <= 'F') v = *p - 'A' + 10;
+        else if (*p >= 'a' && *p <= 'f') v = *p - 'a' + 10;
+        else continue;  // skip spaces, colons
+        cur = static_cast<uint8_t>((cur << 4) | v);
+        if (++nib == 2) {
+            out[n++] = cur;
+            cur = 0;
+            nib = 0;
+        }
+    }
+    return n == 6 && nib == 0;
+}
 
 // Dump a MIFARE Classic 1K, trying the key dictionary (A and B) on each sector. A key that just worked
 // is tried first on the next sector (most cards reuse one key). A failed auth halts the card, so each
@@ -237,7 +302,8 @@ int dumpClassic(const uint8_t* uid, uint8_t uidLen, int& readable) {
         int foundKey = -1;
         bool foundB = false;
         // Candidates: the last working key (cand -1), then every dictionary key as A, then as B.
-        for (int cand = -1; cand < 2 * kNumKeys && foundKey < 0; ++cand) {
+        const int nk = totalKeys();
+        for (int cand = -1; cand < 2 * nk && foundKey < 0; ++cand) {
             int ki;
             bool kb;
             if (cand == -1) {
@@ -245,8 +311,8 @@ int dumpClassic(const uint8_t* uid, uint8_t uidLen, int& readable) {
                 ki = lastKey;
                 kb = lastB;
             } else {
-                ki = cand % kNumKeys;
-                kb = cand >= kNumKeys;
+                ki = cand % nk;
+                kb = cand >= nk;
             }
             uint8_t u[10], ul, sk;
             uint16_t aq;
@@ -254,7 +320,7 @@ int dumpClassic(const uint8_t* uid, uint8_t uidLen, int& readable) {
                 gone = true;
                 break;
             }
-            if (pn532::mifareAuth(first, kb, kKeys[ki], uid, uidLen)) {
+            if (pn532::mifareAuth(first, kb, keyAt(ki), uid, uidLen)) {
                 foundKey = ki;
                 foundB = kb;
             }
@@ -309,6 +375,7 @@ DumpResult dumpToSd(char* path, size_t pathSize, int& bytes, int& readable, uint
     } else if (sak == 0x00) {
         n = dumpUltralight(rd);  // Ultralight / NTAG
     } else {
+        loadKeys();  // pull in any extra keys from /mantis/nfc/keys.txt before trying the dictionary
         n = dumpClassic(uid, uidLen, rd);  // MIFARE Classic (key dictionary)
         g_dumpClassic = true;
     }
@@ -435,7 +502,8 @@ int writeClassicDump(const uint8_t* uid, uint8_t uidLen, int& attempted) {
         const uint8_t first = static_cast<uint8_t>(s * 4);
         int foundKey = -1;
         bool foundB = false;
-        for (int cand = -1; cand < 2 * kNumKeys && foundKey < 0; ++cand) {
+        const int nk = totalKeys();
+        for (int cand = -1; cand < 2 * nk && foundKey < 0; ++cand) {
             int ki;
             bool kb;
             if (cand == -1) {
@@ -443,8 +511,8 @@ int writeClassicDump(const uint8_t* uid, uint8_t uidLen, int& attempted) {
                 ki = lastKey;
                 kb = lastB;
             } else {
-                ki = cand % kNumKeys;
-                kb = cand >= kNumKeys;
+                ki = cand % nk;
+                kb = cand >= nk;
             }
             uint8_t u[10], ul, sk;
             uint16_t aq;
@@ -452,7 +520,7 @@ int writeClassicDump(const uint8_t* uid, uint8_t uidLen, int& attempted) {
                 gone = true;
                 break;
             }
-            if (pn532::mifareAuth(first, kb, kKeys[ki], uid, uidLen)) {
+            if (pn532::mifareAuth(first, kb, keyAt(ki), uid, uidLen)) {
                 foundKey = ki;
                 foundB = kb;
             }
@@ -555,6 +623,45 @@ bool loadDump(const char* path, int& bytes) {
     MLOGI("nfc", "loaded %d bytes from %s", n, path);
     return true;
 }
+
+bool addKey(const char* hex) {
+    uint8_t k[6];
+    if (!parseHexKey(hex, k)) return false;
+    addKeyRaw(k);
+    return true;
+}
+
+int loadKeys() {
+    if (!sdcard::mounted()) return 0;
+    File f = SD.open("/mantis/nfc/keys.txt", FILE_READ);
+    if (!f) return 0;
+    int added = 0;
+    char line[48];
+    int li = 0;
+    auto flush = [&]() {
+        line[li] = '\0';
+        if (li > 0) {
+            uint8_t k[6];
+            const int before = g_extraCount;
+            if (parseHexKey(line, k)) {
+                addKeyRaw(k);
+                if (g_extraCount > before) ++added;
+            }
+        }
+        li = 0;
+    };
+    while (f.available()) {
+        const char c = static_cast<char>(f.read());
+        if (c == '\n' || c == '\r') flush();
+        else if (li < static_cast<int>(sizeof(line)) - 1) line[li++] = c;
+    }
+    flush();  // last line without a newline
+    f.close();
+    if (added > 0) MLOGI("nfc", "loaded %d keys from keys.txt", added);
+    return added;
+}
+
+int keyCount() { return totalKeys(); }
 
 const char* lastNdef() { return g_ndef; }
 
@@ -763,6 +870,20 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         }
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "key")) {
+        if (argc < 3) {
+            out.printf("  %d keys in the dictionary. Usage: nfc key <12 hex>\r\n", nfc::keyCount());
+            return;
+        }
+        if (nfc::addKey(argv[2])) out.printf("  key added (%d in the dictionary now)\r\n", nfc::keyCount());
+        else out.println("  not a 6-byte key (need 12 hex digits)");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "keys")) {
+        const int added = nfc::loadKeys();
+        out.printf("  %d keys total (%d loaded from /mantis/nfc/keys.txt)\r\n", nfc::keyCount(), added);
+        return;
+    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "ndef")) {
         out.println("  present an NTAG to read its NDEF (4 s)...");
         char text[128];
@@ -822,8 +943,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[dump|clone|write|format|ndef|url|text|emulate]",
-                      "Read / dump / clone / write / format / NDEF / emulate a tag (PN532)", cmdNfc, this});
+        commands.add({"nfc", "[dump|clone|write|format|key|keys|ndef|url|text|emulate]",
+                      "Read / dump / clone / write / format / keys / NDEF / emulate a tag (PN532)", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

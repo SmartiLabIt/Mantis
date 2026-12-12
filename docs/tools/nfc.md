@@ -31,13 +31,28 @@ NDEF public and a few common ones), as key A then key B; a sector whose key is n
 left as zeros. Ultralight / NTAG pages have no keys. An ISO 14443-4 card (a contactless bank card) has
 its file data protected, so only the UID is read.
 
+## MIFARE Classic keys
+
+A MIFARE Classic sector is read only if its key is known. The reader tries a built-in dictionary of
+well-known keys (factory default, MAD, NDEF and many common ones); a sector whose key is not found is
+left as zeros. For a card with custom keys, add more without a nested attack:
+
+- Drop a **`/mantis/nfc/keys.txt`** on the SD card, one key per line as 12 hex digits (e.g.
+  `A0A1A2A3A4A5`); it is loaded automatically before each dump. A public MIFARE key list works as is.
+- On the device, open **View** on a Classic dump and tap **+Key** to type a key and re-read the card.
+- From the console, `nfc key <12 hex>` adds one, `nfc keys` reloads the file and shows the count.
+
+Added keys last until reboot; `keys.txt` is permanent.
+
 ## Command `nfc`
 
 | Command | What it does |
 |---------|--------------|
 | `nfc` | Read one tag: UID, type, SAK/ATQA (and "known" if it was dumped before) |
-| `nfc dump` | Read the tag's data and save it to the SD card |
+| `nfc dump` | Read the tag's data and save it to the SD card (loads keys.txt first) |
 | `nfc clone` | Write the last dump onto a presented blank/magic MIFARE Classic |
+| `nfc write` / `nfc format` | Write the dump back onto a tag / erase an NTAG to an empty NDEF |
+| `nfc key <hex>` / `nfc keys` | Add a MIFARE key / reload keys.txt and show the dictionary size |
 | `nfc ndef` | Read and decode an NTAG's NDEF content (a URL or text) |
 | `nfc url <u>` / `nfc text <t>` | Write a URL or text NDEF message to a presented NTAG |
 | `nfc emulate` | Present the last read UID to an external reader (best-effort) |
