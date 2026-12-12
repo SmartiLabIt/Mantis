@@ -272,7 +272,7 @@ namespace {
 // Build a TgInitAsTarget command presenting `uid` (three bytes as NFCID1) as a passive ISO14443A
 // target. SEL_RES 0x00 (not ISO-DEP): a reader - or a phone - completes anticollision and reads the
 // UID without expecting an ISO-DEP/RATS exchange we cannot answer, which is what UID presentation
-// needs. `out` must hold 37 bytes; returns the length.
+// needs. `out` must hold at least 38 bytes; returns the length written.
 uint8_t buildTgInit(const uint8_t* uid, uint8_t uidLen, uint8_t out[]) {
     const uint8_t n0 = uidLen > 0 ? uid[0] : 0;
     const uint8_t n1 = uidLen > 1 ? uid[1] : 0;
@@ -298,7 +298,7 @@ uint8_t buildTgInit(const uint8_t* uid, uint8_t uidLen, uint8_t out[]) {
 
 bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs) {
     if (!g_present) return false;
-    uint8_t cmd[37];
+    uint8_t cmd[40];  // the TgInitAsTarget command is 38 bytes
     const uint8_t len = buildTgInit(uid, uidLen, cmd);
     if (!sendCommand(cmd, len, 60)) return false;  // ACK
     if (!waitReady(timeoutMs)) return false;        // a reader activated us within the timeout?
@@ -310,7 +310,7 @@ bool emulateUid(const uint8_t* uid, uint8_t uidLen, uint32_t timeoutMs) {
 bool emulateStart(const uint8_t* uid, uint8_t uidLen) {
     if (!g_present) return false;
     g_listening = false;  // leave the reader/scan mode
-    uint8_t cmd[37];
+    uint8_t cmd[40];  // the TgInitAsTarget command is 38 bytes
     const uint8_t len = buildTgInit(uid, uidLen, cmd);
     return sendCommand(cmd, len, 60);  // armed as a target; a reader activates us asynchronously
 }
