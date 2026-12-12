@@ -41,7 +41,7 @@ does not use it until it is checked.
 | 8 | GPS **TX** → module RX (UART1): lets the S3 send power-save commands to the GPS (ex-W5500 RST) |
 | 9 | **C5 reset/wake** → C5 `EN`: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
 | 3 | **Infrared RX**: a 3-pin 38 kHz IR receiver OUT (idle high, pulses low). Strapping pin, input only after boot. See [ir](../tools/ir.md) |
-| 46 | **Infrared TX**: 940 nm LED through a 100 Ω resistor (≥ 82 Ω), 38 kHz carrier. Strapping pin, output only after boot |
+| 46 | **Infrared TX**: 940 nm LED via a 2N2222 transistor off 5 V (GPIO → 1 kΩ base, 10 kΩ pull-down; 5 V → 47 Ω → LED → collector), 38 kHz carrier. Strapping pin, output only after boot |
 | 45 | PN532 **NFC RST** (RSTPDN): pulsed at boot to hard-reset the reader, so emulation never leaves it stuck. Strapping pin, driven only after boot. See [nfc](../tools/nfc.md) |
 | 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus; shared with the W5500 until the W5500 moves to the C5) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |

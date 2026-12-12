@@ -41,7 +41,7 @@ this module). Never drive an ESP32 pin from a 5 V signal — use a level convert
 | 42 | I2C **SCL** | shared: RTC + PN532 NFC |
 | 45 | **PN532 NFC** RST (RSTPDN) | PN532 reset, pulsed at boot (strapping pin, driven only after boot) |
 | 3 | **Infrared** RX | 38 kHz IR receiver OUT (strapping pin, input only after boot) |
-| 46 | **Infrared** TX | 940 nm LED through a 100 Ω resistor, 38 kHz carrier (strapping pin, output only after boot) |
+| 46 | **Infrared** TX | 940 nm LED via a 2N2222 transistor off 5 V (38 kHz carrier; strapping pin, output only after boot) |
 | 48 | Display **backlight** (PWM) | TFT backlight; also the board LED `G48` |
 | 19, 20 | USB (console) | **Reserved**, not on the headers |
 | 26–37 | Flash / octal PSRAM | **Reserved** |
@@ -129,16 +129,35 @@ On the S3's GPIOs (no bus). See [ir](../tools/ir.md). The parts here are the LAO
 The receiver's pin order varies by brand - check the silk/datasheet. If pointing a remote at it does
 not light the **SIGNAL** dot on the screen, swap the pins.
 
-**Emitter (940 nm IR LED, 2 pins):**
+**Emitter (940 nm IR LED, 2 pins) — transistor driver:**
 
-| | S3 pin | Note |
-|-|--------|------|
-| LED anode (+, long leg) through a **100 Ω** resistor | GPIO 46 | **Resistor required** (≥ 82 Ω, or the 30 mA max is exceeded and the LED burns out). ~20–24 mA at 100 Ω. Direct drive = short range (a few metres) |
-| LED cathode (−, short leg) | GND | Reversed at 3.3 V it just will not light; it is not damaged |
+Driving the LED straight off GPIO 46 only reaches about a metre, because a GPIO can source just a few
+mA. For usable range the LED runs off **5 V** through a **2N2222** NPN transistor that GPIO 46 gates:
 
-For the datasheet's 12–13 m range, drive the LED through an NPN transistor (e.g. 2N2222): GPIO 46 →
-base through ~1 kΩ, collector → LED cathode, LED anode → 3.3 V through ~100 Ω, emitter → GND. The
-firmware modulates the pin at 38 kHz; direct drive is enough to test and for close range.
+| From | Through | To |
+|------|---------|----|
+| 5 V | **47 Ω** | LED anode (+, long leg) |
+| LED cathode (−, short leg) | — | 2N2222 **collector** (C) |
+| 2N2222 **emitter** (E) | — | GND |
+| GPIO 46 | **1 kΩ** | 2N2222 **base** (B) |
+| 2N2222 **base** (B) | **10 kΩ** | GND (pull-down) |
+
+```
+5V ──[ 47 Ω ]── LED(+ anode) ── LED(− cathode) ──C┐
+                                                   2N2222
+GPIO 46 ──[ 1 kΩ ]──┬── B                         E┴── GND
+                    │
+                [ 10 kΩ ]
+                    │
+                   GND
+```
+
+The drive is **non-inverting** (GPIO 46 high = transistor on = LED lit), so the firmware is identical
+to a direct hookup — it just modulates the pin at 38 kHz. The 10 kΩ holds the transistor off while the
+pin is undefined at boot. The LED pulses hard during a mark (well under the 38 kHz carrier's duty), so
+the ~77 mA peak through the 47 Ω is fine for a short-pulse IR LED. Reversed, the LED simply will not
+light; it is not damaged. If pointing a remote at the **receiver** does not light the **SIGNAL** dot,
+swap the receiver's pins.
 
 ## Power and ground
 

@@ -44,6 +44,92 @@ void IRAM_ATTR edgeIsr() {
     g_lastEdge = now;
 }
 
+// ---- universal power-off (a small TV-B-Gone-style code table) -----------------------------------
+// Each entry is a well-known TV "power" command; the encoders below turn it into a mark/space list
+// that the emitter sends. The table is easy to extend - add a row with the protocol, the code and the
+// carrier. Sweeping the whole table makes most TVs in range switch off.
+enum Proto : uint8_t { PNec, PSamsung, PSony, PRc5 };
+struct PowerCode {
+    uint8_t proto;
+    uint32_t data;
+    uint8_t bits;
+    uint16_t hz;
+};
+const PowerCode kPower[] = {
+    {PSamsung, 0xE0E040BF, 32, 38000},  // Samsung
+    {PNec, 0x20DF10EF, 32, 38000},      // LG
+    {PNec, 0x02FD48B7, 32, 38000},      // Toshiba / common NEC sets
+    {PSony, 0xA90, 12, 40000},          // Sony (SIRC 12-bit)
+    {PRc5, 0x300C, 14, 36000},          // Philips (RC5 power, command 12)
+    {PRc5, 0x380C, 14, 36000},          // Philips (RC5 power, other toggle state)
+};
+volatile int g_sweep = 0;  // codes sent so far in a running sweep (for the on-screen read-out)
+
+// NEC / Samsung: a leading header, then the bits MSB-first (each a 560 us mark, then a 1690 us space
+// for a 1 or a 560 us space for a 0), and a final stop mark. Samsung differs only in its 4500/4500 us
+// header (NEC uses 9000/4500).
+int encodeNec(uint16_t* out, uint32_t data, int bits, bool samsung) {
+    int n = 0;
+    out[n++] = samsung ? 4500 : 9000;
+    out[n++] = 4500;
+    for (int i = bits - 1; i >= 0; --i) {
+        out[n++] = 560;
+        out[n++] = ((data >> i) & 1u) ? 1690 : 560;
+    }
+    out[n++] = 560;
+    return n;
+}
+
+// Sony SIRC: a 2400 us header mark and a 600 us space, then the bits MSB-first (a 1200 us mark for a 1
+// or a 600 us mark for a 0), each followed by a 600 us space. Sent at 40 kHz.
+int encodeSony(uint16_t* out, uint32_t data, int bits) {
+    int n = 0;
+    out[n++] = 2400;
+    out[n++] = 600;
+    for (int i = bits - 1; i >= 0; --i) {
+        out[n++] = ((data >> i) & 1u) ? 1200 : 600;
+        out[n++] = 600;
+    }
+    return n;
+}
+
+// Philips RC5: 14 Manchester bits at 889 us a half-bit, MSB-first. A 1 is a space then a mark, a 0 a
+// mark then a space. Build the half-bit levels, then run-length-encode them so the list starts on the
+// first mark (as the transmitter expects) and merges adjacent equal half-bits. Sent at 36 kHz.
+int encodeRc5(uint16_t* out, uint32_t data, int bits) {
+    constexpr uint16_t kHalf = 889;
+    bool lvl[64];
+    int h = 0;
+    for (int i = bits - 1; i >= 0; --i) {
+        const bool one = (data >> i) & 1u;
+        lvl[h++] = !one;  // first half-bit: off for a 1, on for a 0
+        lvl[h++] = one;   // second half-bit: on for a 1, off for a 0
+    }
+    int n = 0;
+    int i = 0;
+    while (i < h && !lvl[i]) ++i;  // drop the idle before the first mark
+    while (i < h) {
+        const bool cur = lvl[i];
+        int run = 0;
+        while (i < h && lvl[i] == cur) {
+            ++run;
+            ++i;
+        }
+        out[n++] = static_cast<uint16_t>(run * kHalf);  // out[0] is a mark (cur == on) by construction
+    }
+    return n;
+}
+
+int encodePower(const PowerCode& c, uint16_t* out) {
+    switch (c.proto) {
+        case PSamsung: return encodeNec(out, c.data, c.bits, true);
+        case PNec: return encodeNec(out, c.data, c.bits, false);
+        case PSony: return encodeSony(out, c.data, c.bits);
+        case PRc5: return encodeRc5(out, c.data, c.bits);
+    }
+    return 0;
+}
+
 }  // namespace
 
 void begin() {
@@ -182,19 +268,47 @@ bool loadCapture(const char* path) {
     return g_capN > 0;
 }
 
-bool transmit() {
-    if (!g_begun || g_tx == hal::kNoPin || g_capN == 0) return false;
-    ledcAttach(g_tx, 38000, 8);          // 38 kHz carrier, 8-bit duty
-    for (int i = 0; i < g_capN; ++i) {
+// Send a raw mark/space list (microseconds) modulated at a given carrier: even indices are marks
+// (carrier on), odd indices are spaces (off). Blocks for the length of the signal.
+static void transmitRaw(const uint16_t* d, int n, uint32_t hz) {
+    if (g_tx == hal::kNoPin || n <= 0) return;
+    ledcAttach(g_tx, hz, 8);  // carrier, 8-bit duty
+    for (int i = 0; i < n; ++i) {
         ledcWrite(g_tx, (i % 2) == 0 ? 128 : 0);  // even = mark (carrier on), odd = space (off)
         const uint32_t t0 = micros();
-        while (micros() - t0 < g_cap[i]) { /* hold this mark/space */ }
+        while (micros() - t0 < d[i]) { /* hold this mark/space */ }
     }
     ledcWrite(g_tx, 0);
     ledcDetach(g_tx);
+}
+
+bool transmit() {
+    if (!g_begun || g_tx == hal::kNoPin || g_capN == 0) return false;
+    transmitRaw(g_cap, g_capN, 38000);  // learned/loaded signals are captured at 38 kHz
     MLOGI("ir", "replayed %d edges", g_capN);
     return true;
 }
+
+int powerOffSweep() {
+    if (!g_begun || g_tx == hal::kNoPin) return 0;
+    const int total = static_cast<int>(sizeof(kPower) / sizeof(kPower[0]));
+    uint16_t buf[200];
+    g_sweep = 0;
+    for (int c = 0; c < total; ++c) {
+        const int n = encodePower(kPower[c], buf);
+        for (int rep = 0; rep < 2 && n > 0; ++rep) {  // send twice, as a real remote press repeats
+            transmitRaw(buf, n, kPower[c].hz);
+            delay(40);
+        }
+        g_sweep = c + 1;
+        delay(120);  // let each set act on its code before the next
+    }
+    MLOGI("ir", "power-off sweep: %d codes", total);
+    return total;
+}
+
+int powerOffCodes() { return static_cast<int>(sizeof(kPower) / sizeof(kPower[0])); }
+int powerOffProgress() { return g_sweep; }
 
 bool begun() { return g_begun; }
 bool activity() { return g_begun && (millis() - g_lastActivity) < kActivityMs; }
@@ -231,10 +345,17 @@ void cmdIr(int argc, const char* const argv[], Output& out, void*) {
         out.println("  mock signal set (12 edges)");
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "off")) {  // universal power-off sweep
+        out.printf("  sweeping %d power codes...\r\n", ir::powerOffCodes());
+        const int n = ir::powerOffSweep();
+        out.printf("  sent %d codes\r\n", n);
+        return;
+    }
     out.printf("  IR receiver on GPIO %d, emitter on GPIO %d\r\n", ir::rxPin(), ir::txPin());
     out.printf("  %s, %lu marks seen, last capture %d edges\r\n", ir::activity() ? "signal NOW" : "idle",
                static_cast<unsigned long>(ir::bursts()), ir::captureLen());
-    out.println("  'ir learn' to capture a button, 'ir send' to replay it");
+    out.printf("  'ir learn' to capture a button, 'ir send' to replay it, 'ir off' for the power sweep (%d codes)\r\n",
+               ir::powerOffCodes());
 }
 
 class IrTool : public Tool {
@@ -246,7 +367,8 @@ public:
 
     void begin(CommandTable& commands) override {
         ir::begin();
-        commands.add({"ir", "[learn | send | mock]", "Infrared remote: learn a button and replay it", cmdIr, this});
+        commands.add({"ir", "[learn | send | off | mock]",
+                       "Infrared remote: learn/replay a button, or a universal power-off sweep", cmdIr, this});
     }
     void loop() override { ir::poll(); }
 };

@@ -1,6 +1,6 @@
 // Mantis - screen "Infrared": learn an IR remote button, replay it, save it to the SD card and load a
-// saved one back. A live receiver-activity indicator helps check the wiring. A universal power-off
-// sweep lands here next.
+// saved one back, plus a universal power-off sweep (TV-B-Gone style). A live receiver-activity
+// indicator helps check the wiring.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -32,6 +32,7 @@ int g_learnEdges = 0;
 void learnJob() { g_learnEdges = ir::learn(4000); }  // blocks up to 4 s on the worker task
 bool g_replayOk = false;
 void replayJob() { g_replayOk = ir::transmit(); }
+void sweepJob() { ir::powerOffSweep(); }  // blocks for a couple of seconds on the worker task
 
 class IrScreen : public Screen {
 public:
@@ -44,19 +45,22 @@ public:
     uint16_t order() const override { return 130; }
 
     void enter() override {
-        learning_ = replaying_ = picking_ = naming_ = false;
+        learning_ = replaying_ = sweeping_ = picking_ = naming_ = false;
         messageAt_ = 0;
     }
 
     bool update() override {
-        if (learning_ || replaying_) {
+        if (learning_ || replaying_ || sweeping_) {
             if (worker::consumeDone()) {
                 const bool wasLearn = learning_;
-                learning_ = replaying_ = false;
+                const bool wasSweep = sweeping_;
+                learning_ = replaying_ = sweeping_ = false;
                 if (wasLearn)
                     snprintf(message_, sizeof(message_),
                              g_learnEdges > 0 ? "Captured %d edges" : "Nothing captured - try again",
                              g_learnEdges);
+                else if (wasSweep)
+                    snprintf(message_, sizeof(message_), "Sent %d power codes", ir::powerOffCodes());
                 else
                     snprintf(message_, sizeof(message_), g_replayOk ? "Sent" : "Nothing to send");
                 messageAt_ = millis();
@@ -72,16 +76,23 @@ public:
 
     void draw(Gfx& g, const Rect& a) override {
         list_.place(a);
-        if (learning_ || replaying_) {
+        if (learning_ || replaying_ || sweeping_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            g.drawString(learning_ ? "Learning..." : "Sending...", a.x + a.w / 2, a.y + a.h / 2 + 20);
+            const char* label = learning_ ? "Learning..." : (sweeping_ ? "Power off..." : "Sending...");
+            g.drawString(label, a.x + a.w / 2, a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            g.drawString(learning_ ? "press a remote button" : "pointing at the device",
-                         a.x + a.w / 2, a.y + a.h / 2 + 42);
+            if (sweeping_) {
+                char p[24];
+                snprintf(p, sizeof(p), "%d / %d codes", ir::powerOffProgress(), ir::powerOffCodes());
+                g.drawString(p, a.x + a.w / 2, a.y + a.h / 2 + 42);
+            } else {
+                g.drawString(learning_ ? "press a remote button" : "pointing at the device",
+                             a.x + a.w / 2, a.y + a.h / 2 + 42);
+            }
             return;
         }
         if (naming_) { kb_.draw(g, a); return; }
@@ -91,9 +102,13 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         list_.place(a);
-        if (learning_ || replaying_) return false;
+        if (learning_ || replaying_ || sweeping_) return false;
         if (naming_) return tapNaming(x, y, a);
         if (picking_) return tapLibrary(x, y, a);
+        if (powerRect(a).contains(x, y)) {  // Universal power-off sweep
+            if (worker::start(&sweepJob)) sweeping_ = true;
+            return true;
+        }
         if (list_.button(0, 4).contains(x, y)) {  // Learn
             if (worker::start(&learnJob)) learning_ = true;
             return true;
@@ -182,10 +197,21 @@ private:
             g.drawString(cap, cx, static_cast<int16_t>(cy + 58));
         }
 
+        draw::button(g, powerRect(a), "Universal power-off");
+
         draw::button(g, list_.button(0, 4), "Learn");
         draw::button(g, list_.button(1, 4), "Send", ir::captureLen() > 0);
         draw::button(g, list_.button(2, 4), "Save", ir::captureLen() > 0);
         draw::button(g, list_.button(3, 4), "Load");
+    }
+
+    // A full-width button just above the Learn/Send/Save/Load row; a 5th button in that row would be
+    // too narrow on the 240 px display and its label would be clipped.
+    Rect powerRect(const Rect& a) const {
+        const int16_t m = 20;
+        const int16_t h = 32;
+        const int16_t y = static_cast<int16_t>(a.y + a.h - ListLayout::kFooterHeight - h - 12);
+        return {static_cast<int16_t>(a.x + m), y, static_cast<int16_t>(a.w - 2 * m), h};
     }
 
     // ---- saved-signal library (/mantis/ir) ----------------------------------------------------
@@ -268,6 +294,7 @@ private:
     uint32_t lastDraw_ = 0;
     bool learning_ = false;
     bool replaying_ = false;
+    bool sweeping_ = false;
     bool picking_ = false;
     bool naming_ = false;
     Pick picks_[kMaxPick];

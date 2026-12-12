@@ -149,10 +149,13 @@ struct NfcDef {
 };
 
 // Infrared: a 3-pin 38 kHz demodulating IR receiver (VS1838B-compatible) on `rx` - its OUT pin idles
-// high and pulses low on a mark - and a 940 nm IR LED on `tx`, driven with a 38 kHz carrier through a
-// series resistor (100 Ohm; never below 82 Ohm, or the LED's 30 mA is exceeded). There is no way to
-// probe an IR part, so CapInfrared turns on simply when `rx` is set in the profile. kNoPin on a board
-// without IR.
+// high and pulses low on a mark - and a 940 nm IR LED on `tx`, driven with a 38 kHz carrier. `tx`
+// gates the LED through an NPN transistor (2N2222) so the LED runs off 5 V, not the GPIO's few mA:
+// GPIO 46 -> 1k to the base (10k base-to-GND pull-down), 5 V -> 47R -> LED -> collector, emitter to
+// GND. The drive is non-inverting (GPIO high = LED on), so the firmware is identical to a direct
+// resistor hookup; only the range changes (a metre direct, ~10 m through the transistor). There is no
+// way to probe an IR part, so CapInfrared turns on simply when `rx` is set in the profile. kNoPin on a
+// board without IR.
 struct IrDef {
     int8_t rx;
     int8_t tx;
