@@ -48,6 +48,14 @@ public:
         (void)area;
         return false;
     }
+    // A navigation-key press (joystick), a mask of hal::Button bits. Return true when the screen
+    // used it; the UI then only redraws (it does not also treat Back as "leave the screen"). Return
+    // false to let the UI handle it (Back goes to the menu). Lets a screen be driven without touch -
+    // e.g. the on-screen keyboard. Default: unused.
+    virtual bool buttons(uint8_t fired) {
+        (void)fired;
+        return false;
+    }
     // True to go back to the menu (a screen that does one thing and ends).
     virtual bool finished() const { return false; }
 };

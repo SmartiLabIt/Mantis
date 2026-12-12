@@ -1,21 +1,27 @@
-// Mantis - screen "NFC": read a 13.56 MHz tag with the PN532, dump it to SD, and view the dump.
+// Mantis - screen "NFC": read a 13.56 MHz tag with the PN532, dump it to SD, view the dump, and
+// write to a tag - clone a Classic, type an NDEF URL / text on the on-screen keyboard, or load a
+// saved dump back from the card. No console: everything works from touch.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
 #if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
 
 #include <Arduino.h>
+#include <SD.h>
 
 #include <cstdio>
 #include <cstring>
 
 #include "core/worker.h"
+#include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "tools/nfc/nfc.h"
 #include "ui/draw.h"
+#include "ui/keyboard.h"
 #include "ui/list.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/ui.h"  // navByButtons()
 
 namespace mantis::ui {
 
@@ -43,6 +49,14 @@ void cloneJob() { g_cloneResult = nfc::cloneToCard(g_cloneWritten, g_cloneAttemp
 bool g_emulResult = false;
 void emulJob() { g_emulResult = nfc::emulate(6000); }
 
+// NDEF write: the typed text goes here, then the worker writes it to a presented NTAG.
+char g_typeText[96] = "";
+bool g_typeUri = true;
+nfc::WriteResult g_ndefResult = nfc::WriteResult::NoTag;
+void ndefJob() {
+    g_ndefResult = g_typeUri ? nfc::writeNdefUri(g_typeText, 4000) : nfc::writeNdefText(g_typeText, 4000);
+}
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
@@ -55,29 +69,27 @@ public:
 
     void enter() override {
         messageAt_ = 0;
-        dumping_ = false;
-        viewing_ = false;
+        dumping_ = cloning_ = emulating_ = writing_ = false;
+        viewing_ = writeMenu_ = typing_ = picking_ = false;
         offset_ = 0;
         nfc::start();
     }
     void leave() override { nfc::stop(); }
 
     bool update() override {
-        if (dumping_ || cloning_ || emulating_) {
+        if (dumping_ || cloning_ || emulating_ || writing_) {
             if (worker::consumeDone()) {
-                const bool wasClone = cloning_;
-                const bool wasEmul = emulating_;
-                dumping_ = false;
-                cloning_ = false;
-                emulating_ = false;
+                const bool wasClone = cloning_, wasEmul = emulating_, wasWrite = writing_;
+                dumping_ = cloning_ = emulating_ = writing_ = false;
                 if (wasEmul) buildEmulMessage();
+                else if (wasWrite) buildNdefMessage();
                 else if (wasClone) buildCloneMessage();
                 else buildMessage();
                 messageAt_ = millis();
             }
             return true;
         }
-        if (viewing_) return false;  // static view; redraws on tap
+        if (viewing_ || writeMenu_ || typing_ || picking_) return false;  // static; redraw on tap
         const uint32_t now = millis();
         if (now - lastDraw_ < 250) return false;
         lastDraw_ = now;
@@ -97,64 +109,317 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_ || cloning_ || emulating_) {
+        if (dumping_ || cloning_ || emulating_ || writing_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            const char* l = emulating_ ? "Emulating..." : cloning_ ? "Writing to card..." : "Dumping to SD...";
+            const char* l = emulating_   ? "Emulating..."
+                            : writing_   ? "Writing NDEF..."
+                            : cloning_   ? "Writing to card..."
+                                         : "Dumping to SD...";
             g.drawString(l, a.x + a.w / 2, a.y + a.h / 2 + 20);
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            const char* s =
-                emulating_ ? "hold near a reader" : cloning_ ? "hold the blank card still" : "hold the tag still";
+            const char* s = emulating_ ? "hold near a reader"
+                            : cloning_ ? "hold the blank card still"
+                                       : "hold the tag still";
             g.drawString(s, a.x + a.w / 2, a.y + a.h / 2 + 42);
             return;
         }
+        if (typing_) { kb_.draw(g, a); return; }
+        if (picking_) { drawPicker(g, a); return; }
+        if (writeMenu_) { drawWriteMenu(g, a); return; }
         if (viewing_) drawView(g, a);
         else drawInfo(g, a);
     }
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         list_.place(a);
+        if (typing_) return tapTyping(x, y, a);
+        if (picking_) return tapPicker(x, y, a);
+        if (writeMenu_) return tapWriteMenu(x, y, a);
+        if (viewing_) return tapView(x, y);
+        return tapInfo(x, y);
+    }
+
+    // Joystick navigation: Up/Down move the selection, OK presses it, Back steps out of the current
+    // sub-view (and, on the base view, falls through to leave the screen). Mirrors the touch actions.
+    bool buttons(uint8_t fired) override {
+        if (dumping_ || cloning_ || emulating_ || writing_) return true;  // a job runs: ignore
+        if (typing_) {
+            if (fired & hal::BtnUp) kb_.moveSelection(-1);
+            if (fired & hal::BtnDown) kb_.moveSelection(+1);
+            if (fired & hal::BtnBack) { typing_ = false; writeMenu_ = true; return true; }
+            if (fired & hal::BtnOk) {
+                const Keyboard::Result r = kb_.activate();
+                if (r == Keyboard::Result::Done) finishTyping();
+                else if (r == Keyboard::Result::Cancel) { typing_ = false; writeMenu_ = true; }
+            }
+            return true;
+        }
+        if (picking_) {
+            if ((fired & hal::BtnUp) && pickSel_ > 0) --pickSel_;
+            if ((fired & hal::BtnDown) && pickSel_ + 1 < pickCount_) ++pickSel_;
+            if (fired & hal::BtnBack) { picking_ = false; return true; }
+            if (fired & hal::BtnOk) loadPick(pickSel_);
+            return true;
+        }
+        if (writeMenu_) {
+            if (fired & hal::BtnUp) menuSel_ = (menuSel_ + 4) % 5;
+            if (fired & hal::BtnDown) menuSel_ = (menuSel_ + 1) % 5;
+            if (fired & hal::BtnBack) { writeMenu_ = false; return true; }
+            if (fired & hal::BtnOk) activateWriteMenu(menuSel_);
+            return true;
+        }
         if (viewing_) {
-            if (list_.button(0, 3).contains(x, y)) {
-                if (offset_ == 0) return false;
-                offset_ = offset_ >= kPage ? offset_ - kPage : 0;
-                return true;
-            }
-            if (list_.button(1, 3).contains(x, y)) {
-                if (offset_ + kPage >= nfc::dumpLen()) return false;
-                offset_ += kPage;
-                return true;
-            }
-            if (list_.button(2, 3).contains(x, y)) {
-                viewing_ = false;
-                return true;
-            }
-            return false;
-        }
-        if (list_.button(0, 4).contains(x, y)) {  // Dump
-            if (worker::start(&dumpJob)) dumping_ = true;
+            if ((fired & hal::BtnUp) && offset_ > 0) offset_ = offset_ >= kPage ? offset_ - kPage : 0;
+            if ((fired & hal::BtnDown) && offset_ + kPage < nfc::dumpLen()) offset_ += kPage;
+            if (fired & hal::BtnBack) { viewing_ = false; return true; }
             return true;
         }
-        if (list_.button(1, 4).contains(x, y) && nfc::dumpLen() > 0) {  // View the last dump
-            viewing_ = true;
-            offset_ = 0;
+        // Base info view: cycle the four footer actions; Back leaves the screen (return false for it).
+        if (fired & hal::BtnUp) infoSel_ = (infoSel_ + 3) % 4;
+        if (fired & hal::BtnDown) infoSel_ = (infoSel_ + 1) % 4;
+        if (fired & hal::BtnOk) { activateInfo(infoSel_); return true; }
+        return (fired & (hal::BtnUp | hal::BtnDown)) != 0;
+    }
+
+private:
+    // ---- info view (a presented tag, and the four actions) ------------------------------------
+
+    bool tapView(int16_t x, int16_t y) {
+        if (list_.button(0, 3).contains(x, y)) {
+            if (offset_ == 0) return false;
+            offset_ = offset_ >= kPage ? offset_ - kPage : 0;
             return true;
         }
-        if (list_.button(2, 4).contains(x, y) && nfc::dumpLen() > 0 && nfc::dumpIsClassic()) {  // Write/clone
-            if (worker::start(&cloneJob)) cloning_ = true;
+        if (list_.button(1, 3).contains(x, y)) {
+            if (offset_ + kPage >= nfc::dumpLen()) return false;
+            offset_ += kPage;
             return true;
         }
-        if (list_.button(3, 4).contains(x, y) && nfc::last() != nullptr) {  // Emulate the last UID
-            if (worker::start(&emulJob)) emulating_ = true;
+        if (list_.button(2, 3).contains(x, y)) {
+            viewing_ = false;
             return true;
         }
         return false;
     }
 
-private:
+    // The four footer actions (Dump / View / Write / Emul), shared by touch and the joystick.
+    void activateInfo(int i) {
+        switch (i) {
+            case 0:  // Dump
+                if (worker::start(&dumpJob)) dumping_ = true;
+                break;
+            case 1:  // View the last dump
+                if (nfc::dumpLen() > 0) { viewing_ = true; offset_ = 0; }
+                break;
+            case 2:  // Write: open the submenu
+                writeMenu_ = true;
+                menuSel_ = 0;
+                break;
+            case 3:  // Emulate the last UID
+                if (nfc::last() != nullptr && worker::start(&emulJob)) emulating_ = true;
+                break;
+        }
+    }
+
+    bool tapInfo(int16_t x, int16_t y) {
+        for (int i = 0; i < 4; ++i) {
+            if (list_.button(i, 4).contains(x, y)) {
+                infoSel_ = i;
+                activateInfo(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- write submenu ------------------------------------------------------------------------
+
+    Rect menuButton(const Rect& a, int i) const {
+        return {12, static_cast<int16_t>(a.y + 34 + i * 48), static_cast<int16_t>(a.w - 24), 40};
+    }
+    bool cloneReady() const { return nfc::dumpLen() > 0 && nfc::dumpIsClassic(); }
+
+    void drawWriteMenu(Gfx& g, const Rect& a) {
+        g.setFont(theme::kFontBold);
+        g.setTextColor(theme::kText);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("Write to a tag", a.x + 12, a.y + 8);
+        draw::button(g, menuButton(a, 0), "Clone to blank Classic", cloneReady());
+        draw::button(g, menuButton(a, 1), "Write NDEF URL");
+        draw::button(g, menuButton(a, 2), "Write NDEF text");
+        draw::button(g, menuButton(a, 3), "Load saved dump (SD)");
+        draw::button(g, menuButton(a, 4), "Back");
+        if (navByButtons()) highlight(g, menuButton(a, menuSel_));
+    }
+
+    void activateWriteMenu(int i) {
+        switch (i) {
+            case 0:  // Clone the in-RAM dump to a blank Classic
+                if (cloneReady()) {
+                    writeMenu_ = false;
+                    if (worker::start(&cloneJob)) cloning_ = true;
+                }
+                break;
+            case 1:  // type an NDEF URL
+                g_typeUri = true;
+                kb_.open("NDEF URL (e.g. example.com)", "", 80);
+                writeMenu_ = false;
+                typing_ = true;
+                break;
+            case 2:  // type NDEF text
+                g_typeUri = false;
+                kb_.open("NDEF text", "", 80);
+                writeMenu_ = false;
+                typing_ = true;
+                break;
+            case 3:  // load a saved dump from the card
+                openPicker();
+                break;
+            case 4:  // back
+                writeMenu_ = false;
+                break;
+        }
+    }
+
+    bool tapWriteMenu(int16_t x, int16_t y, const Rect& a) {
+        for (int i = 0; i < 5; ++i) {
+            if (menuButton(a, i).contains(x, y)) {
+                menuSel_ = i;
+                activateWriteMenu(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- on-screen keyboard (NDEF URL / text) -------------------------------------------------
+
+    // The typed NDEF is handed to the worker to write to a presented NTAG.
+    void finishTyping() {
+        typing_ = false;
+        if (kb_.length() == 0) return;  // nothing typed: just close
+        snprintf(g_typeText, sizeof(g_typeText), "%s", kb_.text());
+        if (worker::start(&ndefJob)) writing_ = true;
+    }
+
+    bool tapTyping(int16_t x, int16_t y, const Rect& a) {
+        switch (kb_.tap(x, y, a)) {
+            case Keyboard::Result::Done:
+                finishTyping();
+                return true;
+            case Keyboard::Result::Cancel:
+                typing_ = false;
+                writeMenu_ = true;  // back to the write menu
+                return true;
+            case Keyboard::Result::Changed:
+                return true;
+            case Keyboard::Result::None:
+                return false;
+        }
+        return false;
+    }
+
+    // ---- load a saved dump from the SD card ---------------------------------------------------
+
+    void openPicker() {
+        pickCount_ = 0;
+        if (sdcard::mounted()) {
+            File d = SD.open("/mantis/nfc");
+            if (d && d.isDirectory()) {
+                for (File f = d.openNextFile(); f && pickCount_ < kMaxPick; f = d.openNextFile()) {
+                    const char* fn = f.name();
+                    const char* slash = strrchr(fn, '/');
+                    const char* base = slash ? slash + 1 : fn;
+                    if (!f.isDirectory() && strstr(base, ".bin") != nullptr) {
+                        strlcpy(picks_[pickCount_].name, base, sizeof(picks_[pickCount_].name));
+                        picks_[pickCount_].size = f.size();
+                        ++pickCount_;
+                    }
+                    f.close();
+                }
+            }
+            if (d) d.close();
+        }
+        pickList_.reset();
+        pickSel_ = 0;
+        writeMenu_ = false;
+        picking_ = true;
+    }
+
+    void loadPick(int i) {
+        if (i < 0 || i >= pickCount_) return;
+        char path[64];
+        snprintf(path, sizeof(path), "/mantis/nfc/%s", picks_[i].name);
+        int bytes = 0;
+        const bool ok = nfc::loadDump(path, bytes);
+        picking_ = false;
+        if (ok) snprintf(message_, sizeof(message_), "Loaded %d B - View, or Write to clone it.", bytes);
+        else snprintf(message_, sizeof(message_), "Could not read that dump.");
+        messageAt_ = millis();
+    }
+
+    void drawPicker(Gfx& g, const Rect& a) {
+        pickList_.place(a);
+        pickList_.clamp(pickCount_);
+        // Keep the joystick-selected row on the visible page.
+        if (navByButtons() && pickCount_ > 0) {
+            while (pickSel_ < pickList_.first()) pickList_.page(-1, pickCount_);
+            while (pickSel_ >= pickList_.first() + pickList_.rows()) pickList_.page(+1, pickCount_);
+        }
+        const Rect& h = pickList_.header();
+        g.setFont(theme::kFontSmall);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        g.setTextColor(theme::kText);
+        g.drawString("Load a dump from /mantis/nfc", h.x + 8, h.y + h.h / 2);
+        if (pickCount_ == 0) {
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            g.drawString(sdcard::mounted() ? "No .bin dumps yet." : "No SD card mounted.",
+                         pickList_.row(0).x + 8, pickList_.row(0).y + 10);
+        }
+        for (int v = 0; v < pickList_.rows() && pickList_.first() + v < pickCount_; ++v) {
+            const Rect r = pickList_.row(v);
+            const Pick& p = picks_[pickList_.first() + v];
+            g.setFont(theme::kFontBold);
+            g.setTextColor(theme::kText);
+            g.setTextDatum(lgfx::textdatum_t::middle_left);
+            draw::fitted(g, p.name, r.x + 8, r.y + r.h / 2 - 6, static_cast<int16_t>(r.w - 70));
+            char sz[16];
+            snprintf(sz, sizeof(sz), "%lu B", static_cast<unsigned long>(p.size));
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::middle_right);
+            g.drawString(sz, r.x + r.w - 6, r.y + r.h / 2);
+            g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
+            if (navByButtons() && pickList_.first() + v == pickSel_) highlight(g, r);
+        }
+        pickList_.drawFrame(g, pickCount_);
+        draw::arrowButton(g, pickList_.button(0, 3), true, pickList_.canPage(-1, pickCount_));
+        draw::arrowButton(g, pickList_.button(1, 3), false, pickList_.canPage(+1, pickCount_));
+        draw::button(g, pickList_.button(2, 3), "Back");
+    }
+
+    bool tapPicker(int16_t x, int16_t y, const Rect& a) {
+        pickList_.place(a);
+        if (pickList_.button(0, 3).contains(x, y)) return pickList_.page(-1, pickCount_);
+        if (pickList_.button(1, 3).contains(x, y)) return pickList_.page(+1, pickCount_);
+        if (pickList_.button(2, 3).contains(x, y)) {
+            picking_ = false;
+            return true;
+        }
+        const int row = pickList_.hit(x, y, pickCount_);
+        if (row < 0 || row >= pickCount_) return false;
+        pickSel_ = row;
+        loadPick(row);
+        return true;
+    }
+
+    // ---- info / card / hex view ----------------------------------------------------------------
+
     void drawInfo(Gfx& g, const Rect& a) {
         const int16_t x = static_cast<int16_t>(a.x + 12);
         g.setFont(theme::kFontBold);
@@ -180,8 +445,15 @@ private:
         }
         draw::button(g, list_.button(0, 4), "Dump");
         draw::button(g, list_.button(1, 4), "View", nfc::dumpLen() > 0);
-        draw::button(g, list_.button(2, 4), "Write", nfc::dumpLen() > 0 && nfc::dumpIsClassic());
+        draw::button(g, list_.button(2, 4), "Write");
         draw::button(g, list_.button(3, 4), "Emul", nfc::last() != nullptr);
+        if (navByButtons()) highlight(g, list_.button(infoSel_, 4));
+    }
+
+    // A joystick selection cursor: an accent frame inside a button or row rect.
+    static void highlight(Gfx& g, const Rect& r) {
+        g.drawRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 5, theme::kAccent);
+        g.drawRoundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 4, theme::kAccent);
     }
 
     void drawCard(Gfx& g, const Rect& a, int16_t x, const nfc::Card& c) {
@@ -314,18 +586,52 @@ private:
         }
     }
 
+    void buildNdefMessage() {
+        switch (g_ndefResult) {
+            case nfc::WriteResult::Done:
+                snprintf(message_, sizeof(message_), "Wrote NDEF %s: %s", g_typeUri ? "URL" : "text", g_typeText);
+                break;
+            case nfc::WriteResult::NoTag:
+                snprintf(message_, sizeof(message_), "No tag - present an NTAG and try again.");
+                break;
+            case nfc::WriteResult::NotClassic:
+                snprintf(message_, sizeof(message_), "Present an NTAG/Ultralight (NDEF is not for Classic).");
+                break;
+            case nfc::WriteResult::Empty:
+                snprintf(message_, sizeof(message_), "Too long for this tag.");
+                break;
+        }
+    }
+
     void buildEmulMessage() {
         snprintf(message_, sizeof(message_),
                  g_emulResult ? "A reader read our UID." : "No reader (timed out).");
     }
 
+    struct Pick {
+        char name[40];
+        uint32_t size;
+    };
+    static constexpr int kMaxPick = 32;
+
     ListLayout list_;
+    ListLayout pickList_;
+    Keyboard kb_;
     uint32_t lastDraw_ = 0;
     bool dumping_ = false;
     bool cloning_ = false;
     bool emulating_ = false;
+    bool writing_ = false;
     bool viewing_ = false;
+    bool writeMenu_ = false;
+    bool typing_ = false;
+    bool picking_ = false;
     int offset_ = 0;
+    int infoSel_ = 0;   // selected footer action (joystick), 0..3
+    int menuSel_ = 0;   // selected write-menu option (joystick), 0..4
+    int pickSel_ = 0;   // selected dump in the SD picker (joystick)
+    Pick picks_[kMaxPick];
+    int pickCount_ = 0;
     char message_[72] = "";
     uint32_t messageAt_ = 0;
     uint8_t knownUid_[10] = {};  // recognition cache (so the SD is scanned once per card)

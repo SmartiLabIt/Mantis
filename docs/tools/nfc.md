@@ -54,9 +54,18 @@ mantis> nfc
 ## Screen
 
 **NFC**, in **Modules → NFC**: present a tag to see its UID, type and (for NTAG) its NDEF content, with
-four actions - **Dump** (save to SD), **View** (the dump in hex and ASCII on the device), **Write**
-(clone the last dump to a blank MIFARE Classic) and **Emul** (present the last UID to a reader). A line
-notes if the tag was dumped before.
+four actions - **Dump** (save to SD), **View** (the dump in hex and ASCII on the device), **Write** and
+**Emul** (present the last UID to a reader). A line notes if the tag was dumped before. Everything works
+from the touch screen alone - no console is needed on the device.
+
+**Write** opens a menu:
+
+| Option | What it does |
+|--------|--------------|
+| Clone to blank Classic | Write the last dump onto a presented blank/magic MIFARE Classic |
+| Write NDEF URL | Type a URL on the [on-screen keyboard](../ui.md#on-screen-keyboard), then write it to a presented NTAG |
+| Write NDEF text | Type free text and write it as an NDEF text record |
+| Load saved dump (SD) | Pick a `.bin` from /mantis/nfc back into memory, to View or re-Write it after a reboot |
 
 ## Files
 
