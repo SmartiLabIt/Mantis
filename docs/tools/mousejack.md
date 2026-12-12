@@ -1,10 +1,10 @@
-# mousejack - wireless mouse/keyboard dongle detector
+# mousejack - wireless mouse/keyboard dongles: detect, capture, inject
 
 Detects the 2.4 GHz nRF24 dongles of wireless mice and keyboards (Logitech, Microsoft and others)
-nearby. Needs an nRF24L01+ on SPI. **Passive**: it listens and lists, it does not inject. On Mantis the
-radio is on the ESP32-C5, which shares its single SPI host with the W5500 (see [Notes](#notes)); the
-tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
-device table unchanged. Source:
+nearby, **captures** their packets to the SD card, and can **inject** keystrokes into a vulnerable one
+(the MouseJack attack). Needs an nRF24L01+ on SPI. On Mantis the radio is on the ESP32-C5, which shares
+its single SPI host with the W5500 (see [Notes](#notes)); the tool runs on the C5 and the S3 drives it
+over the board link, so the screen on the S3 renders the C5's device table unchanged. Source:
 [`src/tools/mousejack/`](../../src/tools/mousejack/); the packet validation and the device table are
 in [`lib/MantisCore/src/mantis_mousejack`](../../lib/MantisCore/src/), with host tests
 ([`test/test_mousejack`](../../test/test_mousejack/)); the radio access is shared with the
@@ -25,6 +25,7 @@ promiscuous capture is confirmed on hardware.
 |---------|--------------|
 | `mousejack` | Starts the detector (if not running) and lists the dongles seen |
 | `mousejack stop` | Stops |
+| `mousejack inject <addr> <ch> <text>` | Transmit `text` as HID keystrokes to the dongle at `addr` on channel `ch` |
 
 ```
 mantis> mousejack
@@ -35,15 +36,21 @@ mantis> mousejack
 
 ## Screen
 
-**Mousejack**, in **Modules → Mousejack**: the channel being listened on, the count, and a row per
-dongle with its address, channel and packet count. The capture runs while the screen is open.
+**Mousejack**, in **Modules → nRF24 → Mousejack**: the channel listened on, the count, and a row per
+dongle with its address, channel and packet count. Tap a row to select a dongle, then:
+
+- **Inject** - type the keystrokes on the [on-screen keyboard](../ui.md#on-screen-keyboard); the C5
+  transmits them as HID key frames to the selected dongle.
+- **Capture** - record the captured packets to **/mantis/nrf24** (a `REC` counter shows the count; tap
+  again to stop and save). Each packet is logged with its channel, address and raw bytes.
 
 ## Notes
 
-Detection only - it reports that a dongle is present and active, it does not read the keystrokes or
-inject any. The screen appears only when the board profile has the nRF24 pins. The radio does one job
-at a time, so opening this while the [2.4 GHz scanner](nrf24.md) runs switches the radio from one to
-the other.
+Injection works only on receivers that accept **unencrypted keystrokes** - the classic MouseJack flaw,
+present on many Logitech Unifying and some other dongles, but patched on newer ones. It uses the
+Logitech Unifying unencrypted HID keyboard frame; it is blind (no acknowledgement) and best-effort -
+confirm it on your target hardware. The radio does one job at a time, so opening this while the
+[2.4 GHz scanner](nrf24.md) runs switches the radio from one to the other.
 
 On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller, and only one driver can
 own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually exclusive: starting the
