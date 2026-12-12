@@ -40,11 +40,13 @@ this module). Never drive an ESP32 pin from a 5 V signal — use a level convert
 | 41 | I2C **SDA** | DS3231 RTC + its EEPROM, and **PN532 NFC** (0x24) |
 | 42 | I2C **SCL** | shared: RTC + PN532 NFC |
 | 45 | **PN532 NFC** RST (RSTPDN) | PN532 reset, pulsed at boot (strapping pin, driven only after boot) |
+| 3 | **Infrared** RX | VS1838B receiver OUT (strapping pin, input only after boot) |
+| 46 | **Infrared** TX | 940 nm emitter LED, 38 kHz carrier (strapping pin, output only after boot) |
 | 48 | Display **backlight** (PWM) | TFT backlight; also the board LED `G48` |
 | 19, 20 | USB (console) | **Reserved**, not on the headers |
 | 26–37 | Flash / octal PSRAM | **Reserved** |
 
-Free on the headers: 0 (BOOT), 3, 46 (strapping — use with care).
+Free on the headers: 0 (BOOT), 38, 39 (reserved for the optional navigation buttons).
 
 The secondary SPI bus (5/6/7) was shared with a W5500 Ethernet controller; the W5500 is moving to
 the C5, so on the S3 that controller is dismantled (its ex-CS/INT pins 2/4 now carry the link, its
@@ -103,6 +105,29 @@ On the S3's shared I2C bus (set the module's DIP switches to **I2C**), found at 
 The RST line matters: the PN532 has no reset of its own over I2C, so after emulation (target mode) a
 reboot could leave it stuck and unresponsive. GPIO 45 pulses it at boot, so it always comes back.
 
+## Infrared (VS1838B receiver + 940 nm LED)
+
+On the S3's GPIOs (no bus). See [ir](../tools/ir.md).
+
+**Receiver (VS1838B, 38 kHz):**
+
+| VS1838B pin | S3 pin | Note |
+|-------------|--------|------|
+| VCC | 3.3 V | |
+| GND | GND | Common |
+| OUT | GPIO 3 | Demodulated signal (idle high, pulses low on an IR mark) |
+
+**Emitter (940 nm IR LED):**
+
+| | S3 pin | Note |
+|-|--------|------|
+| LED anode (+) through a ~100 Ω resistor | GPIO 46 | Direct drive = short range (~1-3 m) |
+| LED cathode (-) | GND | |
+
+For more range, drive the LED through an NPN transistor (e.g. 2N2222): GPIO 46 → base through ~1 kΩ,
+collector → LED cathode, LED anode → 3.3 V through ~100 Ω, emitter → GND. The firmware modulates the
+pin at 38 kHz; the direct-drive version is enough to test and for close-range use.
+
 ## Power and ground
 
 - **5 V**: display module, GPS module. From the battery shield's 5 V output or USB.
@@ -113,6 +138,6 @@ reboot could leave it stuck and unresponsive. GPIO 45 pulses it at boot, so it a
 
 ## Not yet wired (planned)
 
-W5500 Ethernet and nRF24 on the C5; navigation buttons on the S3 (38/39); IR (VS1838B + 940 nm LED)
-and CC1101 433 MHz. Pins are added to the profiles and to this map as each part is wired and tested.
-The PN532 NFC reader is now wired (see above).
+W5500 Ethernet and nRF24 on the C5; navigation buttons on the S3 (38/39); CC1101 433 MHz and LoRa
+(SX1262). Pins are added to the profiles and to this map as each part is wired and tested. The PN532
+NFC reader and the infrared module are now wired (see above).

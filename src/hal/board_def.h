@@ -38,6 +38,7 @@ enum Cap : uint32_t {
     CapGps        = 1u << 18,  // GPS module (NEO-6M) on a UART
     CapLink       = 1u << 19,  // inter-board link (S3<->C5) on a UART
     CapNfc        = 1u << 20,  // PN532 NFC reader found on the I2C bus at start
+    CapInfrared   = 1u << 21,  // infrared receiver + emitter wired (from the board profile, no probe)
 };
 
 constexpr int8_t kNoPin = -1;
@@ -147,6 +148,14 @@ struct NfcDef {
     int8_t rst;
 };
 
+// Infrared: a 38 kHz receiver (e.g. VS1838B) on `rx` (its OUT pin, idle high, pulses low), and a
+// 940 nm emitter LED on `tx` (driven with a 38 kHz carrier). There is no way to probe an IR part, so
+// CapInfrared turns on simply when `rx` is set in the profile. kNoPin on a board without IR.
+struct IrDef {
+    int8_t rx;
+    int8_t tx;
+};
+
 // The inter-board link (S3 <-> C5) on a UART. `tx` sends to the other board's RX, `rx` receives its
 // TX; `master` true means this board drives the exchange (sends PING), false means it replies (PONG).
 // Pins stay kNoPin until wired, then CapLink turns on. Framing is in lib/MantisCore (mantis_link).
@@ -178,6 +187,7 @@ struct BoardDef {
     GpsDef gps;
     Nrf24Def nrf24;
     NfcDef nfc;
+    IrDef ir;
     LinkDef link;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;

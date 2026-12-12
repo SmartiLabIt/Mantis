@@ -51,15 +51,8 @@ public:
 // The PN532 NFC reader is wired on the S3's I2C bus: its real tool is "NFC" (nfc_screen). No
 // placeholder for it anymore.
 
-class InfraredModule : public ModulePlaceholder {
-    const char* title() const override { return "Infrared"; }
-    const char* subtitle() const override { return "Capture and replay remotes (VS1838B)"; }
-    const char* icon() const override { return "monitor"; }
-    uint16_t order() const override { return 130; }
-    const char* about() const override {
-        return "Capture a remote's code at 38 kHz and replay it: TVs, air conditioners, and more.";
-    }
-};
+// Infrared is wired on the S3 (VS1838B receiver + 940 nm LED): its real tool is "Infrared"
+// (ir_screen). No placeholder for it anymore.
 
 class SubGhzModule : public ModulePlaceholder {
     const char* title() const override { return "Sub-GHz"; }
@@ -85,10 +78,8 @@ class LoraModule : public ModulePlaceholder {
 
 }  // namespace mantis::ui
 
-using mantis::ui::InfraredModule;
 using mantis::ui::LoraModule;
 using mantis::ui::SubGhzModule;
-MANTIS_SCREEN(InfraredModule)
 MANTIS_SCREEN(SubGhzModule)
 MANTIS_SCREEN(LoraModule)
 
