@@ -5,9 +5,12 @@
 #include "ir.h"
 
 #include <Arduino.h>
+#include <SD.h>
 
+#include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
+#include "drivers/sdcard.h"
 #include "hal/hal.h"
 
 namespace mantis {
@@ -104,6 +107,54 @@ void setCapture(const uint16_t* durations, int len) {
     if (len > kMaxEdges) len = kMaxEdges;
     for (int i = 0; i < len; ++i) g_cap[i] = durations[i];
     g_capN = len < 0 ? 0 : len;
+}
+
+bool saveCapture(char* path, size_t size) {
+    if (g_capN == 0 || !sdcard::mounted()) return false;
+    if (!files::newPathIn("ir", "ir", "txt", path, size)) return false;
+    File f = SD.open(path, FILE_WRITE);
+    if (!f) return false;
+    f.print("Mantis IR\r\nfreq: 38000\r\nraw:");
+    for (int i = 0; i < g_capN; ++i) f.printf(" %u", static_cast<unsigned>(g_cap[i]));
+    f.print("\r\n");
+    f.close();
+    MLOGI("ir", "saved %d edges to %s", g_capN, path);
+    return true;
+}
+
+bool loadCapture(const char* path) {
+    if (!sdcard::mounted()) return false;
+    File f = SD.open(path, FILE_READ);
+    if (!f) return false;
+    // Find the "raw:" line and parse the space-separated microsecond durations.
+    char line[700];
+    bool got = false;
+    int li = 0;
+    while (f.available() && !got) {
+        const char c = static_cast<char>(f.read());
+        if (c == '\n' || c == '\r') {
+            line[li] = '\0';
+            if (li > 4 && (line[0] == 'r' || line[0] == 'R') && line[1] == 'a') got = true;  // "raw:"
+            else li = 0;
+        } else if (li < static_cast<int>(sizeof(line)) - 1) {
+            line[li++] = c;
+        } else {
+            li = 0;  // over-long line: skip it
+        }
+    }
+    f.close();
+    if (!got) return false;
+    const char* p = line + 3;  // past "raw"
+    g_capN = 0;
+    while (*p != '\0' && g_capN < kMaxEdges) {
+        while (*p == ' ' || *p == ':' ) ++p;
+        if (*p < '0' || *p > '9') { if (*p) ++p; continue; }
+        unsigned v = 0;
+        while (*p >= '0' && *p <= '9') v = v * 10 + static_cast<unsigned>(*p++ - '0');
+        g_cap[g_capN++] = v > 65535u ? 65535u : static_cast<uint16_t>(v);
+    }
+    MLOGI("ir", "loaded %d edges from %s", g_capN, path);
+    return g_capN > 0;
 }
 
 bool transmit() {

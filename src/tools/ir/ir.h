@@ -11,6 +11,7 @@
 // Copyright (C) 2026 SmartiLab
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace mantis::ir {
@@ -38,5 +39,11 @@ bool transmit();
 
 // Set the capture from outside (a signal loaded from the SD library), so transmit() sends it.
 void setCapture(const uint16_t* durations, int len);
+
+// Save the current capture to a file in /mantis/ir (fills path); load one back into the capture so it
+// can be replayed. The file is a small text format (frequency + the raw mark/space list). False if
+// there is no card, nothing to save, or the file cannot be read.
+bool saveCapture(char* path, size_t size);
+bool loadCapture(const char* path);
 
 }  // namespace mantis::ir
