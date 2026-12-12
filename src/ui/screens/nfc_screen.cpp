@@ -75,7 +75,7 @@ public:
     const char* title() const override { return "NFC"; }
     const char* subtitle() const override { return "Read / copy / view 13.56 MHz tags (PN532)"; }
     const char* group() const override { return "Modules"; }
-    const char* section() const override { return ""; }  // flat list with the other modules
+    const char* section() const override { return "NFC"; }  // its own entry under Modules
     const char* icon() const override { return "device"; }
     uint32_t requiredCaps() const override { return hal::CapNfc; }
     uint16_t order() const override { return 120; }

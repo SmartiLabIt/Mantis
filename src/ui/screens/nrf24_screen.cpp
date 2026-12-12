@@ -26,10 +26,10 @@ uint16_t barColour(uint8_t level) {
 
 class Nrf24Screen : public Screen {
 public:
-    const char* title() const override { return "2.4 GHz"; }
-    const char* subtitle() const override { return "2.4 GHz band activity (nRF24)"; }
+    const char* title() const override { return "Scan"; }
+    const char* subtitle() const override { return "2.4 GHz band activity"; }
     const char* group() const override { return "Modules"; }
-    const char* section() const override { return ""; }  // flat list with the other modules
+    const char* section() const override { return "nRF24"; }  // the nRF24 module hub
     const char* icon() const override { return "monitor"; }
     uint32_t requiredCaps() const override { return hal::CapNrf24; }
     uint16_t order() const override { return 110; }
