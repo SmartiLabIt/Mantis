@@ -62,6 +62,13 @@ WriteResult writeDumpToTag(int& written, int& attempted, uint32_t timeoutMs);
 // many were written. NotClassic means it is not an NTAG/Ultralight (only those are formatted here).
 WriteResult formatTag(int& pages, uint32_t timeoutMs);
 
+// NTAG password protection (NTAG213/215/216). setNtagPassword protects the data pages with `pwd` (4
+// bytes); removeNtagPassword clears the protection, authenticating with `pwd` first (so it must be the
+// current password). NotClassic = not a recognised NTAG; Empty = the write was refused (e.g. a wrong
+// password, or the tag is already protected with another one). The PACK is set to 00 00.
+WriteResult setNtagPassword(const uint8_t pwd[4], uint32_t timeoutMs);
+WriteResult removeNtagPassword(const uint8_t pwd[4], uint32_t timeoutMs);
+
 // The bytes of the last dump, for the on-screen hex/ASCII view. dumpData() is valid for dumpLen()
 // bytes; dumpLen() is 0 until the first dump of the session. dumpIsClassic() marks a 16-byte-block
 // (MIFARE Classic) layout, so the view can label sectors and the key trailer.

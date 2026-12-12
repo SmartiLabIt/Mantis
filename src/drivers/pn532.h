@@ -49,6 +49,10 @@ bool mifareWrite(uint8_t block, const uint8_t data[16]);
 // page). Used to write an NDEF message page by page.
 bool ntagWrite(uint8_t page, const uint8_t data[4]);
 
+// NTAG password authentication (PWD_AUTH, 0x1B): true if `pwd` (4 bytes) is correct. The target stays
+// authenticated for the following reads/writes, so a password-protected tag can be reconfigured.
+bool pwdAuth(const uint8_t pwd[4]);
+
 // Act as an ISO14443A target (card) presenting `uid` to an external reader. Blocks up to timeoutMs
 // for a reader to activate us; true if one did. Best-effort: the PN532 presents only the UID (3 of its
 // bytes as NFCID1), with no MIFARE data or authentication, so it suits UID-only readers. After this
