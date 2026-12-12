@@ -25,6 +25,22 @@ bool g_lastLevel = true;  // the VS1838B OUT idles high, pulses low on an IR mar
 
 constexpr uint32_t kActivityMs = 400;
 
+// Raw capture: the edge interrupt records the microseconds between edges into g_raw; learn() then
+// drops the first entry (the idle gap before the signal) into g_cap as the mark/space list.
+constexpr int kMaxEdges = 400;
+volatile uint32_t g_raw[kMaxEdges];
+volatile int g_rawN = 0;
+volatile uint32_t g_lastEdge = 0;
+volatile bool g_recording = false;
+uint16_t g_cap[kMaxEdges];
+int g_capN = 0;
+
+void IRAM_ATTR edgeIsr() {
+    const uint32_t now = micros();
+    if (g_recording && g_rawN < kMaxEdges) g_raw[g_rawN++] = now - g_lastEdge;
+    g_lastEdge = now;
+}
+
 }  // namespace
 
 void begin() {
@@ -41,15 +57,67 @@ void begin() {
 }
 
 void poll() {
-    if (!g_begun) return;
-    const bool level = digitalRead(g_rx) != 0;  // high = idle, low = an IR mark
-    if (g_lastLevel && !level) {                 // falling edge: a new mark
+    if (!g_begun || g_recording) return;         // the ISR owns the pin while learning
+    const bool level = digitalRead(g_rx) != 0;   // high = idle, low = an IR mark
+    if (g_lastLevel && !level) {                  // falling edge: a new mark
         ++g_bursts;
         g_lastActivity = millis();
     } else if (!level) {
-        g_lastActivity = millis();               // still in a mark
+        g_lastActivity = millis();                // still in a mark
     }
     g_lastLevel = level;
+}
+
+int learn(uint32_t timeoutMs) {
+    if (!g_begun) return 0;
+    g_rawN = 0;
+    g_lastEdge = micros();
+    g_recording = true;
+    attachInterrupt(digitalPinToInterrupt(g_rx), edgeIsr, CHANGE);
+    const uint32_t start = millis();
+    while (g_rawN == 0 && millis() - start < timeoutMs) delay(1);  // wait for the signal to start
+    if (g_rawN > 0) {
+        // Signal started: wait until a long gap ends the frame (or the buffer fills).
+        while (millis() - start < timeoutMs + 400) {
+            if (g_rawN >= kMaxEdges - 1) break;
+            if (micros() - g_lastEdge > 15000u) break;  // 15 ms of idle = end of the signal
+            delay(2);
+        }
+    }
+    g_recording = false;
+    detachInterrupt(digitalPinToInterrupt(g_rx));
+    int n = g_rawN;
+    if (n > kMaxEdges) n = kMaxEdges;
+    g_capN = 0;
+    for (int i = 1; i < n; ++i) {  // drop [0], the idle gap before the first mark
+        uint32_t d = g_raw[i];
+        g_cap[g_capN++] = d > 65535u ? 65535u : static_cast<uint16_t>(d);
+    }
+    MLOGI("ir", "learned %d edges", g_capN);
+    return g_capN;
+}
+
+int captureLen() { return g_capN; }
+const uint16_t* captureData() { return g_cap; }
+
+void setCapture(const uint16_t* durations, int len) {
+    if (len > kMaxEdges) len = kMaxEdges;
+    for (int i = 0; i < len; ++i) g_cap[i] = durations[i];
+    g_capN = len < 0 ? 0 : len;
+}
+
+bool transmit() {
+    if (!g_begun || g_tx == hal::kNoPin || g_capN == 0) return false;
+    ledcAttach(g_tx, 38000, 8);          // 38 kHz carrier, 8-bit duty
+    for (int i = 0; i < g_capN; ++i) {
+        ledcWrite(g_tx, (i % 2) == 0 ? 128 : 0);  // even = mark (carrier on), odd = space (off)
+        const uint32_t t0 = micros();
+        while (micros() - t0 < g_cap[i]) { /* hold this mark/space */ }
+    }
+    ledcWrite(g_tx, 0);
+    ledcDetach(g_tx);
+    MLOGI("ir", "replayed %d edges", g_capN);
+    return true;
 }
 
 bool begun() { return g_begun; }
@@ -64,15 +132,27 @@ int8_t txPin() { return g_tx; }
 
 namespace {
 
-void cmdIr(int, const char* const[], Output& out, void*) {
+void cmdIr(int argc, const char* const argv[], Output& out, void*) {
     if (!ir::begun()) {
         out.println("  no IR pins on this board profile");
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "learn")) {
+        out.println("  point a remote at the receiver and press a button (4 s)...");
+        const int n = ir::learn(4000);
+        if (n > 0) out.printf("  captured %d edges\r\n", n);
+        else out.println("  nothing captured");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "send")) {
+        if (ir::captureLen() == 0) out.println("  nothing to send - 'ir learn' first");
+        else out.printf("  %s\r\n", ir::transmit() ? "sent" : "send failed");
+        return;
+    }
     out.printf("  IR receiver on GPIO %d, emitter on GPIO %d\r\n", ir::rxPin(), ir::txPin());
-    out.printf("  %s, %lu marks seen\r\n", ir::activity() ? "signal NOW" : "idle",
-               static_cast<unsigned long>(ir::bursts()));
-    out.println("  point a remote at the receiver to test the wiring");
+    out.printf("  %s, %lu marks seen, last capture %d edges\r\n", ir::activity() ? "signal NOW" : "idle",
+               static_cast<unsigned long>(ir::bursts()), ir::captureLen());
+    out.println("  'ir learn' to capture a button, 'ir send' to replay it");
 }
 
 class IrTool : public Tool {
@@ -84,7 +164,7 @@ public:
 
     void begin(CommandTable& commands) override {
         ir::begin();
-        commands.add({"ir", "", "Infrared remote: receiver activity (capture/replay coming)", cmdIr, this});
+        commands.add({"ir", "[learn | send]", "Infrared remote: learn a button and replay it", cmdIr, this});
     }
     void loop() override { ir::poll(); }
 };
