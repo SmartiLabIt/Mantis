@@ -27,20 +27,46 @@ uint8_t arduinoBus(hal::SpiHost host) {
 #endif
 }
 
+// Pulse the card back into SPI idle. An MCU reset with no card power-cycle (the whole debug session:
+// re-flashing, USB dropping) can leave the card hung mid-transaction, so it never answers CMD0 and the
+// mount fails with "Card Failed cmd 0x00" - which no amount of re-initialising the ESP's SPI host
+// clears, because the card itself is stuck. The SD spec's own wake-up applies here: with CS and DI
+// (MOSI) held high, send >= 74 clock pulses at ~100-400 kHz; the card drops to SPI idle and accepts
+// CMD0. This recovers a stuck card from software (an 'sd mount'), so a sealed device needs no opening.
+void kickCardIntoSpi(const hal::SdDef& sd) {
+    pinMode(sd.cs, OUTPUT);
+    digitalWrite(sd.cs, HIGH);     // CS high the whole time: no command, just clocks
+    pinMode(sd.bus.mosi, OUTPUT);
+    digitalWrite(sd.bus.mosi, HIGH);  // DI high (idle level) during the wake-up clocks
+    pinMode(sd.bus.sck, OUTPUT);
+    digitalWrite(sd.bus.sck, LOW);
+    for (int i = 0; i < 200; ++i) {   // >= 74; 200 for a solid margin, ~125 kHz
+        digitalWrite(sd.bus.sck, HIGH);
+        delayMicroseconds(3);
+        digitalWrite(sd.bus.sck, LOW);
+        delayMicroseconds(3);
+    }
+}
+
 }  // namespace
 
 bool mount() {
     if (g_mounted) return true;
     const hal::SdDef& sd = hal::board().sd;
     if (sd.cs == hal::kNoPin) return false;
-    // Try twice. A failed SD.begin (common right after a reset, or when the shared SPI bus was left
-    // dirty by the Ethernet/W5500 path) leaves the sdspi device and the SPI host half-initialised, so
-    // the second try rebuilds both from scratch instead of reusing the stuck bus.
-    for (int attempt = 0; attempt < 2 && !g_mounted; ++attempt) {
-        if (g_spi == nullptr) {
-            g_spi = new SPIClass(arduinoBus(sd.bus.host));
-            g_spi->begin(sd.bus.sck, sd.bus.miso, sd.bus.mosi, sd.cs);
+    // Three tries. A failed SD.begin (right after a reset, or when the shared SPI bus was left dirty by
+    // the Ethernet/W5500 path) leaves the sdspi device and the SPI host half-initialised, so each retry
+    // rebuilds both from scratch. Before each try the card is pulsed back into SPI idle, so a card left
+    // stuck by a reset (no power-cycle) recovers without opening the case.
+    for (int attempt = 0; attempt < 3 && !g_mounted; ++attempt) {
+        if (g_spi != nullptr) {  // tear any half-initialised bus down before the wake-up pulses
+            g_spi->end();
+            delete g_spi;
+            g_spi = nullptr;
         }
+        kickCardIntoSpi(sd);
+        g_spi = new SPIClass(arduinoBus(sd.bus.host));
+        g_spi->begin(sd.bus.sck, sd.bus.miso, sd.bus.mosi, sd.cs);
         g_mounted = SD.begin(sd.cs, *g_spi, sd.spiHz, "/sd", 5, false);
         if (!g_mounted) {
             SD.end();
