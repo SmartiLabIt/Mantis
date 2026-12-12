@@ -40,6 +40,7 @@ bool transmit();
 
 // Set the capture from outside (a signal loaded from the SD library), so transmit() sends it.
 void setCapture(const uint16_t* durations, int len);
+void clearCapture();  // drop the current capture (nothing left to send), e.g. to learn another button
 
 // Save the current capture to a file in /mantis/ir (fills path); load one back into the capture so it
 // can be replayed. The file is a small text format (frequency + the raw mark/space list). False if

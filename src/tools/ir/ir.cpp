@@ -195,6 +195,8 @@ void setCapture(const uint16_t* durations, int len) {
     g_capN = len < 0 ? 0 : len;
 }
 
+void clearCapture() { g_capN = 0; }
+
 // Write the current capture to an already-built path. The file carries the chosen name, the carrier
 // frequency and the raw mark/space list.
 bool writeCaptureFile(const char* path, const char* name) {
@@ -237,56 +239,131 @@ bool loadCapture(const char* path) {
     if (!sdcard::mounted()) return false;
     File f = SD.open(path, FILE_READ);
     if (!f) return false;
-    // Find the "raw:" line and parse the space-separated microsecond durations.
-    char line[700];
-    bool got = false;
-    int li = 0;
-    while (f.available() && !got) {
+    // Scan for the "raw:" line, then parse its space-separated microsecond values straight from the
+    // stream - no whole-line buffer, so a long capture (e.g. an air-conditioner remote) cannot overflow
+    // one and be dropped.
+    g_capN = 0;
+    bool lineStart = true, inRaw = false, inNum = false;
+    int pfx = 0;  // how many of "raw" have matched at the current line start
+    unsigned v = 0;
+    while (f.available()) {
         const char c = static_cast<char>(f.read());
-        if (c == '\n' || c == '\r') {
-            line[li] = '\0';
-            if (li > 4 && (line[0] == 'r' || line[0] == 'R') && line[1] == 'a') got = true;  // "raw:"
-            else li = 0;
-        } else if (li < static_cast<int>(sizeof(line)) - 1) {
-            line[li++] = c;
-        } else {
-            li = 0;  // over-long line: skip it
+        if (c == '\n' || c == '\r') {  // end of a line
+            if (inRaw) break;          // the raw line's numbers are all read
+            lineStart = true;
+            pfx = 0;
+            continue;
+        }
+        if (!inRaw) {
+            if (lineStart) {
+                const char want[3] = {'r', 'a', 'w'};
+                if (pfx < 3 && (c == want[pfx] || (pfx == 0 && c == 'R'))) {
+                    if (++pfx == 3) inRaw = true;  // matched "raw"; the numbers follow on this line
+                } else {
+                    lineStart = false;  // not the raw line; wait for the next newline
+                }
+            }
+            continue;
+        }
+        if (c >= '0' && c <= '9') {  // inside the raw line: collect each number
+            v = v * 10 + static_cast<unsigned>(c - '0');
+            inNum = true;
+        } else if (inNum) {
+            if (g_capN < kMaxEdges) g_cap[g_capN++] = v > 65535u ? 65535u : static_cast<uint16_t>(v);
+            v = 0;
+            inNum = false;
         }
     }
+    if (inNum && g_capN < kMaxEdges) g_cap[g_capN++] = v > 65535u ? 65535u : static_cast<uint16_t>(v);
     f.close();
-    if (!got) return false;
-    const char* p = line + 3;  // past "raw"
-    g_capN = 0;
-    while (*p != '\0' && g_capN < kMaxEdges) {
-        while (*p == ' ' || *p == ':' ) ++p;
-        if (*p < '0' || *p > '9') { if (*p) ++p; continue; }
-        unsigned v = 0;
-        while (*p >= '0' && *p <= '9') v = v * 10 + static_cast<unsigned>(*p++ - '0');
-        g_cap[g_capN++] = v > 65535u ? 65535u : static_cast<uint16_t>(v);
-    }
     MLOGI("ir", "loaded %d edges from %s", g_capN, path);
     return g_capN > 0;
 }
+
+// Transmit through the RMT peripheral, not LEDC. RMT is the ESP32's dedicated IR transmitter: it emits
+// the whole mark/space list with a hardware-generated carrier, so a mid-frame task switch cannot break
+// the timing, and it does not share the LEDC blocks the display backlight (LovyanGFX Light_PWM) holds -
+// sharing LEDC with the backlight is what left only the first replay working.
+bool g_rmtReady = false;
+uint32_t g_rmtHz = 0;
+
+static bool rmtEnsure(uint32_t hz) {
+    if (!g_rmtReady) {
+        const bool ok = rmtInit(g_tx, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 1000000);  // 1 MHz => 1 us/tick
+        MLOGI("ir", "rmtInit(gpio %d) = %d", g_tx, ok ? 1 : 0);
+        if (!ok) return false;
+        g_rmtReady = true;
+        g_rmtHz = 0;
+    }
+    if (hz != g_rmtHz) {
+        rmtSetCarrier(g_tx, true, true, hz, 33);  // carrier on the marks (high level), ~1/3 duty
+        g_rmtHz = hz;
+    }
+    return true;
+}
+
+void txReset() { g_rmtReady = false; }  // re-init RMT after a manual steady-drive diagnostic
 
 // Send a raw mark/space list (microseconds) modulated at a given carrier: even indices are marks
 // (carrier on), odd indices are spaces (off). Blocks for the length of the signal.
 static void transmitRaw(const uint16_t* d, int n, uint32_t hz) {
     if (g_tx == hal::kNoPin || n <= 0) return;
-    ledcAttach(g_tx, hz, 8);  // carrier, 8-bit duty
-    for (int i = 0; i < n; ++i) {
-        ledcWrite(g_tx, (i % 2) == 0 ? 128 : 0);  // even = mark (carrier on), odd = space (off)
-        const uint32_t t0 = micros();
-        while (micros() - t0 < d[i]) { /* hold this mark/space */ }
+    if (!rmtEnsure(hz)) return;
+    static rmt_data_t sym[kMaxEdges / 2 + 2];
+    int s = 0;
+    for (int i = 0; i < n && s < static_cast<int>(sizeof(sym) / sizeof(sym[0])); i += 2) {
+        uint32_t mark = d[i];
+        uint32_t space = (i + 1 < n) ? d[i + 1] : 1u;  // a trailing lone mark gets a 1 us tail
+        if (mark > 32767u) mark = 32767u;              // an RMT duration is 15-bit (<= 32767 ticks)
+        if (space > 32767u) space = 32767u;
+        sym[s].duration0 = mark;
+        sym[s].level0 = 1;  // mark: carrier on
+        sym[s].duration1 = space;
+        sym[s].level1 = 0;  // space: off
+        ++s;
     }
-    ledcWrite(g_tx, 0);
-    ledcDetach(g_tx);
+    rmtWrite(g_tx, sym, s, 1000);  // blocking, up to 1 s (our frames are tens of ms)
+}
+
+// Replay the current capture several times at a chosen carrier. A real remote press sends the frame
+// 3-5 times (the user counted the flashes), and many devices ignore a single frame.
+void replayAt(uint32_t hz) {
+    constexpr int kRepeats = 5;
+    for (int rep = 0; rep < kRepeats; ++rep) {
+        transmitRaw(g_cap, g_capN, hz);
+        if (rep < kRepeats - 1) delay(45);  // inter-frame gap, as between a remote's repeats
+    }
 }
 
 bool transmit() {
     if (!g_begun || g_tx == hal::kNoPin || g_capN == 0) return false;
-    transmitRaw(g_cap, g_capN, 38000);  // learned/loaded signals are captured at 38 kHz
-    MLOGI("ir", "replayed %d edges", g_capN);
+    replayAt(38000);  // learned/loaded signals are captured at 38 kHz
+    MLOGI("ir", "replayed %d edges x5", g_capN);
     return true;
+}
+
+bool transmitAt(uint32_t hz) {  // replay at a given carrier, to find a non-38 kHz device's frequency
+    if (!g_begun || g_tx == hal::kNoPin || g_capN == 0) return false;
+    replayAt(hz);
+    MLOGI("ir", "replayed %d edges x5 at %u Hz", g_capN, static_cast<unsigned>(hz));
+    return true;
+}
+
+// Self-test of the carrier: replay the capture while the on-board 38 kHz receiver watches. The receiver
+// demodulates only ~38 kHz, so if it counts edges during the transmit, a real carrier is leaving the
+// emitter (point the emitter at the receiver). Zero edges with the emitter aimed at it = the carrier is
+// not being generated (the LED is on steadily during marks, which no demodulating receiver reacts to).
+volatile uint32_t g_lb = 0;
+void IRAM_ATTR lbIsr() { ++g_lb; }
+
+uint32_t loopbackTest() {
+    if (!g_begun || g_rx == hal::kNoPin || g_capN == 0) return 0;
+    g_lb = 0;
+    attachInterrupt(digitalPinToInterrupt(g_rx), lbIsr, CHANGE);
+    transmit();
+    delay(60);
+    detachInterrupt(digitalPinToInterrupt(g_rx));
+    return g_lb;
 }
 
 int powerOffSweep() {
@@ -349,6 +426,54 @@ void cmdIr(int argc, const char* const argv[], Output& out, void*) {
         out.printf("  sweeping %d power codes...\r\n", ir::powerOffCodes());
         const int n = ir::powerOffSweep();
         out.printf("  sent %d codes\r\n", n);
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "hi")) {  // drive the emitter steadily on (camera check)
+        const int pin = ir::txPin();
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, HIGH);
+        ir::txReset();  // the next 'ir send' must re-init RMT after this manual drive
+        out.printf("  TX (GPIO %d) held HIGH - LED should glow steadily on a phone camera\r\n", pin);
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "lo")) {  // emitter off
+        const int pin = ir::txPin();
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+        ir::txReset();
+        out.printf("  TX (GPIO %d) held LOW\r\n", pin);
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "dump")) {  // print the raw capture, to check save/load
+        const int n = ir::captureLen();
+        const uint16_t* d = ir::captureData();
+        out.printf("  %d edges:", n);
+        for (int i = 0; i < n; ++i) out.printf(" %u", static_cast<unsigned>(d[i]));
+        out.println("");
+        return;
+    }
+    if (argc >= 3 && equalsIgnoreCase(argv[1], "sendf")) {  // replay at a chosen carrier (find the Hz)
+        if (ir::captureLen() == 0) { out.println("  nothing to send - learn or load first"); return; }
+        const uint32_t hz = static_cast<uint32_t>(atoi(argv[2]));
+        if (hz < 20000 || hz > 60000) { out.println("  give a carrier 20000-60000 (e.g. 36000)"); return; }
+        out.printf("  sending at %u Hz (x5)...\r\n", static_cast<unsigned>(hz));
+        out.printf("  %s\r\n", ir::transmitAt(hz) ? "sent" : "send failed");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "loop")) {  // carrier self-test via the on-board receiver
+        if (ir::captureLen() == 0) { out.println("  nothing loaded - 'ir mock' or 'ir learn' first"); return; }
+        out.println("  aim the emitter at the receiver; transmitting...");
+        const uint32_t n = ir::loopbackTest();
+        out.printf("  receiver saw %lu edges during TX  (0 with emitter aimed = NO 38 kHz carrier)\r\n",
+                   static_cast<unsigned long>(n));
+        return;
+    }
+    if (argc >= 3 && equalsIgnoreCase(argv[1], "save")) {  // save the capture to SD (diagnoses save path)
+        if (ir::captureLen() == 0) { out.println("  nothing to save - 'ir learn' or 'ir mock' first"); return; }
+        if (!sdcard::mounted()) { out.println("  no SD mounted - 'sd mount' first"); return; }
+        char path[64];
+        if (ir::saveCaptureAs(argv[2], path, sizeof(path))) out.printf("  saved to %s\r\n", path);
+        else out.println("  save FAILED (SD write error)");
         return;
     }
     out.printf("  IR receiver on GPIO %d, emitter on GPIO %d\r\n", ir::rxPin(), ir::txPin());
