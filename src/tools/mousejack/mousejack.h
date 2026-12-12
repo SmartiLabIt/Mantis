@@ -29,6 +29,14 @@ uint8_t channel();               // the channel currently listened on
 
 const Registry& registry();      // the dongles seen
 
+// Packet capture (the sniffer). When capturing is on, each validated packet is handed to the sink set
+// by the link layer, which streams it to the master's SD card. On the C5 the link sets the sink and
+// toggles capturing on a master command; the master writes the packets to /mantis/nrf24.
+using PacketSink = void (*)(const uint8_t* buf, uint8_t channel, uint8_t payloadLen);
+void setPacketSink(PacketSink sink);
+void setCapturing(bool on);
+bool capturing();
+
 // MouseJack keystroke injection: transmit `text` as HID keyboard frames to the dongle at `addr` on
 // `channel`. Works only on receivers that accept unencrypted keystrokes (the classic MouseJack flaw:
 // many Logitech Unifying and some others). Best-effort, blind (no ack). On the master this forwards to

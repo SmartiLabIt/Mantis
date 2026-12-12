@@ -63,6 +63,7 @@ enum Type : uint8_t {
     MitmSnap = 0x57,     // slave -> master, mitm snapshot: running(1) victimIp[4] victimMac[6] gwIp[4] gwMac[6] toGw(4) toHost(4)
     Nrf24Snap = 0x58,    // slave -> master, 2.4 GHz scanner snapshot: present(1) sweeps(4) level[126]
     MouseSnap = 0x59,    // slave -> master, Mousejack snapshot: present(1) channel(1) n(1) [addr[5] ch packets(2) maxLen]*n
+    MouseCapture = 0x5A, // slave -> master, one captured nRF24 packet: channel(1) payloadLen(1) raw[32]
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.

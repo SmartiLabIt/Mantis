@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "hal/hal.h"
+#include "tools/link/link.h"  // the capture streams from the C5 to this board's SD
 #include "tools/mousejack/mousejack.h"
 #include "ui/draw.h"
 #include "ui/keyboard.h"
@@ -39,7 +40,10 @@ public:
         messageAt_ = 0;
         mousejack::start();
     }
-    void leave() override { mousejack::stop(); }
+    void leave() override {
+        if (c5::mousejackCapturing()) c5::mousejackCaptureStop();  // close the SD file
+        mousejack::stop();
+    }
 
     bool update() override {
         if (typing_) return false;  // static; redraws on tap
@@ -68,10 +72,14 @@ public:
 
         const mousejack::Registry& r = mousejack::registry();
 
-        char head[28];
-        snprintf(head, sizeof(head), "ch %u  -  %d found", mousejack::channel(), r.count());
+        char head[40];
+        if (c5::mousejackCapturing())
+            snprintf(head, sizeof(head), "REC %lu  ch %u", static_cast<unsigned long>(c5::mousejackCaptureCount()),
+                     mousejack::channel());
+        else
+            snprintf(head, sizeof(head), "ch %u  -  %d found", mousejack::channel(), r.count());
         g.setFont(theme::kFontSmall);
-        g.setTextColor(theme::kTextDim);
+        g.setTextColor(c5::mousejackCapturing() ? theme::kError : theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_right);
         g.drawString(head, static_cast<int16_t>(a.x + a.w - 12), static_cast<int16_t>(a.y + 12));
 
@@ -114,8 +122,9 @@ public:
                          static_cast<int16_t>(a.w - 24));
         }
 
-        // Inject button: enabled once a dongle is selected.
-        draw::button(g, injectButton(a), "Inject keystrokes", sel_ >= 0);
+        // Footer: Inject (needs a selected dongle) and Capture/Stop (streams packets to the SD).
+        draw::button(g, injectButton(a), "Inject", sel_ >= 0);
+        draw::button(g, captureButton(a), c5::mousejackCapturing() ? "Stop REC" : "Capture");
     }
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
@@ -126,6 +135,21 @@ public:
                 kb_.open("Keystrokes to inject", "", 48);
                 typing_ = true;
             }
+            return true;
+        }
+        if (captureButton(a).contains(x, y)) {  // toggle packet capture to the SD
+            if (c5::mousejackCapturing()) {
+                c5::mousejackCaptureStop();
+                const char* name = strrchr(c5::mousejackCaptureFile(), '/');
+                snprintf(message_, sizeof(message_), "Saved %lu pkts to %s",
+                         static_cast<unsigned long>(c5::mousejackCaptureCount()),
+                         name ? name + 1 : c5::mousejackCaptureFile());
+            } else if (!c5::mousejackCaptureStart()) {
+                snprintf(message_, sizeof(message_), "No SD card to capture to.");
+            } else {
+                snprintf(message_, sizeof(message_), "Capturing to /mantis/nrf24 ...");
+            }
+            messageAt_ = millis();
             return true;
         }
         // A tap on a device row selects it.
@@ -141,7 +165,11 @@ public:
 
 private:
     Rect injectButton(const Rect& a) const {
-        return {12, static_cast<int16_t>(a.y + a.h - 44), static_cast<int16_t>(a.w - 24), 38};
+        return {12, static_cast<int16_t>(a.y + a.h - 44), static_cast<int16_t>((a.w - 30) / 2), 38};
+    }
+    Rect captureButton(const Rect& a) const {
+        const int16_t w = static_cast<int16_t>((a.w - 30) / 2);
+        return {static_cast<int16_t>(a.w - 12 - w), static_cast<int16_t>(a.y + a.h - 44), w, 38};
     }
 
     bool tapTyping(int16_t x, int16_t y, const Rect& a) {
