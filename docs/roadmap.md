@@ -105,7 +105,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 
 | Tool | Status |
 |------|--------|
-| Receiver activity indicator (module wired, GPIO 3 / 46) | done |
+| Receiver activity indicator (module wired, GPIO 3 / 47) | done |
 | Learn a remote button (raw capture), replay it, save to SD and reload from a library | done |
 | Universal TV power-off sweep; protocol decode to name a signal | next |
 

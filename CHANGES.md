@@ -282,7 +282,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - On-screen keyboard (`src/ui/keyboard`): a touch QWERTY with a letter/symbol toggle, shift, a hex
   keypad mode and an optional password mask, so text is typed on the device with no console. Optional
   navigation-joystick support (`Screen::buttons`), shown only when the keys are wired. The Back arrow
-  steps back through a screen's sub-views instead of jumping to the menu.
+  steps back through a screen's sub-views instead of jumping to the menu. The rows are capped in height
+  and each key's touch area reaches into the gaps around it, so the keys are no longer too tall and the
+  spacing between them is not a dead zone on a resistive panel.
 - Each module is its own entry under **Modules**; the nRF24 tools group under an **nRF24** hub. Each
   tool saves its files in its own `/mantis/<tool>` folder.
 - NFC (PN532 on the S3's I2C bus, optional RSTPDN reset on GPIO 45): read and identify a tag; dump to
@@ -294,7 +296,15 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   Mousejack tool adds **keystroke injection** into a vulnerable dongle (MouseJack) and **packet
   capture** streamed to the S3's SD card.
 - Infrared module on the S3 (a 3-pin 38 kHz demodulating IR receiver on GPIO 3; a 940 nm LED on GPIO 47
-  driven through a 2N2222 transistor off 5 V, for ~10 m range): a live receiver-activity indicator;
-  **learn** a remote button as a raw capture and **send** it back; **save** a signal under a typed name
-  and **load** it from the SD library (`/mantis/ir`); and a **universal power-off** sweep (TV-B-Gone
-  style) covering common TV brands (NEC, Samsung, Sony SIRC and RC5).
+  driven through a 2N2222 transistor off 5 V, for ~10 m range): a status card with a live
+  receiver-activity indicator and the loaded signal kept on screen (name and size); **learn** a remote
+  button as a raw capture and **send** it back; **save** a signal under a typed name, **load** it from
+  the SD library (`/mantis/ir`) and **clear** it to capture another; and a **universal power-off** sweep
+  (TV-B-Gone style) covering common TV brands (NEC, Samsung, Sony SIRC and RC5). The carrier is generated
+  by the RMT peripheral (not LEDC, which the display backlight uses), so the whole mark/space list is
+  emitted with hardware timing a task switch cannot distort; each send repeats the frame five times, as a
+  remote does on a key press. Bench diagnostics on the `ir` command: `dump`, `sendf <hz>`, `loop` (carrier
+  self-test through the on-board receiver), `hi`/`lo` and `mock`.
+- SD card recovery: after an MCU reset with no power cycle a card could stay stuck ("Card Failed cmd
+  0x00"); each mount now first pulses the clock with the card selected (the SD power-up sequence) and
+  retries, so a card stuck only by a reset comes back without reinserting it.
