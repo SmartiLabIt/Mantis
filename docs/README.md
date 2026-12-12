@@ -28,6 +28,11 @@ The external parts Mantis supports or will support, how to wire them and what th
 | 2.8" SPI display with touch and SD slot | [hardware/display-2.8-spi.md](hardware/display-2.8-spi.md) |
 | DS3231 real-time clock | [hardware/rtc-ds3231.md](hardware/rtc-ds3231.md) |
 | Battery and battery level | [hardware/battery.md](hardware/battery.md) |
+| PN532 NFC reader (13.56 MHz, I2C) | [tools/nfc.md](tools/nfc.md#wiring) |
+| nRF24L01+ (2.4 GHz, SPI, on the C5) | [tools/nrf24.md](tools/nrf24.md) |
+| GPS NEO-6M (UART) | [tools/gps.md](tools/gps.md) |
+
+The complete pin-by-pin wiring of both boards is in [hardware/wiring.md](hardware/wiring.md).
 
 ## Tools
 
