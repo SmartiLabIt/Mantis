@@ -106,7 +106,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 | Tool | Status |
 |------|--------|
 | Receiver activity indicator (module wired, GPIO 3 / 46) | done |
-| Infrared receive (learn) and replay a remote | next |
+| Learn a remote button (raw capture), replay it, save to SD and reload from a library | done |
+| Universal TV power-off sweep; protocol decode to name a signal | next |
 
 ## Wired network with a W5500 (module on hand) — nobody else on ESP32 does this
 
