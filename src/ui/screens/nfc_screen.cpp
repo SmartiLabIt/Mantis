@@ -63,6 +63,13 @@ int g_fmtPages = 0;
 nfc::WriteResult g_fmtResult = nfc::WriteResult::NoTag;
 void formatJob() { g_fmtResult = nfc::formatTag(g_fmtPages, 4000); }
 
+uint8_t g_pwd[4] = {};
+bool g_pwdSet = true;  // true = set a password, false = remove it
+nfc::WriteResult g_pwdResult = nfc::WriteResult::NoTag;
+void pwdJob() {
+    g_pwdResult = g_pwdSet ? nfc::setNtagPassword(g_pwd, 4000) : nfc::removeNtagPassword(g_pwd, 4000);
+}
+
 class NfcScreen : public Screen {
 public:
     const char* title() const override { return "NFC"; }
@@ -75,9 +82,9 @@ public:
 
     void enter() override {
         messageAt_ = 0;
-        dumping_ = cloning_ = emulating_ = writing_ = writingDump_ = formatting_ = false;
-        viewing_ = writeMenu_ = typing_ = picking_ = confirmFmt_ = false;
-        editingByte_ = editingKey_ = reviewAfterDump_ = false;
+        dumping_ = cloning_ = emulating_ = writing_ = writingDump_ = formatting_ = pwdWriting_ = false;
+        viewing_ = writeMenu_ = typing_ = picking_ = confirmFmt_ = secMenu_ = false;
+        editingByte_ = editingKey_ = reviewAfterDump_ = pwdEntry_ = false;
         offset_ = 0;
         viewSel_ = 0;
         nfc::start();
@@ -88,12 +95,13 @@ public:
     }
 
     bool update() override {
-        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) {
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_ || pwdWriting_) {
             if (worker::consumeDone()) {
                 const bool wasClone = cloning_, wasWrite = writing_, wasWd = writingDump_, wasFmt = formatting_;
-                const bool wasDump = dumping_;
-                dumping_ = cloning_ = writing_ = writingDump_ = formatting_ = false;
-                if (wasFmt) buildFormatMessage();
+                const bool wasDump = dumping_, wasPwd = pwdWriting_;
+                dumping_ = cloning_ = writing_ = writingDump_ = formatting_ = pwdWriting_ = false;
+                if (wasPwd) buildPwdMessage();
+                else if (wasFmt) buildFormatMessage();
                 else if (wasWd) buildWriteDumpMessage();
                 else if (wasWrite) buildNdefMessage();
                 else if (wasClone) buildCloneMessage();
@@ -107,7 +115,7 @@ public:
             return true;
         }
         if (emulating_) return true;  // keep the spinner animating and the read count fresh
-        if (viewing_ || writeMenu_ || typing_ || picking_ || confirmFmt_) return false;  // static; on tap
+        if (viewing_ || writeMenu_ || typing_ || picking_ || confirmFmt_ || secMenu_) return false;
         const uint32_t now = millis();
         if (now - lastDraw_ < 250) return false;
         lastDraw_ = now;
@@ -127,12 +135,13 @@ public:
                           a.x + 12, static_cast<int16_t>(a.y + 40), static_cast<int16_t>(a.w - 24), 18);
             return;
         }
-        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) {
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_ || pwdWriting_) {
             draw::spinner(g, a.x + a.w / 2, a.y + a.h / 2 - 18, 14, theme::kAccent);
             g.setFont(theme::kFontText);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
-            const char* l = formatting_    ? "Formatting..."
+            const char* l = pwdWriting_    ? "Password..."
+                            : formatting_  ? "Formatting..."
                             : writingDump_ ? "Writing dump..."
                             : writing_     ? "Writing NDEF..."
                             : cloning_     ? "Writing to card..."
@@ -145,6 +154,7 @@ public:
         }
         if (emulating_) { drawEmulating(g, a); return; }
         if (confirmFmt_) { drawConfirmFmt(g, a); return; }
+        if (secMenu_) { drawSecMenu(g, a); return; }
         if (typing_) { kb_.draw(g, a); return; }
         if (picking_) { drawPicker(g, a); return; }
         if (writeMenu_) { drawWriteMenu(g, a); return; }
@@ -156,6 +166,7 @@ public:
         list_.place(a);
         if (emulating_) return tapEmulating(x, y, a);
         if (confirmFmt_) return tapConfirmFmt(x, y, a);
+        if (secMenu_) return tapSecMenu(x, y, a);
         if (typing_) return tapTyping(x, y, a);
         if (picking_) return tapPicker(x, y, a);
         if (writeMenu_) return tapWriteMenu(x, y, a);
@@ -169,10 +180,12 @@ public:
     bool back() override {
         if (emulating_) { stopEmulating(); return true; }
         if (confirmFmt_) { confirmFmt_ = false; writeMenu_ = true; return true; }
+        if (secMenu_) { secMenu_ = false; writeMenu_ = true; return true; }
         if (typing_) {
             typing_ = false;
             if (editingKey_) { editingKey_ = false; viewing_ = true; }
             else if (editingByte_) { editingByte_ = false; viewing_ = true; }
+            else if (pwdEntry_) { pwdEntry_ = false; secMenu_ = true; }
             else writeMenu_ = true;
             return true;
         }
@@ -185,10 +198,16 @@ public:
     // Joystick navigation: Up/Down move the selection, OK presses it, Back steps out of the current
     // sub-view (via back(), which on the base view lets the UI leave the screen). Mirrors the touch.
     bool buttons(uint8_t fired) override {
-        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_) return true;  // a job runs
+        if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_ || pwdWriting_) return true;
         if (fired & hal::BtnBack) return back();  // sub-view back, or false to leave the screen
         if (emulating_) {
             if (fired & hal::BtnOk) stopEmulating();  // OK or Back (above) stops emulating
+            return true;
+        }
+        if (secMenu_) {
+            if (fired & hal::BtnUp) secSel_ = (secSel_ + 2) % 3;
+            if (fired & hal::BtnDown) secSel_ = (secSel_ + 1) % 3;
+            if (fired & hal::BtnOk) activateSecMenu(secSel_);
             return true;
         }
         if (confirmFmt_) {
@@ -247,6 +266,20 @@ private:
         const Rect& h = list_.header();
         return {static_cast<int16_t>(a.x + 8 + kLabelW + c * kCellW),
                 static_cast<int16_t>(h.y + h.h + 4 + r * kRowH), kCellW, kRowH};
+    }
+
+    static uint32_t parseHex(const char* s) {
+        uint32_t v = 0;
+        for (const char* p = s; *p != '\0'; ++p) {
+            const char c = *p;
+            int d;
+            if (c >= '0' && c <= '9') d = c - '0';
+            else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+            else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+            else continue;
+            v = (v << 4) | static_cast<uint32_t>(d);
+        }
+        return v;
     }
 
     // Open the hex keypad to change one byte of the dump (then Write dump to tag persists it).
@@ -389,9 +422,9 @@ private:
 
     // ---- write submenu ------------------------------------------------------------------------
 
-    static constexpr int kMenuItems = 7;
+    static constexpr int kMenuItems = 8;
     Rect menuButton(const Rect& a, int i) const {
-        return {12, static_cast<int16_t>(a.y + 24 + i * 36), static_cast<int16_t>(a.w - 24), 30};
+        return {12, static_cast<int16_t>(a.y + 20 + i * 33), static_cast<int16_t>(a.w - 24), 28};
     }
     bool cloneReady() const { return nfc::dumpLen() > 0 && nfc::dumpIsClassic(); }
 
@@ -399,14 +432,15 @@ private:
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.drawString("Write to a tag", a.x + 12, a.y + 6);
+        g.drawString("Write to a tag", a.x + 12, a.y + 4);
         draw::button(g, menuButton(a, 0), "Clone to blank Classic", cloneReady());
         draw::button(g, menuButton(a, 1), "Write dump to tag", nfc::dumpLen() > 0);
         draw::button(g, menuButton(a, 2), "Write NDEF URL");
         draw::button(g, menuButton(a, 3), "Write NDEF text");
         draw::button(g, menuButton(a, 4), "Format / erase tag");
-        draw::button(g, menuButton(a, 5), "Load saved dump (SD)");
-        draw::button(g, menuButton(a, 6), "Back");
+        draw::button(g, menuButton(a, 5), "Password (NTAG)");
+        draw::button(g, menuButton(a, 6), "Load saved dump (SD)");
+        draw::button(g, menuButton(a, 7), "Back");
         if (navByButtons()) highlight(g, menuButton(a, menuSel_));
     }
 
@@ -440,13 +474,60 @@ private:
                 writeMenu_ = false;
                 confirmFmt_ = true;
                 break;
-            case 5:  // load a saved dump from the card
+            case 5:  // NTAG password: set / remove
+                writeMenu_ = false;
+                secMenu_ = true;
+                secSel_ = 0;
+                break;
+            case 6:  // load a saved dump from the card
                 openPicker();
                 break;
-            case 6:  // back
+            case 7:  // back
                 writeMenu_ = false;
                 break;
         }
+    }
+
+    // ---- NTAG password submenu ----------------------------------------------------------------
+
+    Rect secButton(const Rect& a, int i) const {
+        return {12, static_cast<int16_t>(a.y + 40 + i * 48), static_cast<int16_t>(a.w - 24), 40};
+    }
+
+    void drawSecMenu(Gfx& g, const Rect& a) {
+        g.setFont(theme::kFontBold);
+        g.setTextColor(theme::kText);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("NTAG password", a.x + 12, a.y + 8);
+        draw::button(g, secButton(a, 0), "Set password");
+        draw::button(g, secButton(a, 1), "Remove password");
+        draw::button(g, secButton(a, 2), "Back");
+        if (navByButtons()) highlight(g, secButton(a, secSel_));
+    }
+
+    void activateSecMenu(int i) {
+        if (i == 0 || i == 1) {
+            g_pwdSet = (i == 0);
+            pwdEntry_ = true;
+            kb_.open(g_pwdSet ? "New password (4 bytes hex)" : "Current password (4 bytes hex)", "", 8,
+                     false, true);
+            secMenu_ = false;
+            typing_ = true;
+        } else {
+            secMenu_ = false;
+            writeMenu_ = true;
+        }
+    }
+
+    bool tapSecMenu(int16_t x, int16_t y, const Rect& a) {
+        for (int i = 0; i < 3; ++i) {
+            if (secButton(a, i).contains(x, y)) {
+                secSel_ = i;
+                activateSecMenu(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     bool tapWriteMenu(int16_t x, int16_t y, const Rect& a) {
@@ -511,19 +592,19 @@ private:
             return;
         }
         if (editingByte_) {
-            if (kb_.length() > 0) {
-                int v = 0;
-                for (const char* p = kb_.text(); *p != '\0'; ++p) {
-                    v <<= 4;
-                    const char ch = *p;
-                    if (ch >= '0' && ch <= '9') v |= ch - '0';
-                    else if (ch >= 'A' && ch <= 'F') v |= ch - 'A' + 10;
-                    else if (ch >= 'a' && ch <= 'f') v |= ch - 'a' + 10;
-                }
-                nfc::dumpSetByte(editIdx_, static_cast<uint8_t>(v & 0xFF));
-            }
+            if (kb_.length() > 0) nfc::dumpSetByte(editIdx_, static_cast<uint8_t>(parseHex(kb_.text()) & 0xFF));
             editingByte_ = false;
             viewing_ = true;  // back to the hex view
+            return;
+        }
+        if (pwdEntry_) {
+            pwdEntry_ = false;
+            const uint32_t v = parseHex(kb_.text());  // 8 hex digits -> 4 bytes, big-endian
+            g_pwd[0] = static_cast<uint8_t>(v >> 24);
+            g_pwd[1] = static_cast<uint8_t>(v >> 16);
+            g_pwd[2] = static_cast<uint8_t>(v >> 8);
+            g_pwd[3] = static_cast<uint8_t>(v);
+            if (worker::start(&pwdJob)) pwdWriting_ = true;
             return;
         }
         if (kb_.length() == 0) return;  // nothing typed: just close
@@ -540,6 +621,7 @@ private:
                 typing_ = false;
                 if (editingKey_) { editingKey_ = false; viewing_ = true; }     // back to the hex view
                 else if (editingByte_) { editingByte_ = false; viewing_ = true; }
+                else if (pwdEntry_) { pwdEntry_ = false; secMenu_ = true; }     // back to the password menu
                 else writeMenu_ = true;                                        // back to the write menu
                 return true;
             case Keyboard::Result::Changed:
@@ -865,6 +947,24 @@ private:
         }
     }
 
+    void buildPwdMessage() {
+        switch (g_pwdResult) {
+            case nfc::WriteResult::NoTag:
+                snprintf(message_, sizeof(message_), "No tag - present an NTAG and try again.");
+                break;
+            case nfc::WriteResult::NotClassic:
+                snprintf(message_, sizeof(message_), "Not a password-capable NTAG (213/215/216).");
+                break;
+            case nfc::WriteResult::Empty:
+                snprintf(message_, sizeof(message_),
+                         g_pwdSet ? "Could not set it (already protected?)." : "Wrong password, or not protected.");
+                break;
+            case nfc::WriteResult::Done:
+                snprintf(message_, sizeof(message_), g_pwdSet ? "Password set on the tag." : "Password removed.");
+                break;
+        }
+    }
+
     void buildNdefMessage() {
         switch (g_ndefResult) {
             case nfc::WriteResult::Done:
@@ -903,6 +1003,10 @@ private:
     bool typing_ = false;
     bool picking_ = false;
     bool confirmFmt_ = false;
+    bool secMenu_ = false;      // NTAG password submenu
+    bool pwdEntry_ = false;     // the keyboard is entering a password
+    bool pwdWriting_ = false;   // a set/remove password job is running
+    int secSel_ = 0;            // password submenu selection (joystick)
     int offset_ = 0;
     int infoSel_ = 0;   // selected footer action (joystick), 0..3
     int menuSel_ = 0;   // selected write-menu option (joystick), 0..6

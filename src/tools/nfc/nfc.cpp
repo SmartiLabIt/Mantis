@@ -607,6 +607,81 @@ WriteResult formatTag(int& pages, uint32_t timeoutMs) {
     return WriteResult::Done;
 }
 
+namespace {
+
+// The NTAG config page base (CFG0) of the presented tag, from its CC (page 3, byte 2), or 0 if it is
+// not a recognised NTAG. PWD is at CFG0+2, PACK at CFG0+3.
+int ntagCfg0() {
+    uint8_t cc[16];
+    if (!pn532::read16(0, cc)) return 0;
+    switch (cc[14]) {  // page 3, byte 2
+        case 0x12: return 0x29;  // NTAG213
+        case 0x3E: return 0x83;  // NTAG215
+        case 0x6D: return 0xE3;  // NTAG216
+        default: return 0;
+    }
+}
+
+}  // namespace
+
+WriteResult setNtagPassword(const uint8_t pwd[4], uint32_t timeoutMs) {
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    const int cfg0 = (sak == 0x00) ? ntagCfg0() : 0;
+    if (cfg0 == 0) {
+        g_dumping = false;
+        return WriteResult::NotClassic;  // only recognised NTAGs have a password
+    }
+    uint8_t cfg[16];
+    if (!pn532::read16(static_cast<uint8_t>(cfg0), cfg)) {  // CFG0, CFG1, PWD, PACK
+        g_dumping = false;
+        return WriteResult::Empty;  // already protected and we have no password: cannot read config
+    }
+    const uint8_t pack[4] = {0, 0, 0, 0};
+    const uint8_t c0[4] = {cfg[0], cfg[1], cfg[2], 0x04};                       // AUTH0 = page 4
+    const uint8_t c1[4] = {static_cast<uint8_t>(cfg[4] | 0x80), cfg[5], cfg[6], cfg[7]};  // PROT = r+w
+    bool ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0 + 2), pwd);            // PWD
+    ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0 + 3), pack) && ok;          // PACK
+    ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0), c0) && ok;                // CFG0
+    ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0 + 1), c1) && ok;            // CFG1
+    g_dumping = false;
+    MLOGI("nfc", "set NTAG password (%s)", ok ? "ok" : "partial");
+    return ok ? WriteResult::Done : WriteResult::Empty;
+}
+
+WriteResult removeNtagPassword(const uint8_t pwd[4], uint32_t timeoutMs) {
+    g_dumping = true;
+    uint8_t uid[10], uidLen = 0, sak = 0;
+    uint16_t atqa = 0;
+    if (!pn532::readTargetA(uid, uidLen, sak, atqa, timeoutMs)) {
+        g_dumping = false;
+        return WriteResult::NoTag;
+    }
+    const int cfg0 = (sak == 0x00) ? ntagCfg0() : 0;
+    if (cfg0 == 0) {
+        g_dumping = false;
+        return WriteResult::NotClassic;
+    }
+    pn532::pwdAuth(pwd);  // authenticate if the tag is protected (harmless if it is not)
+    uint8_t cfg[16];
+    if (!pn532::read16(static_cast<uint8_t>(cfg0), cfg)) {  // wrong password -> cannot read the config
+        g_dumping = false;
+        return WriteResult::Empty;
+    }
+    const uint8_t c0[4] = {cfg[0], cfg[1], cfg[2], 0xFF};                        // AUTH0 = 0xFF: no pages
+    const uint8_t c1[4] = {static_cast<uint8_t>(cfg[4] & 0x7F), cfg[5], cfg[6], cfg[7]};  // PROT off
+    bool ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0), c0);
+    ok = pn532::ntagWrite(static_cast<uint8_t>(cfg0 + 1), c1) && ok;
+    g_dumping = false;
+    MLOGI("nfc", "removed NTAG password (%s)", ok ? "ok" : "failed");
+    return ok ? WriteResult::Done : WriteResult::Empty;
+}
+
 bool loadDump(const char* path, int& bytes) {
     bytes = 0;
     if (!sdcard::mounted()) return false;
@@ -884,6 +959,25 @@ void cmdNfc(int argc, const char* const argv[], Output& out, void*) {
         out.printf("  %d keys total (%d loaded from /mantis/nfc/keys.txt)\r\n", nfc::keyCount(), added);
         return;
     }
+    if (argc >= 3 && (equalsIgnoreCase(argv[1], "setpwd") || equalsIgnoreCase(argv[1], "rmpwd"))) {
+        unsigned b0, b1, b2, b3;
+        if (sscanf(argv[2], "%2x%2x%2x%2x", &b0, &b1, &b2, &b3) != 4) {
+            out.println("  password is 8 hex digits (4 bytes)");
+            return;
+        }
+        const uint8_t pwd[4] = {static_cast<uint8_t>(b0), static_cast<uint8_t>(b1),
+                                static_cast<uint8_t>(b2), static_cast<uint8_t>(b3)};
+        const bool set = equalsIgnoreCase(argv[1], "setpwd");
+        out.printf("  present an NTAG to %s its password (4 s)...\r\n", set ? "set" : "remove");
+        const nfc::WriteResult r = set ? nfc::setNtagPassword(pwd, 4000) : nfc::removeNtagPassword(pwd, 4000);
+        switch (r) {
+            case nfc::WriteResult::Done: out.printf("  %s\r\n", set ? "password set" : "password removed"); break;
+            case nfc::WriteResult::NoTag: out.println("  no tag"); break;
+            case nfc::WriteResult::NotClassic: out.println("  not a password-capable NTAG"); break;
+            case nfc::WriteResult::Empty: out.println("  refused (wrong password or already protected)"); break;
+        }
+        return;
+    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "ndef")) {
         out.println("  present an NTAG to read its NDEF (4 s)...");
         char text[128];
@@ -943,8 +1037,8 @@ public:
 
     void begin(CommandTable& commands) override {
         nfc::begin();
-        commands.add({"nfc", "[dump|clone|write|format|key|keys|ndef|url|text|emulate]",
-                      "Read / dump / clone / write / format / keys / NDEF / emulate a tag (PN532)", cmdNfc, this});
+        commands.add({"nfc", "[dump|clone|write|format|key|keys|setpwd|rmpwd|ndef|url|text|emulate]",
+                      "Read / write / clone / keys / password / NDEF / emulate a tag (PN532)", cmdNfc, this});
     }
     void loop() override { nfc::poll(); }
 };

@@ -82,9 +82,15 @@ It is best-effort and UID-only (see the notes).
 | Option | What it does |
 |--------|--------------|
 | Clone to blank Classic | Write the last dump onto a presented blank/magic MIFARE Classic |
+| Write dump to tag | Restore the current dump onto a presented tag (NTAG pages, or Classic data blocks with the dictionary) |
 | Write NDEF URL | Type a URL on the [on-screen keyboard](../ui.md#on-screen-keyboard), then write it to a presented NTAG |
 | Write NDEF text | Type free text and write it as an NDEF text record |
+| Format / erase tag | Erase an NTAG to an empty NDEF (confirmation; the lock/config pages are left alone) |
+| Password (NTAG) | Set or remove an NTAG213/215/216 password; removing one asks for the current password |
 | Load saved dump (SD) | Pick a `.bin` from /mantis/nfc back into memory, to View or re-Write it after a reboot |
+
+The hex **View** also edits: tap a byte to change it with a hex keypad (then Write dump to tag
+persists it), and on a Classic dump tap **+Key** to add a key and re-read.
 
 ## Files
 

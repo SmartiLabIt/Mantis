@@ -278,6 +278,13 @@ bool ntagWrite(uint8_t page, const uint8_t data[4]) {
     return dataExchange(req, sizeof(req), out, sizeof(out), ol);
 }
 
+bool pwdAuth(const uint8_t pwd[4]) {
+    uint8_t req[5] = {0x1B, pwd[0], pwd[1], pwd[2], pwd[3]};  // NTAG PWD_AUTH
+    uint8_t out[4];
+    uint8_t ol = 0;
+    return dataExchange(req, sizeof(req), out, sizeof(out), ol);  // ok (PACK returned) = correct password
+}
+
 namespace {
 
 // Build a TgInitAsTarget command presenting `uid` (three bytes as NFCID1) as a passive ISO14443A
