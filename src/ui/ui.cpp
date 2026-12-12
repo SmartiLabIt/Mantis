@@ -220,6 +220,7 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
     else if (strcmp(name, "Modules") == 0) { iconName = "locate"; colour = theme::kCyan; }
     else if (strcmp(name, "GPS") == 0) { iconName = "locate"; colour = theme::kCyan; }
+    else if (strcmp(name, "nRF24") == 0) { iconName = "monitor"; colour = theme::kCyan; }
     else if (strcmp(name, "2.4 GHz") == 0) { iconName = "monitor"; colour = theme::kCyan; }
     else if (strcmp(name, "Mousejack") == 0) { iconName = "device"; colour = theme::kCyan; }
     else if (strcmp(name, "Power") == 0) { iconName = "battery"; colour = theme::kError; }

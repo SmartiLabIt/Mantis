@@ -22,7 +22,7 @@ namespace {
 class ModulePlaceholder : public Screen {
 public:
     const char* group() const override { return "Modules"; }
-    const char* section() const override { return ""; }
+    const char* section() const override { return title(); }  // each module is its own entry under Modules
     uint32_t requiredCaps() const override { return 0; }  // listed even before the hardware is wired
 
     void draw(Gfx& g, const Rect& area) override {
