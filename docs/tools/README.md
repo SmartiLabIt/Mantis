@@ -52,8 +52,11 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 On boards with a display, each tool can also have a screen in the menu: see [ui.md](../ui.md).
 
 Most tools only **listen**. These **transmit**, for targeted, authorized testing of your own
-equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke injection), and the `nfc`
-tool when it writes, clones or emulates a tag. See [responsible use](../responsible-use.md).
+equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke injection), the `nfc`
+tool when it writes, clones or emulates a tag, and `ir` when it replays a remote or runs the TV
+power-off sweep. See [responsible use](../responsible-use.md).
 
-Tools planned for the next steps, each as its module is wired: sub-GHz record/replay with a CC1101
-(433 MHz), and LoRa (868 MHz, SX1262). Each one gets its page here when it is published.
+Next: sub-GHz record and replay of your own remotes with the CC1101 (433 MHz), wired on the C5 and
+in development; then LoRa (868 MHz, SX1262), whose pins are proposed in the
+[wiring map](../hardware/wiring.md#lora-core1262-868m-proposal). Each tool gets its page here when it
+is published.

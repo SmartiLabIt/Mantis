@@ -57,9 +57,14 @@ pio run -e esp32c5 -t upload --upload-port <C5 port>        # the Wi-Fi radio
 pio run -e esp32s3_nano -t upload --upload-port <S3 port>   # the brain / link master
 ```
 
-Link wiring: S3 TX GPIO 4 → C5 RX GPIO 23, S3 RX GPIO 2 ← C5 TX GPIO 24, common ground (115200
-baud, S3 master). See [the dual-radio architecture](architecture-dual-radio.md). Each board also
-runs on its own: a standalone S3 uses its own 2.4 GHz radio.
+Link wiring: S3 TX GPIO 4 → C5 RX GPIO 23, S3 RX GPIO 2 ← C5 TX GPIO 24, S3 GPIO 9 → C5 EN (reset
+and wake), each through 1 kΩ, and a common ground (115200 baud, S3 master). See
+[the dual-radio architecture](architecture-dual-radio.md) and the [wiring map](hardware/wiring.md).
+Each board also runs on its own: a standalone S3 uses its own 2.4 GHz radio.
+
+With the battery fitted and the shield on, you can plug a USB cable into either board to flash it:
+one SS34 diode per board keeps the USB supply and the battery supply apart
+([power](hardware/wiring.md#power)).
 
 ### If the upload does not start or the board looks dead after it
 

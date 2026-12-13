@@ -29,8 +29,8 @@ The menu has up to three levels:
 An interface with a single function skips the function level and shows its tools directly. A function
 with a **single tool** opens that tool directly too, so System lists System info, Battery and I2C bus
 as one-tap entries next to its Settings and Storage groups. The deauth tool is Wi-Fi → Attack →
-Deauth, the threat dashboard is Wi-Fi → Defense → Threats, the GPS and the planned radios are under
-Modules, and the Ethernet interface moves to the C5 as that board gains the W5500.
+Deauth, the threat dashboard is Wi-Fi → Defense → Threats, and the GPS and the other radio modules
+are under Modules. The Ethernet tools run on the C5, where the W5500 is, and the S3 shows them.
 
 - **Open**: tap an interface, then a function, then a tool.
 - **Back**: the green arrow at the top left goes up one level. In a screen with its own sub-views (a
@@ -147,6 +147,10 @@ touch (the on-screen keyboard and the NFC write flow do), and only if the screen
 press does Back fall through to leaving the screen. A screen shows a selection cursor (an accent
 frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
 - so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
+
+On the reference build a 5-way joystick is proposed on the S3: UP on GPIO 38, DOWN on 39, LEFT on 46,
+OK and RIGHT together on GPIO 0. These pins are not in the board profile yet: see the
+[wiring map](hardware/wiring.md#5-way-joystick-proposal).
 
 ## On-screen keyboard
 

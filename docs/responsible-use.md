@@ -1,9 +1,9 @@
 # Responsible use
 
-Mantis works with radio traffic. Most of what it does is listen; one tool, the deauth tool, also
-transmits. Some of this is legal only on your own networks, or with written permission, and a
-crime otherwise — and the difference does not depend on how easy the device makes it. Read this
-page before using the radio tools.
+Mantis works with radio traffic. Most of what it does is listen; a few tools also transmit. Some of
+this is legal only on your own networks and devices, or with written permission, and a crime
+otherwise — and the difference does not depend on how easy the device makes it. Read this page
+before using the radio tools.
 
 ## What Mantis does
 
@@ -19,6 +19,17 @@ deauthentication frames to one access point you name, to:
 
 This is the standard technique of a Wi-Fi security audit. It is aimed at **one** target that you
 have scanned, so you always know what you are pointing at.
+
+The other tools that transmit work the same way, on one target you choose:
+
+- the **ARP man-in-the-middle** ([arpmitm](tools/arpmitm.md)) relays the traffic of one host on a
+  wired network you own or may test, and heals the ARP caches when it stops;
+- **MouseJack injection** ([mousejack](tools/mousejack.md)) types keystrokes into one wireless
+  keyboard dongle you own;
+- the **NFC** tool ([nfc](tools/nfc.md)) writes, clones or emulates a tag, for your own tags and
+  cards;
+- the **infrared** tool ([ir](tools/ir.md)) replays a remote you learned and runs the TV power-off
+  sweep, for your own equipment.
 
 ## What Mantis does not do
 

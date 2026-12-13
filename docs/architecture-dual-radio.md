@@ -1,10 +1,11 @@
 # Dual-radio architecture
 
 Mantis runs on **two boards**: an ESP32-S3 as the brain and an ESP32-C5 as the Wi-Fi radio. The
-S3 drives the display, touch, SD card, GPS and the wired-network tools; the C5 holds the Wi-Fi
-radio (2.4 GHz **and** 5 GHz) and does all the Wi-Fi work, streaming its results back to the S3 over
-a link. A standalone S3, with no C5 attached, falls back to its own 2.4 GHz radio and still runs the
-Wi-Fi tools on the air it can reach.
+S3 drives the display, touch, SD card, GPS, NFC, infrared and real-time clock; the C5 holds the
+Wi-Fi radio (2.4 GHz **and** 5 GHz) and the SPI radio modules (W5500 Ethernet, nRF24, CC1101), does
+all the Wi-Fi and wired-network work, and streams its results back to the S3 over a link. A
+standalone S3, with no C5 attached, falls back to its own 2.4 GHz radio and still runs the Wi-Fi
+tools on the air it can reach. The complete wiring is in the [wiring map](hardware/wiring.md).
 
 Simultaneous use of both radios (attack while capturing, 2.4 and 5 GHz at once) and a single custom
 PCB are still ahead; see [What two radios will unlock](#what-two-radios-will-unlock).
@@ -13,8 +14,8 @@ PCB are still ahead; see [What two radios will unlock](#what-two-radios-will-unl
 
 | Board | Role |
 |-------|------|
-| **ESP32-S3** | The brain: display, touch, SD card, GPS, BLE, the wired-network tools, the user interface, 16 MB flash and 8 MB PSRAM. It is the **link master**, and the local 2.4 GHz radio when no C5 is attached. |
-| **ESP32-C5** | The Wi-Fi radio: **2.4 GHz and 5 GHz**. It runs the scans, the monitor, the attacks and the capture, and streams the results to the S3. It is the **link slave**. No PSRAM (~85 KB free heap), no SD card, no display. |
+| **ESP32-S3** | The brain: display, touch, SD card, GPS, NFC, infrared, real-time clock, battery level, BLE, the user interface, 16 MB flash and 8 MB PSRAM. It is the **link master**, and the local 2.4 GHz radio when no C5 is attached. |
+| **ESP32-C5** | The Wi-Fi radio: **2.4 GHz and 5 GHz**, plus the SPI radio modules on one shared bus (W5500 Ethernet, nRF24, CC1101; LoRa proposed). It runs the scans, the monitor, the attacks, the capture and the wired-network tools, and streams the results to the S3. It is the **link slave**. No PSRAM in use (~85 KB free heap), no SD card, no display. |
 
 ## The link
 
@@ -22,7 +23,9 @@ The two boards are joined by a **UART link only** — there is no inter-board SP
 master; the C5 answers.
 
 - **UART**, 115200 baud, S3 master. S3 side: UART2, TX GPIO 4 → C5 RX, RX GPIO 2 ← C5 TX. C5 side:
-  UART1, TX GPIO 24 → S3 RX, RX GPIO 23 ← S3 TX. Common ground. The framing (byte-stuffed frames
+  UART1, TX GPIO 24 → S3 RX, RX GPIO 23 ← S3 TX. A third wire, S3 GPIO 9 → C5 EN, resets and wakes
+  the C5. Each of the three wires has 1 kΩ in series, which protects a board that is off while the
+  other is on. Common ground from the battery shield. The framing (byte-stuffed frames
   with a CRC-8) lives in [`lib/MantisCore/src/mantis_link.h`](../lib/MantisCore/src/mantis_link.h),
   the link tool in [`src/tools/link/`](../src/tools/link/).
 - The C5 does the radio work on board (scan, count, detect, inject) and sends **results, not every

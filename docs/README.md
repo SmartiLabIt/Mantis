@@ -16,7 +16,7 @@
 | Board | Guide |
 |-------|-------|
 | ESP32-S3 Nano N16R8 (reference) | [boards/esp32s3-nano.md](boards/esp32s3-nano.md) |
-| ESP32-C5 mini boards | [boards/esp32c5.md](boards/esp32c5.md) |
+| ESP32-C5 (Waveshare ESP32-C5-WIFI6-KIT on the reference build) | [boards/esp32c5.md](boards/esp32c5.md) |
 
 ## Hardware modules
 

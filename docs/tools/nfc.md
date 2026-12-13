@@ -10,12 +10,14 @@ tags or barcode/magnetic-stripe cards - those are other technologies. Source: [`
 
 ## Wiring
 
-The PN532 is on the ESP32-S3's I2C bus (set the module's DIP switches to I2C), found at run time at
-address 0x24, so the capability turns on when it answers - the same way the DS3231 RTC is found.
+The PN532 is on the ESP32-S3's I2C bus (set the module's DIP switches to I2C: 1 = ON, 2 = OFF), found
+at run time at address 0x24, so the capability turns on when it answers - the same way the DS3231 RTC
+is found. SDA, SCL, VCC and GND come from the 4-pin I²C header; IRQ and RSTO from the 8-pin header,
+whose other pins stay free. Full wiring: [wiring map](../hardware/wiring.md#nfc-pn532-v3).
 
 | PN532 | S3 | Note |
 |-------|----|------|
-| VCC | 3V3 | |
+| VCC | 3V3-S3 | |
 | GND | GND | |
 | SDA | GPIO 41 | the shared I2C bus (with the RTC and its EEPROM) |
 | SCL | GPIO 42 | shared |

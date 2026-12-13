@@ -18,7 +18,7 @@ home and office networks today run on 5 GHz, invisible to the ESP32-S3.
 
 | | |
 |---|---|
-| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM** (~85 KB free heap) |
+| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM in use** (~85 KB free heap): the Waveshare module carries PSRAM (IO15), but the `esp32c5` environment targets the DevKitC-1 profile without it |
 | Radios | Wi-Fi 6 (802.11 ax) at 2.4 GHz and 5 GHz, Bluetooth LE 5 |
 | USB | USB Serial/JTAG of the chip |
 

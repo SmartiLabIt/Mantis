@@ -176,7 +176,7 @@ The nRF24 is on the C5; the S3 drives it over the link. The scanner also flags a
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `ir [learn \| send]` | S3 | Receiver activity; learn a remote button and replay it (save/library from the screen) | `ir learn` |
+| `ir [learn \| send \| off \| save <name> \| mock]` | S3 | Receiver activity; learn a remote button, replay it, save it to `/mantis/ir`; universal TV power-off; bench diagnostics in [ir](tools/ir.md) | `ir learn` |
 
 ## GPS
 
