@@ -8,7 +8,8 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > the S3 over the UART link. It drives no display and holds no SD card; a capture streams to the
 > S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP), and an
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
-> CC1101 and LoRa on the same bus are planned.
+> a CC1101 (433 MHz) is wired on the same bus, its tool in development, and the pins of a LoRa SX1262
+> are proposed. Full wiring: [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5
 
@@ -28,21 +29,29 @@ neither the RAM nor the 115200-baud link.
 
 | GPIO (IOxx) | Use |
 |-------------|-----|
-| 24 | Inter-board link **TX** → S3 RX (UART1, 115200, slave) |
-| 23 | Inter-board link **RX** ← S3 TX |
-| 9 | **SCK** — shared SPI clock (W5500 + nRF24) |
-| 8 | **MOSI** — shared (W5500 + nRF24) |
-| 1 | **MISO** — shared (W5500 + nRF24) |
+| 24 | Inter-board link **TX** → S3 RX (UART1, 115200, slave), 1 kΩ in series |
+| 23 | Inter-board link **RX** ← S3 TX, 1 kΩ in series |
+| EN | Reset / wake ← S3 GPIO 9 through 1 kΩ (also the LoRa RESET, proposal) |
+| 9 | **SCK** — SPI backbone (W5500, nRF24, CC1101, LoRa) |
+| 8 | **MOSI** — SPI backbone |
+| 1 | **MISO** — SPI backbone |
 | 10 | W5500 **CS** |
 | 0 | W5500 **INT** |
 | 5 | W5500 **RST** |
 | 4 | nRF24 **CSN** |
 | 3 | nRF24 **CE** |
-| 25 | nRF24 **IRQ** (optional) |
+| 7 | CC1101 **CSN**, 10 kΩ pull-up to 3V3 |
+| 26 | CC1101 **GDO0** |
+| 27 | LoRa **CS** (proposal; remove R3 on the board) |
+| 28 | LoRa **BUSY** (proposal; 1 kΩ in series, IO28 is BOOT) |
+| 2 | LoRa **RXEN** (proposal) |
+| 25 | LoRa **DIO1** (proposal); the nRF24 IRQ is not wired |
 
 The W5500 is wired and working on these pins: `SCK 9, MOSI 8, MISO 1, CS 10, INT 0, RST 5`, VCC on
 3V3, two GNDs (one per header side), the module's 5V left unconnected. Verified with VERSIONR = 0x04
-and a DHCP link at 100 Mbps. The nRF24 (and CC1101 / LoRa, planned) share the same SPI bus.
+and a DHCP link at 100 Mbps. The nRF24, the CC1101 and the proposed LoRa share the same SPI bus,
+carried by a perfboard backbone (SCK, MOSI, MISO, 3V3-C5, GND) that every radio plugs into. The radios
+take their 3.3 V from the C5's 3V3 pin (P1-1), never joined to the S3's 3.3 V.
 
 **Do NOT use GPIO 6 as the SPI clock.** It is the chip's native FSPICLK, but on this Waveshare board
 GPIO 6 (= ADC A5) is the battery-ADC pin, tied to the LiPo divider with a 100 nF cap to ground — the
@@ -54,18 +63,17 @@ matrix instead; keep the clock to a few MHz on dupont wires (1 MHz here). Pins t
 ### nRF24L01+ (wired and working)
 
 The C5 has one general-purpose SPI bus, so the nRF24 **shares SCK 9, MOSI 8, MISO 1** with the W5500 —
-each has its own chip-select and releases MISO when it is not selected. Only three new pins are needed:
-**CSN 4, CE 3, IRQ 25**. VCC on 3V3 (with the W5500), common GND. On the bench **CSN 4 and CE 3 are
-wired** (IRQ left off — the tools poll), with a 100 nF + 100 µF decoupling pair across VCC/GND.
+each has its own chip-select and releases MISO when it is not selected. Only two new pins are needed:
+**CSN 4, CE 3**. VCC on 3V3 (with the W5500), common GND, with a 100 nF + 100 µF decoupling pair
+across VCC/GND next to the module.
 
 - **CSN 4**: a free pin with an internal pull-up at reset, so the nRF24 stays deselected and does not
   disturb the W5500 during boot.
-- **CE 3** and **IRQ 25** are strapping pins, but they only set the (unused) SDIO timing at reset, so
-  whatever level they have at reset the board still boots normally. (Strapping pins are only a problem
-  for a signal that must be right at boot, like the SPI clock — not for CE/IRQ.)
-- **IRQ is optional.** The nRF24 tools here (`nrf24` RPD channel scan and `mousejack`) poll the radio,
-  so the IRQ line is not required. Wire only **CSN and CE** at first; add IRQ (IO25) later only if an
-  RX-heavy tool needs it.
+- **CE 3** is a strapping pin, but it only sets the (unused) SDIO timing at reset, so whatever level
+  it has at reset the board still boots normally. (Strapping pins are only a problem for a signal that
+  must be right at boot, like the SPI clock — not for a chip-enable.)
+- **IRQ is not wired.** The nRF24 tools here (`nrf24` RPD channel scan and `mousejack`) poll the
+  radio. IO25 is kept for the LoRa DIO1.
 
 **Sharing the bus with the W5500.** Only one driver can own the single SPI host, so the wired Ethernet
 and the 2.4 GHz tools are mutually exclusive: starting an nRF24 tool brings the W5500 down and takes
@@ -76,6 +84,19 @@ each time a tool starts, not only once at boot (with the 100 µF cap the nRF24's
 a single boot-time probe can run before its power-on reset finishes). `nrf24 probe [n]` reads a
 register back on demand to confirm the radio answers.
 
+### CC1101 (wired, tool in development)
+
+The CC1101 takes the same backbone and adds two pins: **CSN 7**, with a 10 kΩ pull-up to 3V3 so it
+stays deselected while the pin is undefined at boot, and **GDO0 26**, the asynchronous data line of
+OOK capture and replay. GDO2 is not used. IO7 and IO26 are strapping pins, which is harmless for a
+chip-select and a data line. Like the nRF24 it takes the bus only while its tool runs.
+
+### LoRa SX1262 (proposal)
+
+Core1262-868M: CS on IO27 (remove R3, the 0 Ω that ties it to the RGB LED), BUSY on IO28 through
+1 kΩ, RXEN on IO2, DIO1 on IO25, RESET on EN (it restarts with the C5), TXEN bridged to DIO2. Not in
+the profile yet.
+
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.
 
@@ -83,14 +104,15 @@ are set when a module is wired.
 
 | Board | Pins | Use |
 |-------|------|-----|
-| Waveshare ESP32-C5-WIFI6-KIT-N32R8-U (WROOM-1U, ext. antenna) | Many | The board on the bench: link plus the FSPI modules (W5500, CC1101, LoRa) |
+| Waveshare ESP32-C5-WIFI6-KIT-N32R8-U (WROOM-1U, ext. antenna) | Many | The board on the bench: link plus the FSPI modules (W5500, nRF24, CC1101, LoRa) |
 | ESP32-C5-DevKitC-1 / WROOM-1 | Many | Same, with the on-module PCB antenna |
 | ESP32-C5 "mini" boards | Few | The link and the radio, no extra modules |
 
 The build target is `esp32-c5-devkitc-1`: the GPIO numbers are the chip's, the same on any C5 board;
 only the header silk-screen differs. On the Waveshare board the FSPI pads are on the RST/BOOT-side
-header: from 3V3 toward the USB — 3V3, RST, IO2, IO3, IO0, IO1, IO6, IO7, IO8, IO9, IO10, IO26, IO25,
-5V, GND, VBAT.
+header (P1): from 3V3 toward the USB — 3V3, RST, IO2, IO3, IO0, IO1, IO6, IO7, IO8, IO9, IO10, IO26,
+IO25, 5V, GND, VBAT. The use of every pad of P1 and P2 is in the
+[wiring map](../hardware/wiring.md#board-headers).
 
 ## Build and flash
 

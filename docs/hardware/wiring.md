@@ -1,177 +1,558 @@
 # Wiring map
 
-The complete pin-by-pin wiring of the two boards, kept in step with the board profiles
-(`src/hal/boards/`). This is the source for the final pictorial schematic.
+The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a **Waveshare
+ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
+for each module, every pin with its wire colour and the board pin it goes to.
 
-Mantis is two boards:
+Final diagram, version 2026-12-13. The **LoRa** and **joystick** pins are a proposal: they are not
+in the firmware board profiles yet.
 
-- **ESP32-S3 Nano** — the brain: display, touch, SD card, GPS, RTC, battery, and the link master.
-- **ESP32-C5** — the Wi-Fi radio (2.4 and 5 GHz): it does the Wi-Fi work and streams results to the
-  S3 over the link.
+[Full diagram](#full-diagram) · [Power](#power) · [Modules on the S3](#modules-on-the-s3) ·
+[Link](#link-between-the-boards) · [Radios on the C5](#radios-on-the-c5) ·
+[Headers](#board-headers) · [Parts](#parts-to-add) · [Checks](#checks) · [In the case](#in-the-case)
 
-They share a common **GND** and are joined by a UART **link** plus one reset line. Logic is 3.3 V
-on both chips; the display and the GPS are powered at **5 V** (their logic lines are 3.3 V-safe on
-this module). Never drive an ESP32 pin from a 5 V signal — use a level converter.
+## Full diagram
 
-## ESP32-S3 Nano — pin assignments
+[![Complete Mantis wiring diagram: the S3 with its modules on the left, the C5 with the SPI backbone and the radios on the right, power and notes at the bottom](../images/mantis-wiring-en.png)](../images/mantis-wiring-en.png)
 
-| GPIO | Function | Connects to |
-|------|----------|-------------|
-| 1 | Battery voltage (ADC1) | Resistor divider, 2 × 100 kΩ to GND, midpoint here |
-| 2 | Link **RX** (UART2) | ← C5 TX (GPIO 24) |
-| 4 | Link **TX** (UART2) | → C5 RX (GPIO 23) |
-| 5 | SD **MISO** (secondary SPI) | SD card module |
-| 6 | SD **MOSI** (secondary SPI) | SD card module |
-| 7 | SD **SCK** (secondary SPI) | SD card module |
-| 8 | GPS **TX** (UART1) | → GPS module **RX** |
-| 9 | C5 reset/wake | → C5 **EN** |
-| 10 | Display **CS** | TFT module |
-| 11 | Display/touch **MOSI** (primary SPI) | TFT + touch |
-| 12 | Display/touch **SCK** (primary SPI) | TFT + touch |
-| 13 | Display/touch **MISO** (primary SPI) | TFT `SDO` (if wired) + touch `T_DO` |
-| 14 | Display **DC** | TFT module |
-| 15 | Touch **CS** | XPT2046 |
-| 16 | Touch **IRQ** | XPT2046 |
-| 17 | SD **CS** | SD card module |
-| 18 | GPS **RX** (UART1) | ← GPS module **TX** |
-| 21 | Display **RESET** | TFT module |
-| 38, 39 | Buttons UP / DOWN | *Planned* (not wired; OK moved off 40) |
-| 40 | **PN532 NFC** IRQ | PN532 module (pulled low when a result is ready) |
-| 41 | I2C **SDA** | DS3231 RTC + its EEPROM, and **PN532 NFC** (0x24) |
-| 42 | I2C **SCL** | shared: RTC + PN532 NFC |
-| 45 | **PN532 NFC** RST (RSTPDN) | PN532 reset, pulsed at boot (strapping pin, driven only after boot) |
-| 3 | **Infrared** RX | 38 kHz IR receiver OUT (strapping pin, input only after boot) |
-| 47 | **Infrared** TX | 940 nm LED via a 2N2222 transistor off 5 V (38 kHz carrier; plain output, not strapping) |
-| 48 | Display **backlight** (PWM) | TFT backlight; also the board LED `G48` |
-| 19, 20 | USB (console) | **Reserved**, not on the headers |
-| 26–37 | Flash / octal PSRAM | **Reserved** |
+Open the image for full size (6540 × 4725 px). The boards are drawn from the component side.
 
-Free on the headers: 0 (BOOT), 38, 39 (reserved for the optional navigation buttons).
+### Wire colours
 
-The secondary SPI bus (5/6/7) was shared with a W5500 Ethernet controller; the W5500 is moving to
-the C5, so on the S3 that controller is dismantled (its ex-CS/INT pins 2/4 now carry the link, its
-ex-RST pin 8 is the GPS TX).
+| Wire | Colour | Carries |
+|------|--------|---------|
+| `5V` | orange | 5 V: the 5V-S3 strip and the C5 5V pin |
+| `3V3` | red | 3.3 V: 3V3-S3 or 3V3-C5 |
+| `GND` | black | ground |
+| `BAT+` | dark red | + of the cells, for the battery sense |
+| `SPI disp` | blue | SPI of display and touch |
+| `disp ctrl` | light blue | display and touch control lines |
+| `microSD` | teal | microSD |
+| `I²C` | green | I²C (RTC + NFC) |
+| `NFC ctrl` | green, dashed | NFC IRQ and RST |
+| `GPS UART` | brown | GPS UART |
+| `IR / batt` | olive | infrared and battery sense |
+| `link` | pink | S3 ↔ C5 link and the C5 EN |
+| `C5 SPI` | violet | SPI backbone of the C5 |
+| `radio ctrl` | lilac | CS / IRQ / RST of the radios |
+| `joystick` | magenta | joystick |
+| — | none | pin left free |
 
-## ESP32-C5 — pin assignments
+Reading the diagram:
 
-| GPIO | Function | Connects to |
-|------|----------|-------------|
-| 23 | Link **RX** (UART1) | ← S3 TX (GPIO 4) |
-| 24 | Link **TX** (UART1) | → S3 RX (GPIO 2) |
-| EN | Reset / wake | ← S3 GPIO 9 |
+- A dot is a connection; two wires that cross without a dot are not connected.
+- Gold pad = pin in use, grey pad = unused pin, square pad = pin 1.
+- A coloured tag is a wire to the perfboard strip of the same name: `5V-S3`, `3V3-S3`, `3V3-C5`,
+  `GND`. 3V3-S3 is the S3's 3V3 pin, 3V3-C5 the C5's 3V3 pin: never join the two.
 
-The C5's own modules — the **W5500 Ethernet** and the **nRF24L01+** — are wired and share its single
-FSPI bus (SCK 9, MOSI 8, MISO 1), one at a time; the CC1101 and LoRa (SX1262) will join the same bus
-when added. Their pins are in the C5 profile. The C5 has no PSRAM.
+## Power
 
-| GPIO | Function | Connects to |
-|------|----------|-------------|
-| 9, 8, 1 | nRF24 / W5500 shared SPI: SCK, MOSI, MISO | the active module |
-| 3, 4 | nRF24 CE, CSN | nRF24L01+ (CE 3, CSN 4) |
-| 10, 0, 5 | W5500 CS, INT, RST | W5500 Ethernet |
-
-## Inter-board connections
-
-| From (S3) | To (C5) | Purpose |
-|-----------|---------|---------|
-| GPIO 4 (TX) | GPIO 23 (RX) | Link, S3 → C5 |
-| GPIO 2 (RX) | GPIO 24 (TX) | Link, C5 → S3 |
-| GPIO 9 | EN | S3 resets the C5 (C5-first restart) and wakes it from deep sleep |
-| GND | GND | Common ground (required for the link) |
-
-The link is UART only, 115200 baud, S3 is master (sends PING, the C5 replies PONG). The EN line is
-driven low by the S3 for a moment to reset or wake the C5, otherwise left high-impedance so the C5's
-own EN pull-up runs it.
-
-## GPS module (u-blox NEO-6M)
-
-| GPS pin | S3 pin | Note |
-|---------|--------|------|
-| VCC | 5 V | Shared with the display |
-| GND | GND | Common |
-| TX | GPIO 18 | GPS → S3 (NMEA, read) |
-| RX | GPIO 8 | S3 → GPS (power-save commands) |
-
-With the RX wired, the S3 can put the module into backup mode for stand-by (UBX-RXM-PMREQ) and wake
-it again.
-
-## PN532 NFC reader
-
-On the S3's shared I2C bus (set the module's DIP switches to **I2C**), found at run time at address
-0x24. See [nfc](../tools/nfc.md).
-
-| PN532 pin | S3 pin | Note |
-|-----------|--------|------|
-| VCC | 3.3 V | |
-| GND | GND | Common |
-| SDA | GPIO 41 | Shared I2C (with the RTC and its EEPROM) |
-| SCL | GPIO 42 | Shared |
-| IRQ | GPIO 40 | Reader pulls it low when a result is ready (no polling) |
-| RST (RSTPDN / RSTO) | GPIO 45 | Pulsed low at boot to hard-reset the chip, so emulation never leaves it stuck |
-
-The RST line matters: the PN532 has no reset of its own over I2C, so after emulation (target mode) a
-reboot could leave it stuck and unresponsive. GPIO 45 pulses it at boot, so it always comes back.
-
-## Infrared (38 kHz IR receiver + 940 nm LED)
-
-On the S3's GPIOs (no bus). See [ir](../tools/ir.md). The parts here are the LAOMAO IR pair: a **3-pin
-38 kHz demodulating receiver** (VS1838B-compatible, 2.7–5.5 V) and a **2-pin 940 nm IR LED** (forward
-0.9–1.3 V, 30 mA max).
-
-**Receiver (3 pins, 38 kHz demodulating):**
-
-| Receiver pin | S3 pin | Note |
-|--------------|--------|------|
-| VCC | 3.3 V | 2.7–5.5 V, so 3.3 V is fine |
-| GND | GND | Common |
-| OUT | GPIO 3 | Demodulated digital signal (idle high, pulses low on an IR mark) |
-
-The receiver's pin order varies by brand - check the silk/datasheet. If pointing a remote at it does
-not light the **SIGNAL** dot on the screen, swap the pins.
-
-**Emitter (940 nm IR LED, 2 pins) — transistor driver:**
-
-Driving the LED straight off the GPIO only reaches about a metre, because a GPIO can source just a few
-mA. For usable range the LED runs off **5 V** through a **2N2222** NPN transistor that **GPIO 47** gates
-(the Nano does not break out GPIO 46; GPIO 47 is the free pin beside it, and it is not strapping — the
-header may print 47 on top and the PSRAM pin 37 on the underside, so use the 47 side). The series
-resistor value (**47 Ω**) is unrelated to the pin number:
-
-| From | Through | To |
-|------|---------|----|
-| 5 V | **47 Ω** | LED anode (+, long leg) |
-| LED cathode (−, short leg) | — | 2N2222 **collector** (C) |
-| 2N2222 **emitter** (E) | — | GND |
-| GPIO 47 | **1 kΩ** | 2N2222 **base** (B) |
-| 2N2222 **base** (B) | **10 kΩ** | GND (pull-down) |
+The shield makes the 5 V; the KCD11 switch turns everything off; one diode per board stops a USB
+cable from powering the other board, the shield or the PC.
 
 ```
-5V ──[ 47 Ω ]── LED(+ anode) ── LED(− cathode) ──C┐
-                                                   2N2222
-GPIO 47 ──[ 1 kΩ ]──┬── B                         E┴── GND
+Shield 2 × 18650 (V8) ──5V──► KCD11 ON/OFF ──5V-SW──┬──► D1 SS34 ──► 5V-S3   S3 5V pin, about 4.7 V
+cells in parallel,                                  │
+protection, 5 V boost                               └──► D2 SS34 ──► C5 5V   pin P1-14, band towards the board
+```
+
+| Rail | Comes from | Feeds |
+|------|-----------|-------|
+| **5V-S3** | D1, straight from the shield: the current does not go through the S3 | S3 5V pin, display VCC, GPS VCC, IR LED (through 47 Ω) |
+| **3V3-S3** | the S3 regulator (3V3 pin) | IR receiver, PN532, RTC: same voltage and same power-up as the chip they talk to |
+| **3V3-C5** | the C5's 2 A MP1605 buck (P1-1), on the backbone | W5500, nRF24, CC1101, LoRa |
+| **GND** | — | common ground: shield, S3, C5 and every module |
+
+> [!WARNING]
+> **Never join 3V3-S3 and 3V3-C5.** J1 (battery) on the C5 stays empty. The shield's 3 V outputs
+> are not used.
+
+### Shield settings
+
+- Charging from the shield's micro-USB / USB-C.
+- Shield ON/OFF: on. For long storage switch this off too.
+- HOLD / NORMAL selector: HOLD.
+- KCD11 on OFF = S3 and C5 off.
+
+### USB plugged in: what happens
+
+| Situation | S3 | C5 | Cells |
+|-----------|----|----|-------|
+| ON, no USB | shield | shield | discharging |
+| ON + USB in the S3 | USB S3 | shield | discharging |
+| ON + USB in the C5 | shield | USB C5 | discharging |
+| ON + USB in both | USB S3 | USB C5 | almost idle |
+| OFF + USB in one board | on its USB, if plugged | on its USB, if plugged | isolated |
+| USB in the shield | as above | as above | charging |
+
+Never two supplies against each other: flash the S3 and the C5 with the cells fitted and the shield
+on. The 1 kΩ resistors on the link protect a board that is off. Battery level and divider:
+[battery](battery.md).
+
+## Modules on the S3
+
+Each table lists the module's pins, the wire colour in the diagram and where the pin goes: the S3
+GPIO with its place on the header, counted from the USB end (*top 10* = top row, 10th pin).
+
+### Display 2.8" ILI9341 + touch XPT2046
+
+**S3** · MSP2807 module · 86 × 50 mm · 14-pin header J2.
+Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| VCC | `5V` | 5V-S3 | 5V-S3 strip |
+| GND | `GND` | GND | |
+| CS | `disp ctrl` | **GPIO 10** · top 10 | |
+| RESET | `disp ctrl` | **GPIO 21** · bottom 11 | |
+| DC | `disp ctrl` | **GPIO 14** · top 6 | |
+| SDI (MOSI) | `SPI disp` | **GPIO 11** · top 9 | joined with T_DIN |
+| SCK | `SPI disp` | **GPIO 12** · top 8 | joined with T_CLK |
+| LED | `disp ctrl` | **GPIO 48** · bottom 6 | backlight |
+| SDO (MISO) | `SPI disp` | **GPIO 13** · top 7 | optional · joined with T_DO |
+| T_CLK | `SPI disp` | **GPIO 12** · top 8 | |
+| T_CS | `disp ctrl` | **GPIO 15** · bottom 16 | |
+| T_DIN | `SPI disp` | **GPIO 11** · top 9 | |
+| T_DO | `SPI disp` | **GPIO 13** · top 7 | |
+| T_IRQ | `disp ctrl` | **GPIO 16** · bottom 15 | |
+
+- Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are made on the perfboard.
+- In the case J2 plugs into the C5 perfboard: the display SPI reaches the S3 through the 2 × 15
+  ribbon (40 MHz; if it glitches, `lcd clock 27`).
+
+Check: `lcd`. Display details: [display-2.8-spi](display-2.8-spi.md).
+
+### microSD (on the display module)
+
+**S3** · 4-pin header J4 · SPI bus separate from the display's.
+Power: from the display module (VCC 5V).
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| SD_SCK | `microSD` | **GPIO 7** · top 13 | |
+| SD_MISO | `microSD` | **GPIO 5** · top 16 | |
+| SD_MOSI | `microSD` | **GPIO 6** · top 15 | |
+| SD_CS | `microSD` | **GPIO 17** · bottom 14 | |
+
+- In the case J4 plugs into the S3 perfboard; the microSD is on the right side.
+
+Check: `sd probe`.
+
+### GPS NEO-6M
+
+**S3** · GY-NEO6MV2 · 25 × 35 mm · UART1 at 9600 baud.
+Power: VCC to **5V-S3**, GND to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| VCC | `5V` | 5V-S3 | |
+| RX | `GPS UART` | **GPIO 8** · top 12 | TX of the S3 |
+| TX | `GPS UART` | **GPIO 18** · bottom 13 | RX of the S3 |
+| GND | `GND` | GND | |
+
+- TX and RX cross: the GPS TX goes into the S3 RX.
+- With its RX wired, the S3 can put the module into backup mode for stand-by and wake it again.
+
+Check: `gps`.
+
+### IR receiver
+
+**S3** · VS1838B · 38 kHz · 3 pins.
+Power: VCC to **3V3-S3**, GND to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| OUT | `IR / batt` | **GPIO 3** · top 18 | |
+| GND | `GND` | GND | |
+| VCC | `3V3` | 3V3-S3 | |
+
+- The pin order changes between models: check the silkscreen.
+
+Tool: [ir](../tools/ir.md).
+
+### IR transmitter
+
+**S3** · on perfboard · 940 nm LED · range about 10 m.
+Power: LED from **5V-S3**; emitter to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| IN | `IR / batt` | **GPIO 47** · bottom 7 | 1 kΩ in series to the base |
+| 2N2222 base | `IR / batt` | 1 kΩ ← IN | 10 kΩ from the base to GND |
+| Emitter (E) | `GND` | GND | |
+| Collector (C) | — | cathode (K) of the IR LED | |
+| Anode (A) of the IR LED | `5V` | 47 Ω → 5V-S3 | |
+
+```
+5V-S3 ──[ 47 Ω ]── LED A ── LED K ──C┐
+                                     2N2222
+GPIO 47 ──[ 1 kΩ ]──┬── B           E┴── GND
                     │
                 [ 10 kΩ ]
                     │
                    GND
 ```
 
-The drive is **non-inverting** (GPIO 47 high = transistor on = LED lit), so the firmware is identical
-to a direct hookup — it just modulates the pin at 38 kHz. The 10 kΩ holds the transistor off while the
-pin is undefined at boot. The LED pulses hard during a mark (well under the 38 kHz carrier's duty), so
-the ~77 mA peak through the 47 Ω is fine for a short-pulse IR LED. Reversed, the LED simply will not
-light; it is not damaged. If pointing a remote at the **receiver** does not light the **SIGNAL** dot,
-swap the receiver's pins.
+Parts: 2N2222 · 1 kΩ · 10 kΩ · 47 Ω · 940 nm IR LED.
 
-## Power and ground
+- GPIO 47 high = LED on (non-inverting driver).
+- On the component side the pad is printed `37`; underneath it reads 47: it is GPIO 47.
 
-- **5 V**: display module, GPS module. From the battery shield's 5 V output or USB.
-- **3.3 V**: the ESP32 boards and the 3.3 V-logic modules (RTC, SD, touch).
-- **GND**: common across both boards and every module.
-- **Battery**: one Li-ion cell (or cells in parallel), measured through the 2 × 100 kΩ divider on
-  S3 GPIO 1. See [battery](battery.md).
+### 5-way joystick (proposal)
 
-## Not yet wired (planned)
+**S3** · **proposal** · 41 × 25 mm · contacts close to COM.
+No power: COM to **GND**.
 
-W5500 Ethernet and nRF24 on the C5; navigation buttons on the S3 (38/39); CC1101 433 MHz and LoRa
-(SX1262). Pins are added to the profiles and to this map as each part is wired and tested. The PN532
-NFC reader and the infrared module are now wired (see above).
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| COM | `GND` | GND | |
+| UP | `joystick` | **GPIO 38** · bottom 8 | |
+| DWN | `joystick` | **GPIO 39** · bottom 9 | |
+| LET | `joystick` | **GPIO 46** · bottom 20 | check the pad under the board |
+| MID | `joystick` | **GPIO 0** · bottom 5 | together with RHT |
+| RHT | `joystick` | **GPIO 0** · bottom 5 | together with MID |
+| SET | — | free | |
+| RST | — | free | |
+
+- GPIO 0 is BOOT: OK or RIGHT held at power-on = download mode.
+- Pins not yet in the firmware profiles.
+
+### NFC PN532 V3
+
+**S3** · I²C address 0x24 · DIP switch 1 = ON, 2 = OFF.
+Power: VCC to **3V3-S3**, GND to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| GND | `GND` | GND | 4-pin I²C header |
+| VCC | `3V3` | 3V3-S3 | |
+| SDA | `I²C` | **GPIO 41** · bottom 17 | shared with the RTC |
+| SCL | `I²C` | **GPIO 42** · bottom 18 | shared with the RTC |
+| IRQ | `NFC ctrl` | **GPIO 40** · bottom 10 | 8-pin header |
+| RSTO | `NFC ctrl` | **GPIO 45** · bottom 19 | 8-pin header |
+| SCK · MISO · MOSI · SS · VCC · GND | — | free | rest of the 8-pin header |
+
+- RST 45 is pulsed at boot: it frees the module if it stays in emulation.
+
+Check: `i2c` must find 0x24. Tool: [nfc](../tools/nfc.md).
+
+### RTC DS3231
+
+**S3** · ZS-042 · I²C address 0x68.
+Power: VCC to **3V3-S3**, GND to **GND**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| SCL | `I²C` | **GPIO 42** · bottom 18 | |
+| SDA | `I²C` | **GPIO 41** · bottom 17 | |
+| VCC | `3V3` | 3V3-S3 | |
+| GND | `GND` | GND | |
+| 32K · SQW | — | free | |
+
+Check: `i2c` must find 0x68. Details: [rtc-ds3231](rtc-ds3231.md).
+
+### Battery sense
+
+**S3** · half-voltage divider on the cells.
+Taken from the BAT+ of the cells, before the switch.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| BAT+ | `BAT+` | R1 100 kΩ → node | before the KCD11 |
+| Node | `IR / batt` | **GPIO 1** · top 20 | ADC |
+| Node | `GND` | R2 100 kΩ → GND | |
+| GPIO 1 | `GND` | 100 nF → GND | filter |
+
+Parts: 2 × 100 kΩ · 100 nF.
+
+- With the cells fitted, GPIO 1 reads about 1.5 to 2.1 V: half the cell voltage.
+
+Check: `battery`. Details: [battery](battery.md).
+
+## Link between the boards
+
+Three wires and the common ground: a UART in both directions and the reset of the C5.
+
+### Link S3 ↔ C5
+
+**S3 + C5** · UART at 115200 baud · S3 master, C5 slave.
+Common GND from the shield; no power wire between the boards.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| S3 GPIO 4 (TX) | `link` | **C5 IO23** · P2-5 | 1 kΩ in series |
+| C5 IO24 (TX) | `link` | **S3 GPIO 2** · top 19 | 1 kΩ in series · P2-4 |
+| S3 GPIO 9 | `link` | **C5 EN** · P1-2 | 1 kΩ in series · reset / wake of the C5 |
+
+Parts: 3 × 1 kΩ.
+
+- The 1 kΩ resistors protect a board that is off while the other is on.
+- The S3 sends PING, the C5 replies PONG. The S3 drives EN low for a moment to reset or wake the C5,
+  otherwise leaves it high-impedance so the C5's own pull-up runs it.
+
+## Radios on the C5
+
+All the radios sit on the same SPI backbone and add only their own control pins. P1 is the lower
+header of the C5 (pin 1 = 3V3), P2 the upper one (pin 1 = GND).
+
+### C5 backbone
+
+**C5** · 5 perfboard strips: every radio plugs in here.
+The radios take 3V3 and GND from the backbone.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| 3V3-C5 | `3V3` | **C5 3V3** · P1-1 | never joined to 3V3-S3 |
+| GND | `GND` | **C5 GND** · P1-15 | |
+| SCK | `C5 SPI` | **C5 IO9** · P1-10 | |
+| MOSI | `C5 SPI` | **C5 IO8** · P1-9 | |
+| MISO | `C5 SPI` | **C5 IO1** · P1-6 | |
+
+- One SPI bus for every radio: one works at a time. Keep the SPI wires short (10 cm at most).
+- The backbone replaces the dupont wires: false contacts on the shared bus kept every radio silent.
+
+Check: `subghz pins` · `subghz bus`. Board details: [esp32c5](../boards/esp32c5.md).
+
+### W5500 Ethernet
+
+**C5** · 55 × 28 mm with RJ45 · 2 × 5 header: follow the silkscreen.
+Power: 3.3V to **3V3-C5**; the 5V pin stays free.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| NC | — | free | |
+| INT | `radio ctrl` | **C5 IO0** · P1-5 | |
+| RST | `radio ctrl` | **C5 IO5** · P2-9 | |
+| GND | `GND` | backbone GND | |
+| 5V | — | free | do not connect it |
+| SCLK | `C5 SPI` | backbone SCK | |
+| SCS | `radio ctrl` | **C5 IO10** · P1-11 | |
+| MOSI | `C5 SPI` | backbone MOSI | |
+| MISO | `C5 SPI` | backbone MISO | |
+| 3.3V | `3V3` | backbone 3V3-C5 | |
+
+Tool: [ethernet](../tools/ethernet.md).
+
+### nRF24L01+ PA+LNA
+
+**C5** · 2.4 GHz · 41 × 15 mm + SMA · 2 × 4 header, pin 1 = GND.
+Power: VCC to **3V3-C5**, with 100 nF + 100 µF next to the module.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| GND | `GND` | backbone GND | pin 1 |
+| VCC | `3V3` | backbone 3V3-C5 | 100 nF + 100 µF to GND |
+| CE | `radio ctrl` | **C5 IO3** · P1-4 | |
+| CSN | `radio ctrl` | **C5 IO4** · P2-8 | |
+| SCK | `C5 SPI` | backbone SCK | |
+| MOSI | `C5 SPI` | backbone MOSI | |
+| MISO | `C5 SPI` | backbone MISO | |
+| IRQ | — | free | the firmware polls |
+
+Parts: 100 nF + 100 µF.
+
+Check: `nrf24 probe`. Tool: [nrf24](../tools/nrf24.md).
+
+### CC1101 433 MHz
+
+**C5** · Ebyte E07-M1101D-SMA · 28 × 15 mm (38 with the SMA) · 2 × 4 header.
+Power: VCC to **3V3-C5**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| GND | `GND` | backbone GND | |
+| VCC | `3V3` | backbone 3V3-C5 | |
+| GDO0 | `radio ctrl` | **C5 IO26** · P1-12 | |
+| CSN | `radio ctrl` | **C5 IO7** · P1-8 | 10 kΩ from CSN to 3V3 |
+| SCK | `C5 SPI` | backbone SCK | |
+| MOSI | `C5 SPI` | backbone MOSI | |
+| MISO | `C5 SPI` | backbone MISO | |
+| GDO2 | — | free | |
+
+Parts: 10 kΩ.
+
+- The 10 kΩ pull-up keeps the CC1101 deselected at boot.
+
+Check: `subghz pins` · `subghz bus`.
+
+### LoRa Core1262-868M (proposal)
+
+**C5** · **proposal** · 21 × 26 mm · pins listed as seen from below.
+Power: 3V3 to **3V3-C5**.
+
+| Pin | Wire | Goes to | Notes |
+|-----|------|---------|-------|
+| ANT | — | IPEX → pigtail → SMA 868 | antenna |
+| GND (left side) | `GND` | backbone GND | |
+| CS | `radio ctrl` | **C5 IO27** · P2-7 | remove R3 (0 Ω): it disconnects the RGB LED |
+| CLK | `C5 SPI` | backbone SCK | |
+| MOSI | `C5 SPI` | backbone MOSI | |
+| MISO | `C5 SPI` | backbone MISO | |
+| RESET | `link` | C5 EN · P1-2 | restarts with the C5 |
+| BUSY | `radio ctrl` | **C5 IO28** · P2-11 | 1 kΩ in series (IO28 = BOOT) |
+| GND (right side, 1st) | `GND` | backbone GND | the other two GND pins stay free |
+| RXEN | `radio ctrl` | **C5 IO2** · P1-3 | |
+| TXEN | — | bridged to DIO2 | |
+| DIO1 | `radio ctrl` | **C5 IO25** · P1-13 | the nRF24 IRQ stays free |
+| 3V3 | `3V3` | backbone 3V3-C5 | |
+
+Parts: 1 kΩ · IPEX → SMA 868 pigtail.
+
+- IO27 already has a 10 kΩ pull-up on the board: fine as a CS.
+- Pins not yet in the firmware profiles.
+
+## Board headers
+
+Pins in use with their use; a blank use means the pin is free. The S3 is seen from the component side
+with the USB on the left; the C5 from the component side.
+
+<table>
+<tr><td valign="top">
+
+**S3 · top row** (from the USB, display side)
+
+| No. | Pin | Use |
+|----:|-----|-----|
+| 1 | GND | GND |
+| 2 | 3V3 | 3V3-S3 |
+| 3 | 3V3 | |
+| 4 | 3V3 | |
+| 5 | RST | |
+| 6 | 14 | LCD DC |
+| 7 | 13 | MISO display/touch |
+| 8 | 12 | SCK display/touch |
+| 9 | 11 | MOSI display/touch |
+| 10 | 10 | LCD CS |
+| 11 | 9 | EN → C5 |
+| 12 | 8 | TX → GPS RX |
+| 13 | 7 | SD SCK |
+| 14 | GND | GND |
+| 15 | 6 | SD MOSI |
+| 16 | 5 | SD MISO |
+| 17 | 4 | TX → C5 (link) |
+| 18 | 3 | IR receiver |
+| 19 | 2 | RX ← C5 (link) |
+| 20 | 1 | BATT ← divider |
+
+</td><td valign="top">
+
+**S3 · bottom row** (from the USB; 0 = BOOT)
+
+| No. | Pin | Use |
+|----:|-----|-----|
+| 1 | GND | GND |
+| 2 | 5V | 5V-S3 |
+| 3 | 5V | |
+| 4 | 5V | |
+| 5 | 0 | Joystick OK + RIGHT (BOOT) |
+| 6 | 48 | LCD LED |
+| 7 | 47 | IR transmitter |
+| 8 | 38 | Joystick UP |
+| 9 | 39 | Joystick DOWN |
+| 10 | 40 | NFC IRQ |
+| 11 | 21 | LCD RST |
+| 12 | GND | GND |
+| 13 | 18 | RX ← GPS TX |
+| 14 | 17 | SD CS |
+| 15 | 16 | T_IRQ |
+| 16 | 15 | T_CS |
+| 17 | 41 | SDA |
+| 18 | 42 | SCL |
+| 19 | 45 | NFC RST |
+| 20 | 46 | Joystick LEFT |
+
+</td></tr>
+<tr><td valign="top">
+
+**C5 · P1** (lower, pin 1 = 3V3)
+
+| No. | Pin | Use |
+|----:|-----|-----|
+| 1 | 3V3 | 3V3-C5 → backbone |
+| 2 | EN | EN ← S3 GPIO 9 · LoRa RESET |
+| 3 | IO2 | LoRa RXEN |
+| 4 | IO3 | nRF24 CE |
+| 5 | IO0 | W5500 INT |
+| 6 | IO1 | MISO → backbone |
+| 7 | IO6 | do NOT use: battery divider |
+| 8 | IO7 | CC1101 CSN |
+| 9 | IO8 | MOSI → backbone |
+| 10 | IO9 | SCK → backbone |
+| 11 | IO10 | W5500 CS |
+| 12 | IO26 | CC1101 GDO0 |
+| 13 | IO25 | LoRa DIO1 |
+| 14 | 5V | 5V ← D2 |
+| 15 | GND | GND → backbone |
+| 16 | BAT | J1 empty: do not use |
+
+</td><td valign="top">
+
+**C5 · P2** (upper, pin 1 = GND)
+
+| No. | Pin | Use |
+|----:|-----|-----|
+| 1 | GND | GND |
+| 2 | TX · IO11 | CH343 (USB-UART) |
+| 3 | RX · IO12 | CH343 (USB-UART) |
+| 4 | IO24 | TX → S3 GPIO 2 (link) |
+| 5 | IO23 | RX ← S3 GPIO 4 (link) |
+| 6 | IO15 | PSRAM: do not use |
+| 7 | IO27 | LoRa CS (remove R3) |
+| 8 | IO4 | nRF24 CSN |
+| 9 | IO5 | W5500 RST |
+| 10 | NC | |
+| 11 | IO28 | LoRa BUSY (through 1 kΩ) |
+| 12 | GND | GND |
+| 13 | IO14 | USB D+ |
+| 14 | IO13 | USB D− |
+| 15 | GND | GND |
+| 16 | BAT | do not use |
+
+</td></tr>
+</table>
+
+## Parts to add
+
+Everything needed besides the modules and the two boards.
+
+| Where | Parts |
+|-------|-------|
+| Power | 2 × SS34 · KCD11 |
+| Link + LoRa BUSY | 4 × 1 kΩ |
+| CC1101 | 10 kΩ from CSN to 3V3 |
+| Battery sense | 2 × 100 kΩ + 100 nF |
+| nRF24 | 100 nF + 100 µF |
+| IR transmitter | 2N2222 · 1 kΩ · 10 kΩ · 47 Ω · 940 nm LED |
+| LoRa | IPEX → SMA 868 pigtail |
+| Assembly | perfboard · female headers · 2 × 15 ribbon, 30 wires |
+
+## Checks
+
+After assembly: first with the multimeter and no boards fitted, then from the console.
+
+**With the multimeter**
+
+- Without the boards: shield output about 5.1 V, after D1 and D2 about 4.7 V. Cells between 3.0 and
+  4.2 V.
+- With the boards: 3V3 present on the S3 and on the C5, but the two 3V3 NOT connected to each other.
+- S3 GPIO 1 between about 1.5 and 2.1 V.
+
+**From the console**
+
+- S3: `battery` · `i2c` (must find 0x68 and 0x24) · `lcd` · `sd probe` · `gps`
+- C5: `nrf24 probe` · `subghz pins` · `subghz bus`
+
+## In the case
+
+Physical layout of the final Mantide; details and measurements in the [case page](case.md).
+
+- Case 103.7 × 165.7 × 50 mm. The display is fitted as in the prototype, microSD on the right side:
+  the firmware is unchanged (`setRotation(0)`).
+- J4 (SD header) plugs into the S3 perfboard, J2 (14 pins) into the C5 perfboard; a 2 × 15,
+  30-wire ribbon between the two carries the display SPI.
+- Shield behind the display; KCD11 on the left side; 2.4 GHz SMA on the right side behind the C5.
+- W5500 as a shelf in the head with LoRa and the RTC; CC1101 and nRF24 beside the shield; PN532
+  under the lid. Joystick on the front below the display.
+
+Pins from the firmware board profiles ([`esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h),
+[`esp32c5.h`](../../src/hal/boards/esp32c5.h)) and the official Waveshare schematic of the C5.

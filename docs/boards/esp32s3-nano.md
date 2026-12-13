@@ -30,20 +30,21 @@ antenna. Never transmit (connect to Wi-Fi) with the connector selected and no an
 ## Pins
 
 The headers carry 29 GPIO: 0 to 18, 21, 38 to 42, 45 to 48, plus `5V`, `3V3`, `GND`, `RST`.
-The pin between 48 and 38 is printed `47` on the front and looks like `37` on the back: Mantis
-does not use it until it is checked.
+The pin between 48 and 38 is GPIO 47 (the infrared TX): on the component side its pad reads `37`,
+on the back `47`. The position of every pin on the two header rows, and its use, is in the
+[wiring map](../hardware/wiring.md#board-headers).
 
 | GPIO | Use in Mantis |
 |------|---------------|
-| 0 | BOOT button. Read at power-on: keep it free or use it as an input with care |
-| 1 | Battery voltage, through a divider of two 100 kΩ resistors ([battery](../hardware/battery.md)) |
-| 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is moving to the C5, so on the S3 they now carry the link |
+| 0 | BOOT button. Read at power-on: keep it free or use it as an input with care. Proposed for the joystick OK and RIGHT (held at power-on = download mode) |
+| 1 | Battery voltage, through a divider of two 100 kΩ resistors from the cells, before the switch, with a 100 nF filter ([battery](../hardware/battery.md)) |
+| 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, 1 kΩ in series on each line, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is now on the C5 |
 | 8 | GPS **TX** → module RX (UART1): lets the S3 send power-save commands to the GPS (ex-W5500 RST) |
-| 9 | **C5 reset/wake** → C5 `EN`: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
+| 9 | **C5 reset/wake** → C5 `EN` through 1 kΩ: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
 | 3 | **Infrared RX**: a 3-pin 38 kHz IR receiver OUT (idle high, pulses low). Strapping pin, input only after boot. See [ir](../tools/ir.md) |
-| 47 | **Infrared TX**: 940 nm LED via a 2N2222 transistor off 5 V (GPIO → 1 kΩ base, 10 kΩ pull-down; 5 V → 47 Ω → LED → collector), 38 kHz carrier. Plain output, not strapping (GPIO 46 is not broken out on the Nano) |
+| 47 | **Infrared TX**: 940 nm LED via a 2N2222 transistor off 5 V (GPIO → 1 kΩ base, 10 kΩ pull-down; 5 V → 47 Ω → LED → collector), 38 kHz carrier. Plain output, not strapping |
 | 45 | PN532 **NFC RST** (RSTPDN): pulsed at boot to hard-reset the reader, so emulation never leaves it stuck. Strapping pin, driven only after boot. See [nfc](../tools/nfc.md) |
-| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus; shared with the W5500 until the W5500 moves to the C5) |
+| 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus, the SD card alone on it) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
 | 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
 | 15, 16 | Touch: CS, IRQ |
@@ -51,7 +52,7 @@ does not use it until it is checked.
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
-| 38, 39 | Push buttons UP, DOWN (optional, planned; OK moved off 40) |
+| 38, 39, 46 | 5-way joystick UP, DOWN, LEFT (proposal, not yet in the profile; check the GPIO 46 pad on the back). OK and RIGHT go together on GPIO 0 |
 | 40 | PN532 **NFC IRQ**: the reader pulls it low when a result is ready (its data is on the I2C bus below) |
 | 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)) and its EEPROM, and the **PN532 NFC** reader (0x24). See [nfc](../tools/nfc.md) |
 

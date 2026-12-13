@@ -308,3 +308,11 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - SD card recovery: after an MCU reset with no power cycle a card could stay stuck ("Card Failed cmd
   0x00"); each mount now first pulses the clock with the card selected (the SD power-up sequence) and
   retries, so a card stuck only by a reset comes back without reinserting it.
+- Wiring map rewritten from the final two-board diagram (`docs/images/mantis-wiring-en.png`): power
+  path from the 2 × 18650 shield through the KCD11 switch and one SS34 diode per board, so a USB cable
+  on one board does not feed the others; 1 kΩ in series on the link; the C5 SPI backbone shared by
+  W5500, nRF24, CC1101 and LoRa; every module pin by pin with its place on the headers; the parts to
+  add and the checks after assembly. The LoRa and joystick pins are a proposal, not yet in the profiles.
+- New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its layers,
+  supports, module fixings, perfboards, cables, the 30-wire ribbon, the assembly order and the
+  dimensioned drawings.
