@@ -32,7 +32,10 @@ The external parts Mantis supports or will support, how to wire them and what th
 | nRF24L01+ (2.4 GHz, SPI, on the C5) | [tools/nrf24.md](tools/nrf24.md) |
 | GPS NEO-6M (UART) | [tools/gps.md](tools/gps.md) |
 
-The complete pin-by-pin wiring of both boards is in [hardware/wiring.md](hardware/wiring.md).
+| Build | Guide |
+|-------|-------|
+| Complete wiring of both boards: full diagram, power path, every module pin by pin, header maps | [hardware/wiring.md](hardware/wiring.md) |
+| Case 3D: the 3D-printed Mantide enclosure, supports, fixings, cables, assembly, dimensioned drawings | [hardware/case.md](hardware/case.md) |
 
 ## Tools
 

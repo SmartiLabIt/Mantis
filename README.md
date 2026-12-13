@@ -210,6 +210,7 @@ few minutes. More in [Building and flashing](docs/building.md).
 - [Architecture](docs/architecture.md) · [Hardware abstraction layer](docs/hal.md)
 - [Building and flashing](docs/building.md) · [Serial console](docs/cli.md)
 - [Boards](docs/boards/) · [Hardware modules](docs/hardware/README.md) · [Tools](docs/tools/README.md)
+- [Wiring map](docs/hardware/wiring.md) · [Case 3D](docs/hardware/case.md)
 
 ## Responsible use
 

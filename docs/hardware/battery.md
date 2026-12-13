@@ -1,8 +1,8 @@
 # Battery and battery level
 
-The reference build runs on a battery shield for two 18650 Li-ion cells in parallel, with micro
-USB charging and 5 V and 3 V outputs. Two resistors let Mantis measure the cells and show the
-level in the status bar. Software: [power](../tools/power.md).
+The reference build runs on a V8 battery shield for two 18650 Li-ion cells in parallel, with
+protection, a 5 V boost and a charging socket; its 3 V outputs are not used. Two resistors let
+Mantis measure the cells and show the level in the status bar. Software: [power](../tools/power.md).
 
 ## Measuring the level: the divider
 
@@ -22,8 +22,8 @@ series halve it: at most 2.1 V reaches the pin.
 | second 100 kΩ resistor | GND |
 | GND of the battery shield | GND of the ESP32-S3 Nano |
 
-- Take the `+` **directly from the cells**, not from the 5 V or 3 V outputs of the shield: those
-  are regulated and always read the same.
+- Take the `+` **directly from the cells** (BAT+), before the KCD11 switch, not from the 5 V or 3 V
+  outputs of the shield: those are regulated and always read the same.
 - The grounds of the shield and of the board must be connected, or the reading is meaningless.
 - The divider draws about 20 µA: years to drain the cells.
 - GPIO 1 is on the first analog converter (ADC1), the one that works while the Wi-Fi is on.
@@ -46,12 +46,16 @@ than the ESP32 can take, and damage it. Use a divider of 1 to 4, for example **3
 The level is then computed per cell. A 2S pack also needs a 2S protection and balancing board
 (BMS) and a step-down converter to 5 V for the board: the `5V` pin does not take 8 V.
 
-## Powering the board from the shield
+## Powering the boards from the shield
 
-The 5 V output of the shield can supply the ESP32-S3 Nano on its `5V` pin, and the display with
-it. **Do not do it while the USB cable is connected**, until you have checked that the board has
-a diode between USB and its `5V` pin: without it, two 5 V supplies fight each other through the
-cable. Unplug the USB, or switch the shield off, while the board is on USB.
+The 5 V output of the shield goes through the KCD11 ON/OFF switch and then through one SS34 diode
+per board: D1 to the S3 `5V` pin and its 5V-S3 strip (display, GPS, IR LED), D2 to the C5 `5V` pin.
+The diodes stop a USB cable plugged into one board from powering the other board, the shield or the
+PC, so the boards can stay on the shield while a USB cable is connected. Each board makes its own
+3.3 V, and the two 3.3 V rails are never joined.
+
+The full power path, the shield settings and what happens with a USB cable plugged in are in the
+[wiring map](wiring.md#power).
 
 ## Troubleshooting
 

@@ -30,8 +30,8 @@ master; the C5 answers.
 - A **capture** is the exception: the C5 writes the PCAP and streams the bytes over the link to the
   S3's SD card (the C5 has no card). 115200 baud cannot carry a full-rate capture, so the handshake
   and Monitor "Rec" paths capture **EAPOL only** — a handshake is a few hundred bytes and fits.
-- The C5's single GP-SPI (FSPI) is reserved for the C5's **own** modules (the planned W5500, CC1101
-  and LoRa), not for an inter-board stream.
+- The C5's single GP-SPI (FSPI) is reserved for the C5's **own** modules (the W5500, the nRF24, the
+  CC1101 and the planned LoRa), not for an inter-board stream.
 
 ## What two radios will unlock
 
