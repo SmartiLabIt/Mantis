@@ -2,7 +2,8 @@
 
 Sweeps an nRF24L01+ across its 126 channels and shows where the 2.4 GHz band is busy - Wi-Fi, BLE,
 drones, wireless mice and keyboards, not only Wi-Fi. Needs an nRF24L01+ on SPI. On Mantis the radio is
-on the ESP32-C5, which shares its single SPI host with the W5500 (see [Notes](#notes)); the tool runs
+on the ESP32-C5, on the SPI backbone it shares with the W5500 and the CC1101 (see [Notes](#notes) and
+the [wiring map](../hardware/wiring.md#nrf24l01-palna)); the tool runs
 on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's spectrum
 unchanged. Source: [`src/tools/nrf24/`](../../src/tools/nrf24/); the activity spectrum is in
 [`lib/MantisCore/src/mantis_nrf24`](../../lib/MantisCore/src/), with host tests
@@ -60,9 +61,10 @@ Receive only: it detects carriers, it does not transmit or decode traffic. The s
 when the board profile has the nRF24 pins. The radio does one job at a time, so opening this while the
 Mousejack detector runs switches the radio from one to the other.
 
-On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller, and only one driver can
-own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually exclusive: starting a
-2.4 GHz scan takes the bus from the W5500 (the wired link goes down), and bringing the wired link up
-takes it back (the scan stops). Each takes the bus cleanly from the other; they just do not run at once.
+On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller (and the CC1101), and
+only one driver can own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually
+exclusive: starting a 2.4 GHz scan takes the bus from the W5500 (the wired link goes down), and
+bringing the wired link up takes it back (the scan stops). Each takes the bus cleanly from the other;
+they just do not run at once.
 
 See [responsible use](../responsible-use.md).

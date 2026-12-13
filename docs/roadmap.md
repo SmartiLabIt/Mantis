@@ -76,12 +76,12 @@ module on hand), **excluded** (left out on purpose, see the end).
 | MouseJack keystroke injection into a vulnerable dongle | done |
 | nRF24 packet capture to the SD card | done |
 
-## Sub-GHz with a CC1101 (module on hand)
+## Sub-GHz with a CC1101 (module wired on the C5)
 
 | Tool | Status |
 |------|--------|
-| Sub-GHz receiver and 300-900 MHz activity view | hardware |
-| Record and replay a signal from a device you own (your own remote) | hardware |
+| Sub-GHz receiver and 300-900 MHz activity view | next |
+| Record and replay a signal from a device you own (your own remote) | next |
 
 ## LoRa (868 MHz, SX1262)
 
@@ -107,7 +107,8 @@ module on hand), **excluded** (left out on purpose, see the end).
 |------|--------|
 | Receiver activity indicator (module wired, GPIO 3 / 47) | done |
 | Learn a remote button (raw capture), replay it, save to SD and reload from a library | done |
-| Universal TV power-off sweep; protocol decode to name a signal | next |
+| Universal TV power-off sweep | done |
+| Protocol decode to name a signal | next |
 
 ## Wired network with a W5500 (module on hand) — nobody else on ESP32 does this
 
@@ -160,6 +161,7 @@ module on hand), **excluded** (left out on purpose, see the end).
 | **Two-board device** (ESP32-S3 brain + ESP32-C5 Wi-Fi radio over the UART link) | done |
 | **Simultaneous dual radio** (both radios at once) and the single custom PCB | planned |
 | GPS module for wardriving and time | done (on the S3; GPIO 18) |
+| Permanent build: perfboard SPI backbone, ON/OFF switch and USB isolation, 5-way joystick, 3D-printed Mantide case ([wiring](hardware/wiring.md), [case](hardware/case.md)) | next |
 | Custom single PCB with everything | planned |
 | Install and update from the SmartiLab cloud (browser flash, OTA) | planned |
 | Automated recon missions (scripted Wi-Fi / BLE scan sequences) | planned |

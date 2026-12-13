@@ -28,17 +28,17 @@ the screen a **"working"** indicator shows first.
 
 | W5500 | C5 GPIO | Note |
 |-------|---------|------|
-| SCK | 9 | shared SPI clock (with the nRF24) |
-| MOSI (SI) | 8 | shared |
-| MISO (SO) | 1 | shared |
+| SCK | 9 | SPI backbone, shared with the nRF24 and the CC1101 |
+| MOSI (SI) | 8 | SPI backbone |
+| MISO (SO) | 1 | SPI backbone |
 | SCS (CS) | 10 | the W5500's own chip-select |
 | INT | 0 | frame interrupt |
 | RST | 5 | hardware reset |
-| 3V3, GND | 3V3, GND | the W5500 draws more than a bare sensor; use the board's 3V3 |
+| 3.3V, GND | 3V3-C5, GND | from the backbone (the C5's 3V3 pin); the module's 5V pin stays free |
 
 The pins are in the board profile ([`esp32c5.h`](../../src/hal/boards/esp32c5.h), `ethernet`); the
-full pinout and the gotchas (not GPIO 6 — it is the battery ADC) are on the
-[ESP32-C5 board page](../boards/esp32c5.md).
+module's 2 × 5 header and the backbone are in the [wiring map](../hardware/wiring.md#w5500-ethernet),
+the gotchas (not GPIO 6 — it is the battery ADC) on the [ESP32-C5 board page](../boards/esp32c5.md).
 
 ## Command `eth`
 

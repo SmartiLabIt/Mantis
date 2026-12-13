@@ -2,9 +2,10 @@
 
 Detects the 2.4 GHz nRF24 dongles of wireless mice and keyboards (Logitech, Microsoft and others)
 nearby, **captures** their packets to the SD card, and can **inject** keystrokes into a vulnerable one
-(the MouseJack attack). Needs an nRF24L01+ on SPI. On Mantis the radio is on the ESP32-C5, which shares
-its single SPI host with the W5500 (see [Notes](#notes)); the tool runs on the C5 and the S3 drives it
-over the board link, so the screen on the S3 renders the C5's device table unchanged. Source:
+(the MouseJack attack). Needs an nRF24L01+ on SPI. On Mantis the radio is on the ESP32-C5, on the SPI
+backbone it shares with the W5500 and the CC1101 (see [Notes](#notes)); the tool runs on the C5 and
+the S3 drives it over the board link, so the screen on the S3 renders the C5's device table
+unchanged. Source:
 [`src/tools/mousejack/`](../../src/tools/mousejack/); the packet validation and the device table are
 in [`lib/MantisCore/src/mantis_mousejack`](../../lib/MantisCore/src/), with host tests
 ([`test/test_mousejack`](../../test/test_mousejack/)); the radio access is shared with the
@@ -52,9 +53,10 @@ Logitech Unifying unencrypted HID keyboard frame; it is blind (no acknowledgemen
 confirm it on your target hardware. The radio does one job at a time, so opening this while the
 [2.4 GHz scanner](nrf24.md) runs switches the radio from one to the other.
 
-On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller, and only one driver can
-own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually exclusive: starting the
-detector takes the bus from the W5500 (the wired link goes down), and bringing the wired link up takes
-it back (the detector stops). Each takes the bus cleanly from the other; they just do not run at once.
+On the C5 the nRF24 shares the one SPI host with the W5500 Ethernet controller (and the CC1101), and
+only one driver can own it. So the 2.4 GHz tools and the [wired Ethernet](ethernet.md) are mutually
+exclusive: starting the detector takes the bus from the W5500 (the wired link goes down), and
+bringing the wired link up takes it back (the detector stops). Each takes the bus cleanly from the
+other; they just do not run at once.
 
 See [responsible use](../responsible-use.md).

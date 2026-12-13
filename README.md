@@ -62,10 +62,12 @@ you are allowed to test, not the whole band. See [Responsible use](docs/responsi
 
 ## Two boards, two radios
 
-Mantis runs across two boards: the **ESP32-S3** drives the display, the SD card, GPS and the
-interface, while the **ESP32-C5** is the Wi-Fi radio with both **2.4 and 5 GHz** and does all the
-Wi-Fi work — scan, monitor, attacks and capture — streaming its results back to the S3 over a
-**UART link** (the S3 is the master). A standalone S3 falls back to its own 2.4 GHz radio. Running
+Mantis runs across two boards: the **ESP32-S3** drives the display, the SD card, GPS, NFC,
+infrared and the interface, while the **ESP32-C5** is the Wi-Fi radio with both **2.4 and 5 GHz**,
+carries the SPI radio modules (W5500 Ethernet, nRF24, CC1101) and does all the Wi-Fi work — scan,
+monitor, attacks and capture — streaming its results back to the S3 over a **UART link** (the S3 is
+the master). The complete wiring is in the [wiring map](docs/hardware/wiring.md), the enclosure in
+[Case 3D](docs/hardware/case.md). A standalone S3 falls back to its own 2.4 GHz radio. Running
 both radios at the same time — watch one band while acting on another, follow a target on one
 channel while scanning the other, cover 2.4 and 5 GHz together — is the next step; the two radio
 signals above the mantis in the logo stand for it. See
@@ -151,7 +153,7 @@ signals above the mantis in the logo stand for it. See
 | Board | Chip | Radios | Status | Guide |
 |-------|------|--------|--------|-------|
 | **ESP32-S3 Nano N16R8** | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Brain and link master; runs standalone | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
-| **ESP32-C5 DevKit (WROOM-1)** | ESP32-C5, 1 core, no PSRAM | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Wi-Fi radio: runs the Wi-Fi tools and streams to the S3 over the link | [esp32c5](docs/boards/esp32c5.md) |
+| **Waveshare ESP32-C5-WIFI6-KIT** (or DevKitC-1) | ESP32-C5, 1 core, PSRAM not used by the firmware | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Wi-Fi radio and the SPI radio modules: runs the Wi-Fi and wired-network tools and streams to the S3 over the link | [esp32c5](docs/boards/esp32c5.md) |
 
 Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 
@@ -185,6 +187,7 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | NFC (PN532): read, dump to SD, on-device hex editor, MIFARE key dictionary, clone, write, format, NTAG password, card emulation | Available |
 | 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
 | Infrared (38 kHz IR receiver + 940 nm LED via a 2N2222): learn, replay, save and reload remotes, universal TV power-off | Available |
+| Sub-GHz (CC1101, 433 MHz, on the C5): capture and replay your own remotes | In development |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |

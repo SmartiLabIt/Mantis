@@ -55,4 +55,4 @@ the CR2032; if the module must run at 5 V, remove that resistor or use a LIR2032
 |---------|--------------|
 | `i2c`: no device answers | SDA and SCL swapped, or no 3.3 V / GND on the module |
 | `time`: *time lost (set it)* at every start | Coin cell flat or missing |
-| The time is off by whole hours | Time zone: `time zone ...`, see [clock](../tools/clock.md#time-zone) |
+| The time is off by whole hours | Time zone: `time zone ...`, see [clock](../tools/clock.md#time-zones) |

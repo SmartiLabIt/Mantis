@@ -14,10 +14,17 @@ The display of the reference build: a 2.8 inch, 240 × 320 colour TFT module, so
 Display and touch share one SPI bus; the SD card has a bus of its own, so that the display and
 the card never wait for each other.
 
-Use short female jumpers (10–15 cm) pushed **directly on the pins of the module**. A module
-plugged into a prototyping board, or wires going through several breadboard rows, can lose
-contact on one pin: the screen then stays white while the touch and the SD card work. This is
-what happened on the reference build, and wiring the module directly fixed it.
+On the bench, use short female jumpers (10–15 cm) pushed **directly on the pins of the module**. A
+module plugged into a breadboard, or wires going through several breadboard rows, can lose contact
+on one pin: the screen then stays white while the touch and the SD card work. This happened on the
+first prototype, and wiring the module directly fixed it.
+
+In the final build the module is not wired by hand: its 14-pin header J2 plugs into a soldered
+female header on the C5 perfboard, where `T_CLK`, `T_DIN` and `T_DO` are joined to `SCK`, `SDI` and
+`SDO`, and its SD header J4 plugs into the S3 perfboard. The display and touch signals reach the S3
+through the 30-wire ribbon, with grounds between the fast wires; if the picture shows lines or wrong
+colours there, `lcd clock 27`. `VCC` comes from the 5V-S3 strip. See the
+[wiring map](wiring.md#display-28-ili9341--touch-xpt2046) and the [case](case.md#the-30-wire-ribbon).
 
 ### 14-pin header (display and touch)
 

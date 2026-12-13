@@ -17,13 +17,15 @@ A board profile is a constant `BoardDef` in `src/hal/boards/<id>.h`:
 | `led` | Status LED pin and polarity |
 | `i2c` | SDA and SCL, for the real-time clock, the EEPROM and the sensors |
 | `buttons` | UP, DOWN, OK, BACK pins; `activeLow` when the button connects the pin to GND |
-| `battery` | Analog pin of the battery voltage, and the ratio of the resistor divider |
+| `battery` | Analog pin of the battery voltage, the ratio of the resistor divider, and the cells in series |
 | `display` | Panel type and size, its SPI bus (controller and pins), CS, DC, RESET, backlight, clock |
 | `touch` | Touch controller on the display bus: CS and IRQ pins, clock |
 | `sd` | SD card: its SPI bus, CS, clock |
-| `eth` | Wired Ethernet (W5500): PHY type, its SPI bus, CS, INT, RST, clock |
+| `ethernet` | Wired Ethernet (W5500): PHY type, its SPI bus, CS, INT, RST, clock |
 | `gps` | GPS on a UART: RX, TX, baud |
-| `nrf24` | nRF24L01+ radio: its SPI bus, CS, CE, IRQ |
+| `nrf24` | nRF24L01+ radio: its SPI bus, CE, CSN, IRQ |
+| `nfc` | PN532 NFC reader on the I2C bus: IRQ and RST (RSTPDN) pins |
+| `ir` | Infrared: receiver (RX) and LED (TX) pins |
 | `link` | Inter-board UART link to the other board: TX, RX, baud, `master`, UART number. This is how the S3 drives the C5's radio (`CapLink`) |
 | `reserved` | Pins that must never be wired: flash, PSRAM, USB |
 
@@ -46,10 +48,10 @@ The profile is chosen at build time by the environment: `boards/esp32s3_nano.ini
 | `CapUsbNative` | The console runs on the USB of the chip |
 | `CapExtAntenna` | The board has an antenna connector |
 | `CapPsram` | Found at run time: set only if the PSRAM answers |
-| `CapStatusLed`, `CapButtons`, `CapBattery`, `CapSdCard`, `CapI2c` | Set by `hal::begin()` when the profile assigns their pins |
+| `CapStatusLed`, `CapButtons`, `CapBattery`, `CapSdCard`, `CapI2c`, `CapEthernet`, `CapGps`, `CapNrf24`, `CapInfrared`, `CapLink` | Set by `hal::begin()` when the profile assigns their pins |
 | `CapDisplay`, `CapTouch` | Set when the profile has a panel (and a touch controller) and the firmware is built with the display code (`MANTIS_HAS_DISPLAY=1`) |
 | `CapRtc` | Found at run time: set when a DS3231 answers on the I2C bus at start |
-| `CapNrf24` | Set when the nRF24L01+ is supported (next steps) |
+| `CapNfc` | Found at run time: set when a PN532 answers on the I2C bus at start, after a pulse on its RST pin |
 
 Tools state the capabilities they need (`Tool::requiredCaps()`); `hal::has(mask)` tells whether
 the board has all of them. The console command `board` lists them.
@@ -58,7 +60,7 @@ the board has all of them. The console command `board` lists them.
 
 | Function | Returns |
 |----------|---------|
-| `hal::begin()` | Sets up the pins, starts the I2C bus, detects the PSRAM and the real-time clock. Called once at start |
+| `hal::begin()` | Sets up the pins, starts the I2C bus, detects the PSRAM, the real-time clock and the NFC reader. Called once at start |
 | `hal::board()` | The profile of this build |
 | `hal::caps()`, `hal::has(mask)` | Capabilities |
 | `hal::isReserved(pin)` | True for flash, PSRAM and USB pins |

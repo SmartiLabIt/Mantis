@@ -35,10 +35,10 @@ The layers below describe one board's firmware; both boards build from this same
 | `src/main.cpp` | `setup()` and `loop()`: they only call `mantis::app` |
 | `src/core/` | Start-up, main loop, serial console, tool registry, log, date and time, file names on the SD card, who uses the Wi-Fi radio |
 | `src/hal/` | Hardware abstraction layer and board profiles (`src/hal/boards/`) |
-| `src/drivers/` | Drivers of external parts: SD card, I2C bus, DS3231 real-time clock, battery |
+| `src/drivers/` | Drivers of external parts: SD card, I2C bus, DS3231 real-time clock, battery, PN532 NFC reader, nRF24 radio |
 | `src/tools/` | One folder per tool |
 | `src/ui/` | User interface on the display: see [ui.md](ui.md) |
-| `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests: command line, attack detection |
+| `lib/MantisCore/` | Code with no Arduino dependency, shared by the firmware and the host tests: command line, attack detection, the board-link framing, and the parsers and decoders of the tools (NMEA, ARP, LLDP, NetBIOS, NFC, EAPOL, infrared, sub-GHz and others) |
 | `test/` | Host unit tests (`pio test -e native`) |
 | `boards/` | One PlatformIO environment per board profile |
 | `partitions/` | Flash partition tables |

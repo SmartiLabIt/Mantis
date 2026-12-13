@@ -44,5 +44,6 @@ mantis> arpwatch
 
 ## Notes
 
-Run it on a device that is not the one doing the man-in-the-middle: a single device uses the wired tap
-for one tool at a time. Receive only. See [responsible use](../responsible-use.md).
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Run it on a device
+that is not the one doing the man-in-the-middle: a single device uses the wired tap for one tool at a
+time. Receive only. See [responsible use](../responsible-use.md).
