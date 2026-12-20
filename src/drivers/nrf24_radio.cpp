@@ -9,8 +9,9 @@
 
 #include <cstring>
 
+#include "drivers/cc1101_radio.h"     // the C5 shares one SPI host between the W5500, the nRF24 and CC1101
 #include "hal/hal.h"
-#include "tools/ethernet/ethernet.h"  // the C5 shares one SPI host between the W5500 and the nRF24
+#include "tools/ethernet/ethernet.h"
 
 namespace mantis::nrf24radio {
 
@@ -39,7 +40,13 @@ uint8_t arduinoBus(hal::SpiHost host) {
 void busAcquire() {
     if (g_busUp) return;
     if (hal::has(hal::CapEthernet) && ethernet::started()) ethernet::down();
+    cc1101radio::yieldBus();  // stop the CC1101 tool and free its SPIClass if it held the shared host
     const hal::Nrf24Def& d = hal::board().nrf24;
+    // Hold the CC1101 deselected (CSN high) too, so it does not float the shared MISO. (No-op if none.)
+    if (hal::board().cc1101.csn != hal::kNoPin) {
+        pinMode(hal::board().cc1101.csn, OUTPUT);
+        digitalWrite(hal::board().cc1101.csn, HIGH);
+    }
     // The W5500 sits on the same MISO line. Until esp_eth owns it, its chip-select floats, so it can
     // drive MISO and corrupt an nRF24 read-back. Hold the W5500 deselected (CS high) while we use the
     // shared bus. (A no-op when there is no wired Ethernet on this board.)

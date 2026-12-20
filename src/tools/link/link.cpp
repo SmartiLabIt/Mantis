@@ -49,6 +49,7 @@
 #include "tools/services/services.h"
 #include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
+#include "tools/subghz/subghz.h"
 #include "tools/wifiscan/wifiscan.h"
 
 namespace mantis {
@@ -99,6 +100,7 @@ constexpr uint8_t kCmdMouseStop = 0x2B;  // Cmd payload[0]: "stop the Mousejack 
 constexpr uint8_t kCmdMouseInject = 0x2C; // Cmd: [1..5]=address [6]=channel [7..]=keystroke text (ASCII)
 constexpr uint8_t kCmdMouseCapStart = 0x2D; // Cmd payload[0]: "capture nRF24 packets, stream them to me"
 constexpr uint8_t kCmdMouseCapStop = 0x2E;  // Cmd payload[0]: "stop the packet capture"
+constexpr uint8_t kCmdGetDiag = 0x2F;   // Cmd payload[0]: "run a module self-check and reply a DiagReport"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -113,6 +115,8 @@ uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
 link::PeerInfo g_peerInfo {};  // the C5's hardware summary (master side), from the "get info" Resp
 uint32_t g_peerInfoMs = 0;     // when it last arrived (0 = never)
+link::DiagReport g_diag {};    // the C5's module self-check (master side), from a DiagInfo frame
+uint32_t g_diagMs = 0;         // when it last arrived (0 = never)
 link::EthStatus g_ethStatus {};  // the C5's wired-Ethernet status (master side), from an EthInfo frame
 uint32_t g_ethStatusMs = 0;      // when it last arrived (0 = never)
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
@@ -598,6 +602,20 @@ void handleCmd(uint8_t cmd) {
         pi.caps = static_cast<uint8_t>((hal::has(hal::CapWifi24) ? 1 : 0) |
                                        (hal::has(hal::CapWifi5) ? 2 : 0) | (hal::has(hal::CapBle) ? 4 : 0));
         sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(&pi), sizeof(pi));
+    } else if (cmd == kCmdGetDiag) {  // a module self-check of this (slave) board, for the Diagnostics screen
+        link::DiagReport dr{};
+        auto add = [&dr](const char* name, bool up) {
+            if (dr.count >= sizeof(dr.items) / sizeof(dr.items[0])) return;
+            strncpy(dr.items[dr.count].name, name, sizeof(dr.items[0].name) - 1);
+            dr.items[dr.count].up = up ? 1 : 0;
+            ++dr.count;
+        };
+        add("Wi-Fi", hal::has(hal::CapWifi24));
+        add("BLE", hal::has(hal::CapBle));
+        if (nrf24::begun()) add("nRF24", nrf24::present());
+        if (subghztool::begun()) add("Sub-GHz", subghztool::present());
+        if (ethernet::started()) add("Ethernet", true);
+        sendFrame(link::DiagInfo, reinterpret_cast<const uint8_t*>(&dr), sizeof(dr));
     } else if (cmd == kCmdWifiList) {
         stopScan();
         wifiscan::start();
@@ -916,6 +934,11 @@ void linkPoll() {
                 if (g_parser.length() == sizeof(link::PeerInfo)) {  // the C5's hardware summary
                     memcpy(&g_peerInfo, g_parser.payload(), sizeof(g_peerInfo));
                     g_peerInfoMs = now;
+                }
+            } else if (t == link::DiagInfo && l.master) {  // the C5's module self-check
+                if (g_parser.length() == sizeof(link::DiagReport)) {
+                    memcpy(&g_diag, g_parser.payload(), sizeof(g_diag));
+                    g_diagMs = now;
                 }
             } else if (t == link::EthInfo && l.master) {  // the C5's wired-Ethernet status
                 if (g_parser.length() == sizeof(link::EthStatus)) {
@@ -1607,6 +1630,11 @@ void requestInfo() {
 const link::PeerInfo& peerInfo() { return g_peerInfo; }
 bool peerInfoValid() { return g_peerInfoMs != 0; }
 uint32_t peerInfoAgeMs() { return g_peerInfoMs == 0 ? 0 : (millis() - g_peerInfoMs); }
+
+void requestDiag() { const uint8_t c = kCmdGetDiag; sendFrame(link::Cmd, &c, 1); }
+const link::DiagReport& diag() { return g_diag; }
+bool diagValid() { return g_diagMs != 0; }
+uint32_t diagAgeMs() { return g_diagMs == 0 ? 0 : (millis() - g_diagMs); }
 
 void ethUp() { const uint8_t c = kCmdEthUp; sendFrame(link::Cmd, &c, 1); }
 void ethDown() { const uint8_t c = kCmdEthDown; sendFrame(link::Cmd, &c, 1); }

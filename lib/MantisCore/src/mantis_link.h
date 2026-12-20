@@ -64,6 +64,7 @@ enum Type : uint8_t {
     Nrf24Snap = 0x58,    // slave -> master, 2.4 GHz scanner snapshot: present(1) sweeps(4) level[126]
     MouseSnap = 0x59,    // slave -> master, Mousejack snapshot: present(1) channel(1) n(1) [addr[5] ch packets(2) maxLen]*n
     MouseCapture = 0x5A, // slave -> master, one captured nRF24 packet: channel(1) payloadLen(1) raw[32]
+    DiagInfo = 0x5B,     // slave -> master, the module self-check (DiagReport), reply to a "get diag" command
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -97,6 +98,19 @@ struct EthStatus {
     uint8_t mask[4];
     uint8_t dns[4];
     char mac[18];         // "AA:BB:CC:DD:EE:FF"
+};
+
+// One module's health in a DiagReport: a short name and whether it is up (present/responding).
+struct DiagModule {
+    char name[14];   // "Wi-Fi", "nRF24", "Sub-GHz", "Ethernet"
+    uint8_t up;      // 1 = present/responding, 0 = down or absent
+};
+
+// The slave's module self-check, sent as a DiagInfo frame (reply to the "get diag" command), for the
+// Diagnostics screen's C5 tab. Same layout on both boards (same toolchain); fits in one frame payload.
+struct DiagReport {
+    uint8_t count;        // modules filled in items[] (<= 12)
+    DiagModule items[12];
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "core/clock.h"
 #include "core/log.h"
@@ -116,6 +117,31 @@ void wake() {
 
 bool asleep() { return g_asleep; }
 
+void setBaud(uint32_t baud) {
+    const hal::GpsDef& d = hal::board().gps;
+    if (d.rx == hal::kNoPin) return;
+    g_uart.end();
+    g_uart.begin(baud, SERIAL_8N1, d.rx, d.tx);
+    g_begun = true;
+    g_lastByteMs = 0;
+    g_sentences = 0;
+    g_asleep = false;
+    MLOGI("gps", "UART re-opened at %u baud", static_cast<unsigned>(baud));
+}
+
+int rawSample(uint8_t* buf, int cap, uint32_t ms) {
+    if (!g_begun || buf == nullptr || cap <= 0) return 0;
+    int n = 0;
+    const uint32_t start = millis();
+    while (n < cap && millis() - start < ms) {
+        if (g_uart.available() > 0) {
+            buf[n++] = static_cast<uint8_t>(g_uart.read());
+            g_lastByteMs = millis();  // count this as "receiving" too
+        }
+    }
+    return n;
+}
+
 }  // namespace gps
 
 // ---- console ----------------------------------------------------------------------------------
@@ -140,6 +166,32 @@ void cmdGps(int argc, const char* const argv[], Output& out, void*) {
     if (argc >= 2 && equalsIgnoreCase(argv[1], "wake")) {
         gps::wake();
         out.println("  wake pulse sent; the module reacquires over the next seconds");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "baud")) {
+        if (argc < 3) {
+            out.println("  usage: gps baud <rate>   (e.g. 9600, 38400, 57600, 115200)");
+            return;
+        }
+        const uint32_t b = static_cast<uint32_t>(strtoul(argv[2], nullptr, 10));
+        gps::setBaud(b);
+        out.printf("  GPS UART re-opened at %lu baud; run 'gps' or 'gps raw' to check\r\n",
+                   static_cast<unsigned long>(b));
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "raw")) {  // dump the raw bytes: NMEA ($..), UBX (B5 62) or garbage
+        uint8_t buf[64];
+        const int n = gps::rawSample(buf, sizeof(buf), 700);
+        out.printf("  %d raw bytes in 700 ms\r\n", n);
+        char hex[3 * 64 + 1];
+        char asc[64 + 1];
+        int hp = 0;
+        for (int i = 0; i < n; ++i) hp += snprintf(hex + hp, sizeof(hex) - hp, "%02X ", buf[i]);
+        for (int i = 0; i < n; ++i) asc[i] = (buf[i] >= 32 && buf[i] < 127) ? static_cast<char>(buf[i]) : '.';
+        asc[n > 0 ? n : 0] = '\0';
+        if (n <= 0) hex[0] = '\0';
+        out.printf("  hex: %s\r\n", hex);
+        out.printf("  asc: %s\r\n", asc);
         return;
     }
     if (!gps::receiving()) {
@@ -175,9 +227,10 @@ public:
 
     void begin(CommandTable& commands) override {
         gps::begin();
-        commands.add({"gps", "[time|sleep|wake]",
-                      "Show the GPS fix; 'gps time' sets the clock; 'gps sleep'/'wake' power-save", cmdGps,
-                      this});
+        commands.add({"gps", "[time|sleep|wake|raw|baud <n>]",
+                      "Show the GPS fix; 'time' sets the clock; 'sleep'/'wake' power-save; 'raw' dumps "
+                      "incoming bytes; 'baud <n>' re-opens the UART at <n>",
+                      cmdGps, this});
     }
     void loop() override { gps::poll(); }
 };

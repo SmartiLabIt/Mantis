@@ -15,10 +15,10 @@ The full details are in the wiring map: [IR receiver](../hardware/wiring.md#ir-r
 |------|----|------|
 | Receiver VCC / GND (3 pins) | 3V3-S3 / GND | demodulating 38 kHz receiver (2.7–5.5 V) |
 | Receiver OUT | GPIO 3 | demodulated signal (idle high, pulses low) |
-| 940 nm LED via a 2N2222 transistor | GPIO 47 | LED off the 5V-S3 strip (5 V → 47 Ω → LED → collector); GPIO 47 → 1 kΩ base, 10 kΩ pull-down; 38 kHz carrier, ~10 m range |
+| 940 nm LED via a 2N2222 transistor | GPIO 47 | LED off the 5V-S3 line (5 V → 47 Ω → LED → collector); GPIO 47 → 1 kΩ base, 10 kΩ pull-down; 38 kHz carrier, ~10 m range |
 
-In the case the receiver and the LED sit on two small perfboards in guides at the top edge, flush
-with the shell ([case](../hardware/case.md)).
+In the case the LED is glued in the left shoulder and the receiver in the right one, looking at the
+screen ([case](../hardware/case.md)).
 
 `CapInfrared` turns on from the board profile (there is no way to probe an IR part), so the tool and
 screen appear as soon as the pins are set - point any remote at the receiver to check the wiring.

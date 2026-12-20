@@ -8,7 +8,7 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > the S3 over the UART link. It drives no display and holds no SD card; a capture streams to the
 > S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP), and an
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
-> a CC1101 (433 MHz) is wired on the same bus, its tool in development, and the pins of a LoRa SX1262
+> a CC1101 (433 MHz) is wired on the same bus, its tool [`subghz`](../tools/subghz.md) in development, and the pins of a LoRa SX1262
 > are proposed. Full wiring: [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5
@@ -50,7 +50,7 @@ neither the RAM nor the 115200-baud link.
 The W5500 is wired and working on these pins: `SCK 9, MOSI 8, MISO 1, CS 10, INT 0, RST 5`, VCC on
 3V3, two GNDs (one per header side), the module's 5V left unconnected. Verified with VERSIONR = 0x04
 and a DHCP link at 100 Mbps. The nRF24, the CC1101 and the proposed LoRa share the same SPI bus,
-carried by a perfboard backbone (SCK, MOSI, MISO, 3V3-C5, GND) that every radio plugs into. The radios
+carried by five wires (SCK, MOSI, MISO, 3V3-C5, GND) that go from one module to the next. The radios
 take their 3.3 V from the C5's 3V3 pin (P1-1), never joined to the S3's 3.3 V.
 
 **Do NOT use GPIO 6 as the SPI clock.** It is the chip's native FSPICLK, but on this Waveshare board

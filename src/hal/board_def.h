@@ -39,6 +39,7 @@ enum Cap : uint32_t {
     CapLink       = 1u << 19,  // inter-board link (S3<->C5) on a UART
     CapNfc        = 1u << 20,  // PN532 NFC reader found on the I2C bus at start
     CapInfrared   = 1u << 21,  // infrared receiver + emitter wired (from the board profile, no probe)
+    CapSubghz     = 1u << 22,  // CC1101 sub-GHz transceiver on an SPI bus (from the board profile)
 };
 
 constexpr int8_t kNoPin = -1;
@@ -138,6 +139,19 @@ struct Nrf24Def {
     int8_t irq;
 };
 
+// A CC1101 sub-GHz transceiver (300-928 MHz) on an SPI bus, with its own chip-select `csn`. `gdo0` is
+// the async serial data line: the CC1101 outputs the demodulated OOK on it in RX, and the MCU drives
+// it in async TX, so it is required for capture and replay. `gdo2` is an optional second status line
+// (kNoPin: unused; the OOK tools do not need it). Pins stay kNoPin until the module is wired, then
+// CapSubghz turns on. On Mantis the CC1101 is on the ESP32-C5, sharing the one FSPI bus with the W5500
+// and the nRF24 (one owner at a time), driven from the S3 over the link.
+struct Cc1101Def {
+    SpiBus bus;
+    int8_t csn;
+    int8_t gdo0;
+    int8_t gdo2;
+};
+
 // A PN532 NFC reader on the I2C bus (13.56 MHz). It is found at run time (i2c address 0x24), so CapNfc
 // turns on when it answers. `irq` is optional: the PN532 pulls it low when it has a result, so the tool
 // waits on it instead of polling (kNoPin falls back to polling). `rst` (optional, kNoPin if not wired)
@@ -191,6 +205,7 @@ struct BoardDef {
     EthernetDef ethernet;
     GpsDef gps;
     Nrf24Def nrf24;
+    Cc1101Def cc1101;
     NfcDef nfc;
     IrDef ir;
     LinkDef link;

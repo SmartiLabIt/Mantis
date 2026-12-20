@@ -19,6 +19,8 @@
 
 <p align="center">
   <a href="LICENSE">GPL-3.0</a> ·
+  <a href="https://smartilab.it/mantis/">Project page</a> ·
+  <a href="docs/build-your-own.md">Build your own</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/responsible-use.md">Responsible use</a> ·
   <a href="https://smartilab.it">SmartiLab</a>
@@ -34,8 +36,8 @@
 
 ---
 
-> **Status: early development.** The core is in place — hardware abstraction layer, board
-> profiles, serial console, colour touch display with an on-screen keyboard, SD card, clock and
+> **Status: working on the reference build, in active development.** The core is in place — hardware
+> abstraction layer, board profiles, serial console, colour touch display with an on-screen keyboard, SD card, clock and
 > battery — along with the tools: Wi-Fi and Bluetooth scanners, packet monitor with attack
 > detection and capture, the wired-network tools over Ethernet, and the plug-in modules — NFC
 > (PN532), 2.4 GHz with an nRF24 (spectrum, jammer detection, MouseJack), GPS, and infrared. More
@@ -56,8 +58,8 @@ are detected from the board profile.
 
 Mantis mostly **listens**. A few tools **transmit**, for targeted, authorized testing of your own
 equipment: the deauth tool (Wi-Fi handshake capture), the wired ARP-MITM, MouseJack keystroke
-injection (nRF24), writing, cloning or emulating an NFC tag, and replaying an infrared remote. It
-never jams, never deauthenticates indiscriminately, and never floods the air: the line is a target
+injection (nRF24), writing, cloning or emulating an NFC tag, and replaying an infrared or a sub-GHz
+remote of yours. It never jams, never deauthenticates indiscriminately, and never floods the air: the line is a target
 you are allowed to test, not the whole band. See [Responsible use](docs/responsible-use.md).
 
 ## Two boards, two radios
@@ -166,6 +168,7 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | System information: chip, memory, radios | Available |
 | 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
 | SD card: mount, information, file list | Available |
+| SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC | Available |
 | Screenshots of the display from the PC | Available |
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |
 | Wi-Fi device tracker: client devices, what they join and the networks they look for | Available |
@@ -183,24 +186,34 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | Honeypot: decoy access point that logs connection attempts | Available |
 | Wired Ethernet with a W5500 module: link state and DHCP address | Available |
 | Network scan: join a network, read the link, scan a host's open ports | Available |
-| More wired tools: device discovery, service discovery, port scan over the wire, ARP watch, LLDP/CDP neighbours, ARP-MITM, PCAP of the wire | Available |
+| More wired tools: device discovery, service discovery, port scan over the wire, ARP watch, LLDP/CDP neighbours, ARP-MITM | Available |
 | NFC (PN532): read, dump to SD, on-device hex editor, MIFARE key dictionary, clone, write, format, NTAG password, card emulation | Available |
 | 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
 | Infrared (38 kHz IR receiver + 940 nm LED via a 2N2222): learn, replay, save and reload remotes, universal TV power-off | Available |
-| Sub-GHz (CC1101, 433 MHz, on the C5): capture and replay your own remotes | In development |
+| Sub-GHz (CC1101, 433 MHz, on the C5): capture and replay your own fixed-code remotes | In development: [from the console](docs/tools/subghz.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
-| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Planned |
+| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |
+
+## Build your own
+
+[**Build your own Mantis**](docs/build-your-own.md) takes you from the list of the parts to the working
+device: what to get, what to print, how to flash the two boards, how to wire and test one module at a
+time, how to assemble it. An ESP32-S3 Nano with the display is enough to start.
 
 ## Quick start
 
-You need [PlatformIO](https://platformio.org/) (the VS Code extension or the command line)
+Soon the firmware will install from the browser, with nothing to set up, at
+[smartilab.it/firmware](https://smartilab.it/firmware/); the project page
+[smartilab.it/mantis](https://smartilab.it/mantis/) gathers everything — the source, the 3D model and a
+ready-made device to order. To build it from the source, you need [PlatformIO](https://platformio.org/) (the VS Code extension or the command line)
 and a USB-C data cable.
 
 ```sh
 git clone https://github.com/SmartiLabIt/Mantis.git
 cd Mantis
 pio run -e esp32s3_nano -t upload     # build and flash the ESP32-S3 Nano
+pio run -e esp32c5 -t upload          # build and flash the ESP32-C5, if you have it
 pio device monitor                    # open the console, 115200 baud
 ```
 
@@ -209,7 +222,7 @@ few minutes. More in [Building and flashing](docs/building.md).
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
+- [Build your own](docs/build-your-own.md) · [Documentation index](docs/README.md)
 - [Architecture](docs/architecture.md) · [Hardware abstraction layer](docs/hal.md)
 - [Building and flashing](docs/building.md) · [Serial console](docs/cli.md)
 - [Boards](docs/boards/) · [Hardware modules](docs/hardware/README.md) · [Tools](docs/tools/README.md)
@@ -223,8 +236,14 @@ Read [docs/responsible-use.md](docs/responsible-use.md) before using the radio t
 
 ## License
 
-Mantis is free software, released under the [GNU General Public License v3.0](LICENSE).
-You may use, study, change and share it; if you distribute a changed version, you must
+The firmware and the documentation are free software, released under the
+[GNU General Public License v3.0](LICENSE).
+You may use, study, change and share them; if you distribute a changed version of the firmware, you must
 publish its source code under the same license.
+
+The **3D files of the case** have a license of their own,
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): print them, change them and share
+them, with credit and under the same license, but not for commercial use. Details in
+[Case 3D](docs/hardware/case.md#license).
 
 Copyright © 2026 [SmartiLab](https://smartilab.it).

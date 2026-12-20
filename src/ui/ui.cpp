@@ -74,6 +74,7 @@ int g_iface = 0;
 int g_section = 0;
 bool g_hadSections = false;  // the open interface showed a section level
 Screen* g_screen = nullptr;
+uint8_t g_focus = 0;  // joystick focus ring index over the current screen's controls (controlCount/Rect)
 bool g_dirty = true;
 uint32_t g_lastStatus = 0;
 uint32_t g_lastUpdate = 0;
@@ -93,8 +94,10 @@ uint32_t g_busySince = 0;
 bool g_wasBusy = false;
 
 Rect contentArea() {
+    // The bottom strip (kFooterHeight) carries the joystick legend drawn by render(); screens lay out
+    // above it, so their own content never collides with the legend.
     return {0, theme::kStatusBarHeight, display::width(),
-            static_cast<int16_t>(display::height() - theme::kStatusBarHeight)};
+            static_cast<int16_t>(display::height() - theme::kStatusBarHeight - theme::kFooterHeight)};
 }
 
 Rect itemRect(int index) {
@@ -448,7 +451,8 @@ void drawMenu(Gfx& g) {
         snprintf(text, sizeof(text), "Page %d of %d", g_menuPage + 1, menuPages());
         g.drawString(text, w / 2, cy);
     } else {
-        const char* hint = g_level == 0 ? "Tap an interface" : g_level == 1 ? "Tap a function" : "Tap a tool";
+        // What the joystick does here (the tap is obvious); Back only applies below the top level.
+        const char* hint = g_level == 0 ? "Up/Down move   OK open" : "Up/Down move   OK open   Back up";
         g.drawString(hint, w / 2, cy);
     }
 }
@@ -465,6 +469,18 @@ bool menuFooterTap(int16_t x, int16_t y) {
     return true;
 }
 
+// The joystick legend along the bottom strip (kFooterHeight), reserved by contentArea(). Shown on
+// every tool screen so the field user sees what the rocker does here, no manual needed.
+void drawFooterHint(Gfx& g, const char* text) {
+    const int16_t w = g.width();
+    const int16_t fy = static_cast<int16_t>(g.height() - theme::kFooterHeight);
+    g.drawFastHLine(0, fy, w, theme::kSeparator);
+    g.setFont(theme::kFontSmall);
+    g.setTextColor(theme::kTextDim);
+    g.setTextDatum(lgfx::textdatum_t::middle_center);
+    g.drawString(text, static_cast<int16_t>(w / 2), static_cast<int16_t>(fy + theme::kFooterHeight / 2 + 1));
+}
+
 void render() {
     Gfx& g = display::canvas();
     switch (g_mode) {
@@ -478,11 +494,24 @@ void render() {
             drawStatusBar(g);
             drawMenu(g);
             break;
-        case Mode::Screen:
+        case Mode::Screen: {
             g.fillScreen(theme::kBackground);
             drawStatusBar(g);
+            draw::beginControls();  // the screen's draw() auto-registers its buttons for the focus ring
             g_screen->draw(g, contentArea());
+            const uint8_t n = draw::controlCount();
+            if (n > 0) {  // draw the joystick focus ring over the focused control, bright and thick so it
+                if (g_focus >= n) g_focus = 0;  // stands out from the control's own accent outline
+                const Rect r = draw::controlAt(g_focus);
+                for (int8_t t = 0; t < 3; ++t) {
+                    g.drawRoundRect(static_cast<int16_t>(r.x - 2 - t), static_cast<int16_t>(r.y - 2 - t),
+                                    static_cast<int16_t>(r.w + 4 + 2 * t), static_cast<int16_t>(r.h + 4 + 2 * t),
+                                    static_cast<int16_t>(7 + t), theme::kText);
+                }
+            }
+            drawFooterHint(g, n > 0 ? "Up/Down move   OK use   Back exit" : "Back   return to menu");
             break;
+        }
     }
     display::present();
 }
@@ -498,6 +527,7 @@ void showMenu() {
 
 void openScreen(Screen* s) {
     g_screen = s;
+    g_focus = 0;  // start the focus ring on the first control
     g_mode = Mode::Screen;
     MLOGD("ui", "open %s", s->title());
     s->enter();
@@ -666,15 +696,30 @@ void onButtons(uint8_t fired) {
             if ((fired & hal::BtnBack) && g_level > 0) menuBack();
             if (fired & hal::BtnOk) openEntry(g_selected);
             break;
-        case Mode::Screen:
-            // The screen gets first refusal: a keyboard or a selectable list drives itself. Only if
-            // it does not use the press does Back fall through to leaving the screen.
+        case Mode::Screen: {
+            // The screen gets first refusal: a keyboard or a selectable list drives itself.
             if (g_screen != nullptr && g_screen->buttons(fired)) {
+                g_dirty = true;
+                break;
+            }
+            // Otherwise move the focus ring over the controls the screen auto-registered while drawing
+            // (Up/Down), and OK activates the focused one by tapping its centre (reuses the screen's tap()).
+            const uint8_t n = draw::controlCount();
+            if (n > 0 && (fired & (hal::BtnUp | hal::BtnDown | hal::BtnOk))) {
+                if (g_focus >= n) g_focus = 0;
+                if (fired & hal::BtnUp) g_focus = static_cast<uint8_t>((g_focus + n - 1) % n);
+                if (fired & hal::BtnDown) g_focus = static_cast<uint8_t>((g_focus + 1) % n);
+                if (fired & hal::BtnOk) {
+                    const Rect r = draw::controlAt(g_focus);
+                    g_screen->tap(static_cast<int16_t>(r.x + r.w / 2), static_cast<int16_t>(r.y + r.h / 2),
+                                  contentArea());
+                }
                 g_dirty = true;
             } else if (fired & hal::BtnBack) {
                 showMenu();
             }
             break;
+        }
     }
 }
 
@@ -767,6 +812,39 @@ void cmdBright(int argc, const char* const argv[], Output& out, void*) {
     out.printf("brightness %u%%\r\n", display::brightness());
 }
 
+// DEBUG (temporary): print the raw joystick pins so we can see exactly which go low for each direction
+// (and whether one press clips a second pin = crosstalk). L = pin low (pressed). Reads for 15 s.
+void cmdJoy(int, const char* const[], Output& out, void*) {
+    out.println("premi su/giu/sx/dx(click) uno alla volta - leggo 15 s (L=premuto):");
+    uint8_t last = 0xFF;
+    const uint32_t end = millis() + 15000;
+    while (static_cast<int32_t>(millis() - end) < 0) {
+        uint8_t s = 0;
+        if (digitalRead(38) == LOW) s |= 1;
+        if (digitalRead(39) == LOW) s |= 2;
+        if (digitalRead(46) == LOW) s |= 4;
+        if (digitalRead(0) == LOW) s |= 8;
+        if (s != last) {
+            last = s;
+            out.printf("  38(su):%c  39(giu):%c  46(sx):%c  0(dx/clk):%c\r\n", (s & 1) ? 'L' : '-',
+                       (s & 2) ? 'L' : '-', (s & 4) ? 'L' : '-', (s & 8) ? 'L' : '-');
+        }
+        delay(15);
+    }
+    out.println("fine joy");
+}
+
+
+// DEBUG (temporary): halt everything the firmware does (tools, render, joystick read) - only the backlight
+// stays, driven by the LEDC hardware. If the flicker stops, a running firmware activity caused it; if it
+// keeps flickering with the loop frozen, the cause is not the firmware. Reset the board to recover.
+void cmdFreeze(int, const char* const[], Output& out, void*) {
+    out.println("FROZEN: loop halted, only the backlight stays. Reset the board to recover.");
+    for (;;) {
+        delay(200);  // yields to the idle task (watchdog), does nothing else
+    }
+}
+
 void cmdTouchcal(int, const char* const[], Output& out, void*) {
     if (!hal::has(hal::CapTouch)) {
         out.println("this board has no touch screen");
@@ -856,6 +934,10 @@ constexpr SleepPreset kSleepPresets[] = {
 constexpr int kSleepPresetCount = static_cast<int>(sizeof(kSleepPresets) / sizeof(kSleepPresets[0]));
 constexpr const char* kPowerPrefs = "power";
 int g_sleepPreset = 0;  // "Never" until loaded
+// Light-sleep stand-by is OFF on this prototype: esp_light_sleep gates the LEDC that drives the display
+// backlight (GPIO 48), so a stand-by would blank/flicker the screen. Re-enable on the final hardware
+// once power is from the shield and the touch-wake is solid. See mantis-power-sleep-brightness.
+constexpr bool kStandbyEnabled = false;
 
 void loadSleep() {
     Preferences p;
@@ -883,6 +965,7 @@ void standby() {
     // are wired, the joystick buttons), polled over SPI in short light-sleep bursts - the touch IRQ
     // line is unreliable here, so it is not used as a wake source and no RESET is needed. Both the
     // Stand By button and the auto-off timeout call this. Future modules power down here too.
+    if (!kStandbyEnabled) return;  // prototype: no light sleep (it gates the backlight PWM)
     MLOGI("ui", "stand by: light sleep until a touch");
     if (hal::has(hal::CapGps)) gps::sleep();
     if (c5::available()) {
@@ -907,6 +990,17 @@ void standby() {
 }
 
 bool navByButtons() { return hal::has(hal::CapButtons) || g_simButtons; }
+
+bool openScreenTitled(const char* title) {
+    for (int i = 0; i < screens::count(); ++i) {
+        Screen* s = screens::at(i);
+        if (strcmp(s->title(), title) == 0) {
+            openScreen(s);
+            return true;
+        }
+    }
+    return false;
+}
 
 int sleepPresetCount() { return kSleepPresetCount; }
 int sleepPreset() { return g_sleepPreset; }
@@ -935,9 +1029,11 @@ void addCommands(CommandTable& commands) {
     commands.add({"screenshot", "", "Send the screen to the PC (tools/screenshot.py)", cmdScreenshot, nullptr});
     commands.add({"tap", "<x> <y>", "Simulate a tap on the screen", cmdTap, nullptr});
     commands.add({"btn", "<up|down|ok|back>", "Simulate a joystick press (navigation)", cmdBtn, nullptr});
+    commands.add({"joy", "", "Debug: show the raw joystick pins (find crosstalk)", cmdJoy, nullptr});
     commands.add({"splash", "", "Show the splash screen again", cmdSplash, nullptr});
     commands.add({"screen", "<name> | menu", "Open a tool's screen by name (for screenshots)", cmdScreen, nullptr});
     commands.add({"bright", "[0-100]", "Show or set the display brightness, in %", cmdBright, nullptr});
+    commands.add({"freeze", "", "Debug: halt the loop, keep only the backlight (reset to recover)", cmdFreeze, nullptr});
     commands.add({"touchcal", "", "Calibrate the touch screen", cmdTouchcal, nullptr});
     commands.add({"lcd", "[test | id | probe | clock <MHz>]", "Display check: settings, colours, panel ID, wiring, SPI clock",
                   cmdLcd, nullptr});
@@ -969,7 +1065,7 @@ void loop() {
     // Signed difference: a touch handled earlier in THIS loop iteration (e.g. the Auto-off button,
     // whose cycleSleepPreset writes to NVS) sets g_activeAt to a millis() past the `now` captured at
     // the top, so an unsigned (now - g_activeAt) would underflow to a huge value and stand by at once.
-    if (sleepSecs > 0 && !busy &&
+    if (kStandbyEnabled && sleepSecs > 0 && !busy &&
         static_cast<int32_t>(now - g_activeAt) >= static_cast<int32_t>(sleepSecs * 1000)) {
         standby();
     }

@@ -1,7 +1,11 @@
 # Mantis documentation
 
+**Want to build one? Start from [Build your own](build-your-own.md)**: the parts, the prints, the firmware,
+the wiring, the assembly and the final check, in order.
+
 | Page | What it covers |
 |------|----------------|
+| [Build your own](build-your-own.md) | The complete list of the parts and every step, from the print to the final check |
 | [Architecture](architecture.md) | How the firmware is organised: layers, start-up, tools, console |
 | [Dual-radio architecture](architecture-dual-radio.md) | The two-board device (ESP32-S3 brain + ESP32-C5 Wi-Fi radio) and the UART link |
 | [Hardware abstraction layer](hal.md) | Board profiles, capabilities, reserved pins, adding a board |
@@ -9,7 +13,6 @@
 | [Serial console](cli.md) | Using the console and every built-in command |
 | [User interface](ui.md) | Display, menu, status bar, screenshots, brand font |
 | [Responsible use](responsible-use.md) | What Mantis does and does not do, and the law |
-| [Roadmap](roadmap.md) | The tools done, being built, and planned |
 
 ## Boards
 
@@ -35,7 +38,7 @@ The external parts Mantis supports or will support, how to wire them and what th
 | Build | Guide |
 |-------|-------|
 | Complete wiring of both boards: full diagram, power path, every module pin by pin, header maps | [hardware/wiring.md](hardware/wiring.md) |
-| Case 3D: the 3D-printed Mantide enclosure, supports, fixings, cables, assembly, dimensioned drawings | [hardware/case.md](hardware/case.md) |
+| Case 3D: the 3D-printed Mantide enclosure, parts, fixings, screws, openings, assembly, print settings | [hardware/case.md](hardware/case.md) |
 
 ## Tools
 

@@ -37,4 +37,10 @@ void sleep();
 void wake();
 bool asleep();
 
+// Diagnostics (the 'gps raw' / 'gps baud' console commands). setBaud re-opens the UART at a new baud
+// at runtime, to find a module that is not at the board's default. rawSample reads up to `cap` raw
+// bytes over `ms` without parsing, so the hex shows whether the module speaks NMEA, UBX or garbage.
+void setBaud(uint32_t baud);
+int rawSample(uint8_t* buf, int cap, uint32_t ms);
+
 }  // namespace mantis::gps

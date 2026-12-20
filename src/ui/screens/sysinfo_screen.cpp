@@ -70,6 +70,8 @@ public:
         if (c5::available()) {
             drawTab(g, tabS3(area), "S3", board_ == 0);
             drawTab(g, tabC5(area), "C5", board_ == 1);
+            draw::addControl(tabS3(area));  // reachable by the joystick focus ring (Up/Down + OK)
+            draw::addControl(tabC5(area));
             y = static_cast<int16_t>(area.y + 62);
         } else {
             board_ = 0;  // single board: no tabs

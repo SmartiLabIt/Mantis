@@ -39,6 +39,12 @@ inline constexpr BoardDef kEsp32c5 = {
     // ONE SPI host (FSPI): the W5500 and the nRF24 can't both own it, so the Ethernet and the nRF24
     // tools are mutually exclusive on the bus (one frees the host before the other takes it).
     {{SpiHost::Primary, 9, 8, 1}, 3, 4, kNoPin},  // nRF24: SCK9 MOSI8 MISO1 (shared W5500), CE3 CSN4, IRQ poll
+    // CC1101 sub-GHz: shares the FSPI bus (SCK 9, MOSI 8, MISO 1) with the W5500 and the nRF24, with its
+    // own CSN 7 (add a 10k pull-up to 3V3 so it stays deselected while the pin is undefined at boot) and
+    // GDO0 26 (the async OOK data line). GDO2 unused (kNoPin). One owner at a time on the single SPI host.
+    // CSN 7 / GDO0 26 are strapping pins, but like the nRF24's CE/IRQ they only set the unused SDIO
+    // sampling at reset, so any level at boot is fine for a chip-select / data line.
+    {{SpiHost::Primary, 9, 8, 1}, 7, 26, kNoPin},  // CC1101: shared bus, CSN 7, GDO0 26, GDO2 none
     {kNoPin, kNoPin},  // NFC: none on the C5 (the PN532 is on the S3's I2C bus)
     {kNoPin, kNoPin},  // Infrared: none on the C5 (the IR parts are on the S3)
     // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer

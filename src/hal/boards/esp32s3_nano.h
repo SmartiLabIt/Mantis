@@ -28,7 +28,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     CapWifi24 | CapBle | CapUsbNative | CapExtAntenna,
     {kNoPin, false},                           // status LED
     {41, 42},                                  // I2C SDA, SCL: DS3231 real-time clock, sensors
-    {kNoPin, kNoPin, kNoPin, kNoPin, true},    // buttons: touch only for now
+    // 5-way joystick, active-low to GND via COM (user's wiring table): UP 38, DOWN 39, LEFT 46,
+    // RIGHT+CLICK on GPIO 0 (BOOT). Order is {up, down, ok, back}: ok = right/click = 0, back = left = 46.
+    {38, 39, 0, 46, true},
     // Battery: one Li-ion cell (or cells in parallel), two 100k resistors, half at GPIO 1.
     // Two cells in series reach 8.4 V: use 300k + 100k and {1, 4.0f, 2}, never two 100k.
     {1, 2.0f, 1},
@@ -50,6 +52,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // so the UI shows the nrf24/mousejack tools here; they proxy to the C5 over the link and never
     // drive SPI on the S3 (the driver is skipped when the C5 is available, like the Ethernet tools).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 3, 4, kNoPin},
+    // CC1101 sub-GHz: the radio is on the C5, not the S3. kNoPin keeps CapSubghz off here; the S3 will
+    // drive the Sub-GHz tool over the link once the module is validated on the C5 (like the nRF24).
+    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
     // PN532 NFC on the shared I2C bus (address 0x24), found at run time. IRQ on GPIO 40 (free,
     // exposed, not strapping): the reader pulls it low when a tag/result is ready, so no polling.
     // RSTPDN on GPIO 45: pulsed to hard-reset the chip at boot, so emulation never leaves it stuck

@@ -12,10 +12,12 @@
 
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/webshare/webshare.h"  // step aside while the card is served over Wi-Fi
 #include "ui/draw.h"
 #include "ui/list.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/ui.h"  // openScreenTitled (the Web share button)
 
 namespace mantis::ui {
 
@@ -49,7 +51,7 @@ public:
         strcpy(path_, "/");
         msgAt_ = 0;
         mountAt_ = 0;
-        if (sdcard::mounted()) {
+        if (sdcard::mounted() && !webshare::active()) {
             readDir();
             refreshInfo();
         }
@@ -81,6 +83,10 @@ public:
             drawNoCard(g, area);
             return;
         }
+        if (webshare::active()) {  // the web file server owns the card while it is sharing
+            drawShared(g, area);
+            return;
+        }
         if (view_ == View::Confirm) {
             drawConfirm(g, area);
             return;
@@ -90,8 +96,21 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         if (!sdcard::mounted()) return tapNoCard(x, y, area);
+        if (webshare::active()) return false;  // shared: stop it from the Web Browser screen to browse here
         if (view_ == View::Confirm) return tapConfirm(x, y, area);
         return tapBrowse(x, y, area);
+    }
+
+    void drawShared(Gfx& g, const Rect& a) {
+        g.setFont(theme::kFontText);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.drawString("Shared over Wi-Fi", 12, static_cast<int16_t>(a.y + 16));
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kTextDim);
+        draw::wrapped(g, "The card is being served by the Web Browser. Stop sharing there to browse the "
+                         "files on the device.",
+                      12, static_cast<int16_t>(a.y + 44), static_cast<int16_t>(a.w - 24), 16);
     }
 
 private:
@@ -183,9 +202,10 @@ private:
         }
         list_.drawFrame(g, rows);
 
-        draw::arrowButton(g, list_.button(0, 3), true, list_.canPage(-1, rows));
-        draw::arrowButton(g, list_.button(1, 3), false, list_.canPage(+1, rows));
-        draw::button(g, list_.button(2, 3), "Erase all", count_ > 0 || !atRoot());
+        draw::arrowButton(g, list_.button(0, 4), true, list_.canPage(-1, rows));
+        draw::arrowButton(g, list_.button(1, 4), false, list_.canPage(+1, rows));
+        draw::button(g, list_.button(2, 4), "Erase", count_ > 0 || !atRoot());
+        draw::button(g, list_.button(3, 4), "Share");  // open the SD over Wi-Fi (Web Browser screen)
     }
 
     // The ".." row is index -1 in meaning; here `row` counts it as 0 when not at root.
@@ -220,10 +240,14 @@ private:
     bool tapBrowse(int16_t x, int16_t y, const Rect& a) {
         list_.place(a);
         const int rows = count_ + (atRoot() ? 0 : 1);
-        if (list_.button(0, 3).contains(x, y)) return list_.page(-1, rows);
-        if (list_.button(1, 3).contains(x, y)) return list_.page(+1, rows);
-        if (list_.button(2, 3).contains(x, y)) {
+        if (list_.button(0, 4).contains(x, y)) return list_.page(-1, rows);
+        if (list_.button(1, 4).contains(x, y)) return list_.page(+1, rows);
+        if (list_.button(2, 4).contains(x, y)) {
             view_ = View::Confirm;
+            return true;
+        }
+        if (list_.button(3, 4).contains(x, y)) {  // Share: open the Web Browser screen
+            openScreenTitled("Web Browser");
             return true;
         }
         const int row = list_.hit(x, y, rows);

@@ -39,9 +39,11 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `gps` | Modules | GPS module (UART) | `gps` | [gps.md](gps.md) |
 | `nrf24` | Modules → nRF24 | nRF24L01+ (SPI) | `nrf24` | [nrf24.md](nrf24.md) |
 | `mousejack` | Modules → nRF24 | nRF24L01+ (**transmits**: inject) | `mousejack` | [mousejack.md](mousejack.md) |
+| `subghz` | Modules | CC1101 (SPI, **transmits**), in development | `subghz` | [subghz.md](subghz.md) |
 | `nfc` | Modules | PN532 NFC (I2C) | `nfc` | [nfc.md](nfc.md) |
 | `ir` | Modules | IR receiver + 940 nm LED (**transmits**) | `ir` | [ir.md](ir.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
+| `webshare` | Storage | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
 | `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
 | `power` | System | Battery input | `battery` | [power.md](power.md) |
@@ -53,10 +55,9 @@ On boards with a display, each tool can also have a screen in the menu: see [ui.
 
 Most tools only **listen**. These **transmit**, for targeted, authorized testing of your own
 equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke injection), the `nfc`
-tool when it writes, clones or emulates a tag, and `ir` when it replays a remote or runs the TV
-power-off sweep. See [responsible use](../responsible-use.md).
+tool when it writes, clones or emulates a tag, `ir` when it replays a remote or runs the TV power-off
+sweep, and `subghz` when it replays a remote. See [responsible use](../responsible-use.md).
 
-Next: sub-GHz record and replay of your own remotes with the CC1101 (433 MHz), wired on the C5 and
-in development; then LoRa (868 MHz, SX1262), whose pins are proposed in the
+Next: the screen of the sub-GHz tool, which today works from the console of the C5; then LoRa (868 MHz, SX1262), whose pins are proposed in the
 [wiring map](../hardware/wiring.md#lora-core1262-868m-proposal). Each tool gets its page here when it
 is published.

@@ -4,8 +4,9 @@ The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a 
 ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
 for each module, every pin with its wire colour and the board pin it goes to.
 
-Final diagram, version 2026-12-13. The **LoRa** and **joystick** pins are a proposal: they are not
-in the firmware board profiles yet.
+Final diagram, version 2026-12-20. The **LoRa** pins are a proposal: they are not in the firmware board
+profiles yet. The complete shopping list and the order of the work are in
+[Build your own](../build-your-own.md).
 
 [Full diagram](#full-diagram) · [Power](#power) · [Modules on the S3](#modules-on-the-s3) ·
 [Link](#link-between-the-boards) · [Radios on the C5](#radios-on-the-c5) ·
@@ -16,12 +17,21 @@ in the firmware board profiles yet.
 [![Complete Mantis wiring diagram: the S3 with its modules on the left, the C5 with the SPI backbone and the radios on the right, power and notes at the bottom](../images/mantis-wiring-en.png)](../images/mantis-wiring-en.png)
 
 Open the image for full size (6540 × 4725 px). The boards are drawn from the component side.
+Italian version: [mantis-wiring.png](../images/mantis-wiring.png).
+
+### Shared pins
+
+[![Pins in use and shared pins: which wires go from one module to the next, and which go to one module only](../images/mantis-shared-pins-en.png)](../images/mantis-shared-pins-en.png)
+
+The same wiring, seen as a soldering plan: a wire shared by several modules goes from the board to the
+first module, from that one to the second, and so on. No junction boards are needed. Italian version:
+[mantis-pin-condivisi.png](../images/mantis-pin-condivisi.png).
 
 ### Wire colours
 
 | Wire | Colour | Carries |
 |------|--------|---------|
-| `5V` | orange | 5 V: the 5V-S3 strip and the C5 5V pin |
+| `5V` | orange | 5 V: the 5V-S3 line and the C5 5V pin |
 | `3V3` | red | 3.3 V: 3V3-S3 or 3V3-C5 |
 | `GND` | black | ground |
 | `BAT+` | dark red | + of the cells, for the battery sense |
@@ -33,7 +43,7 @@ Open the image for full size (6540 × 4725 px). The boards are drawn from the co
 | `GPS UART` | brown | GPS UART |
 | `IR / batt` | olive | infrared and battery sense |
 | `link` | pink | S3 ↔ C5 link and the C5 EN |
-| `C5 SPI` | violet | SPI backbone of the C5 |
+| `C5 SPI` | violet | SPI bus shared by the modules of the C5 |
 | `radio ctrl` | lilac | CS / IRQ / RST of the radios |
 | `joystick` | magenta | joystick |
 | — | none | pin left free |
@@ -42,18 +52,20 @@ Reading the diagram:
 
 - A dot is a connection; two wires that cross without a dot are not connected.
 - Gold pad = pin in use, grey pad = unused pin, square pad = pin 1.
-- A coloured tag is a wire to the perfboard strip of the same name: `5V-S3`, `3V3-S3`, `3V3-C5`,
-  `GND`. 3V3-S3 is the S3's 3V3 pin, 3V3-C5 the C5's 3V3 pin: never join the two.
+- A coloured tag is a wire to the common point of the same name: `5V-S3`, `3V3-S3`, `3V3-C5`, `GND`.
+  3V3-S3 is the S3's 3V3 pin, 3V3-C5 the C5's 3V3 pin: never join the two.
 
 ## Power
 
-The shield makes the 5 V; the KCD11 switch turns everything off; one diode per board stops a USB
-cable from powering the other board, the shield or the PC.
+The shield makes the 5 V and turns it on and off with its key K1; one diode per board stops a USB cable
+from powering the other board, the shield or the PC.
 
 ```
-Shield 2 × 18650 (V8) ──5V──► KCD11 ON/OFF ──5V-SW──┬──► D1 SS34 ──► 5V-S3   S3 5V pin, about 4.7 V
-cells in parallel,                                  │
-protection, 5 V boost                               └──► D2 SS34 ──► C5 5V   pin P1-14, band towards the board
+Shield 2 × 18650 (V8) ──5V──┬──► D1 SS34 ──► 5V-S3   S3 5V pin, about 4.7 V
+cells in parallel,          │
+protection, 5 V boost       └──► D2 SS34 ──► C5 5V   pin P1-14, band towards the board
+
+K1 key of the shield ══ 2 wires ══ ON/OFF button, momentary, 8 × 8 mm
 ```
 
 | Rail | Comes from | Feeds |
@@ -67,12 +79,24 @@ protection, 5 V boost                               └──► D2 SS34 ──�
 > **Never join 3V3-S3 and 3V3-C5.** J1 (battery) on the C5 stays empty. The shield's 3 V outputs
 > are not used.
 
+### ON/OFF button
+
+The button on the side of the case is a **momentary** 8 × 8 mm push button, wired with two thin wires
+**in parallel with K1**, the key already on the shield: pressing one is the same as pressing the other.
+It does not carry the current of the boards.
+
+- **Short press:** the shield turns on its 5 V output, and the S3 and the C5 start.
+- **Long press:** the output turns off, and both boards with it.
+- Shields sold as V8 are not all the same: try K1 on yours before soldering. Find the two contacts of K1
+  with the multimeter: they close only while the key is pressed.
+- Do not put a latching switch there: it would keep K1 pressed.
+
 ### Shield settings
 
 - Charging from the shield's micro-USB / USB-C.
-- Shield ON/OFF: on. For long storage switch this off too.
-- HOLD / NORMAL selector: HOLD.
-- KCD11 on OFF = S3 and C5 off.
+- HOLD / NORMAL selector: HOLD, so that the shield does not turn itself off when the load is light.
+- If your shield also has an ON/OFF slide switch, leave it on.
+- If it does not turn on after fitting the cells, connect the charger once.
 
 ### USB plugged in: what happens
 
@@ -84,6 +108,8 @@ protection, 5 V boost                               └──► D2 SS34 ──�
 | ON + USB in both | USB S3 | USB C5 | almost idle |
 | OFF + USB in one board | on its USB, if plugged | on its USB, if plugged | isolated |
 | USB in the shield | as above | as above | charging |
+
+ON and OFF are the state of the 5 V output, set with the button.
 
 Never two supplies against each other: flash the S3 and the C5 with the cells fitted and the shield
 on. The 1 kΩ resistors on the link protect a board that is off. Battery level and divider:
@@ -116,9 +142,10 @@ Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
 | T_DO | `SPI disp` | **GPIO 13** · top 7 | |
 | T_IRQ | `disp ctrl` | **GPIO 16** · bottom 15 | |
 
-- Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are made on the perfboard.
-- In the case J2 plugs into the C5 perfboard: the display SPI reaches the S3 through the 2 × 15
-  ribbon (40 MHz; if it glitches, `lcd clock 27`).
+- Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are three bridges on the
+  14-pin header of the display.
+- In the case the display is on the shell and the S3 on the lid: keep these wires as short as the lid
+  allows, with a ground between the fast ones (40 MHz; if the picture glitches, `lcd clock 27`).
 
 Check: `lcd`. Display details: [display-2.8-spi](display-2.8-spi.md).
 
@@ -134,7 +161,7 @@ Power: from the display module (VCC 5V).
 | SD_MOSI | `microSD` | **GPIO 6** · top 15 | |
 | SD_CS | `microSD` | **GPIO 17** · bottom 14 | |
 
-- In the case J4 plugs into the S3 perfboard; the microSD is on the right side.
+- In the case the microSD is on the right side.
 
 Check: `sd probe`.
 
@@ -198,24 +225,31 @@ Parts: 2N2222 · 1 kΩ · 10 kΩ · 47 Ω · 940 nm IR LED.
 - GPIO 47 high = LED on (non-inverting driver).
 - On the component side the pad is printed `37`; underneath it reads 47: it is GPIO 47.
 
-### 5-way joystick (proposal)
+### 5-way joystick
 
-**S3** · **proposal** · 41 × 25 mm · contacts close to COM.
+**S3** · 41 × 25 mm · contacts close to COM.
 No power: COM to **GND**.
 
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
 | COM | `GND` | GND | |
-| UP | `joystick` | **GPIO 38** · bottom 8 | |
-| DWN | `joystick` | **GPIO 39** · bottom 9 | |
-| LET | `joystick` | **GPIO 46** · bottom 20 | check the pad under the board |
-| MID | `joystick` | **GPIO 0** · bottom 5 | together with RHT |
-| RHT | `joystick` | **GPIO 0** · bottom 5 | together with MID |
+| UP | `joystick` | **GPIO 0** · bottom 5 | real direction **RIGHT**, together with MID |
+| DWN | `joystick` | **GPIO 46** · bottom 20 | real direction **LEFT**; check the pad under the board |
+| LET | `joystick` | **GPIO 38** · bottom 8 | real direction **UP** |
+| RHT | `joystick` | **GPIO 39** · bottom 9 | real direction **DOWN** |
+| MID | `joystick` | **GPIO 0** · bottom 5 | centre click (OK), together with UP |
 | SET | — | free | |
 | RST | — | free | |
 
+- Solder by the **printed names**, not by the directions: the header points to the right seen from the
+  front of the case, so the printed names do not match the real directions.
+- Seen from the back with the case open, the header is on the left and the pins are, from the top:
+  RST, SET, MID, RHT, LET, DWN, UP, COM.
+- Six pins are used, five wires reach the S3 (UP and MID are joined).
+- Before soldering, check with a tester: push the stick towards the header, COM and UP must close.
 - GPIO 0 is BOOT: OK or RIGHT held at power-on = download mode.
-- Pins not yet in the firmware profiles.
+- In the firmware: UP and DOWN move, OK (or RIGHT) opens, LEFT goes back. See
+  [Navigation keys](../ui.md#navigation-keys-joystick).
 
 ### NFC PN532 V3
 
@@ -254,11 +288,11 @@ Check: `i2c` must find 0x68. Details: [rtc-ds3231](rtc-ds3231.md).
 ### Battery sense
 
 **S3** · half-voltage divider on the cells.
-Taken from the BAT+ of the cells, before the switch.
+Taken from the BAT+ of the cells: it is there also when the shield is off.
 
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
-| BAT+ | `BAT+` | R1 100 kΩ → node | before the KCD11 |
+| BAT+ | `BAT+` | R1 100 kΩ → node | from the cells, not from the 5 V |
 | Node | `IR / batt` | **GPIO 1** · top 20 | ADC |
 | Node | `GND` | R2 100 kΩ → GND | |
 | GPIO 1 | `GND` | 100 nF → GND | filter |
@@ -292,13 +326,13 @@ Parts: 3 × 1 kΩ.
 
 ## Radios on the C5
 
-All the radios sit on the same SPI backbone and add only their own control pins. P1 is the lower
+All the radios share the same SPI bus and add only their own control pins. P1 is the lower
 header of the C5 (pin 1 = 3V3), P2 the upper one (pin 1 = GND).
 
 ### C5 backbone
 
-**C5** · 5 perfboard strips: every radio plugs in here.
-The radios take 3V3 and GND from the backbone.
+**C5** · 5 shared wires, in a daisy chain: C5 → CC1101 → nRF24 → W5500, with a short branch to the LoRa.
+The radios take 3V3 and GND from the same chain. In the tables below *backbone* means these five wires.
 
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
@@ -309,7 +343,7 @@ The radios take 3V3 and GND from the backbone.
 | MISO | `C5 SPI` | **C5 IO1** · P1-6 | |
 
 - One SPI bus for every radio: one works at a time. Keep the SPI wires short (10 cm at most).
-- The backbone replaces the dupont wires: false contacts on the shared bus kept every radio silent.
+- Solder these wires, no dupont jumpers: false contacts on the shared bus kept every radio silent.
 
 Check: `subghz pins` · `subghz bus`. Board details: [esp32c5](../boards/esp32c5.md).
 
@@ -444,11 +478,11 @@ with the USB on the left; the C5 from the component side.
 | 2 | 5V | 5V-S3 |
 | 3 | 5V | |
 | 4 | 5V | |
-| 5 | 0 | Joystick OK + RIGHT (BOOT) |
+| 5 | 0 | Joystick pins MID + UP = OK and RIGHT (BOOT) |
 | 6 | 48 | LCD LED |
 | 7 | 47 | IR transmitter |
-| 8 | 38 | Joystick UP |
-| 9 | 39 | Joystick DOWN |
+| 8 | 38 | Joystick pin LET = UP |
+| 9 | 39 | Joystick pin RHT = DOWN |
 | 10 | 40 | NFC IRQ |
 | 11 | 21 | LCD RST |
 | 12 | GND | GND |
@@ -459,7 +493,7 @@ with the USB on the left; the C5 from the component side.
 | 17 | 41 | SDA |
 | 18 | 42 | SCL |
 | 19 | 45 | NFC RST |
-| 20 | 46 | Joystick LEFT |
+| 20 | 46 | Joystick pin DWN = LEFT |
 
 </td></tr>
 <tr><td valign="top">
@@ -513,18 +547,19 @@ with the USB on the left; the C5 from the component side.
 
 ## Parts to add
 
-Everything needed besides the modules and the two boards.
+The small parts, by place. The complete list, with the modules, the antennas and the screws, is in
+[Build your own](../build-your-own.md#1-get-the-parts).
 
 | Where | Parts |
 |-------|-------|
-| Power | 2 × SS34 · KCD11 |
+| Power | 2 × SS34 · momentary 8 × 8 mm push button |
 | Link + LoRa BUSY | 4 × 1 kΩ |
 | CC1101 | 10 kΩ from CSN to 3V3 |
 | Battery sense | 2 × 100 kΩ + 100 nF |
 | nRF24 | 100 nF + 100 µF |
 | IR transmitter | 2N2222 · 1 kΩ · 10 kΩ · 47 Ω · 940 nm LED |
 | LoRa | IPEX → SMA 868 pigtail |
-| Assembly | perfboard · female headers · 2 × 15 ribbon, 30 wires |
+| Assembly | thin wire or ribbon · a small piece of perfboard for the IR transmitter |
 
 ## Checks
 
@@ -532,7 +567,7 @@ After assembly: first with the multimeter and no boards fitted, then from the co
 
 **With the multimeter**
 
-- Without the boards: shield output about 5.1 V, after D1 and D2 about 4.7 V. Cells between 3.0 and
+- Without the boards, shield on: output about 5.1 V, after D1 and D2 about 4.7 V. Cells between 3.0 and
   4.2 V.
 - With the boards: 3V3 present on the S3 and on the C5, but the two 3V3 NOT connected to each other.
 - S3 GPIO 1 between about 1.5 and 2.1 V.
@@ -544,15 +579,22 @@ After assembly: first with the multimeter and no boards fitted, then from the co
 
 ## In the case
 
-Physical layout of the final Mantide; details and measurements in the [case page](case.md).
+Physical layout of the final Mantide, 91.6 × 167 × 38 mm; details and measurements in the
+[case page](case.md).
 
-- Case 103.7 × 165.7 × 50 mm. The display is fitted as in the prototype, microSD on the right side:
-  the firmware is unchanged (`setRotation(0)`).
-- J4 (SD header) plugs into the S3 perfboard, J2 (14 pins) into the C5 perfboard; a 2 × 15,
-  30-wire ribbon between the two carries the display SPI.
-- Shield behind the display; KCD11 on the left side; 2.4 GHz SMA on the right side behind the C5.
-- W5500 as a shelf in the head with LoRa and the RTC; CC1101 and nRF24 beside the shield; PN532
-  under the lid. Joystick on the front below the display.
+| Half | What it carries |
+|------|-----------------|
+| **Shell** | display with the microSD on the right side, joystick, GPS, IR LED and IR receiver, nRF24, CC1101, antenna sockets |
+| **Plate**, screwed to the shell behind the display | ESP32-C5, LoRa |
+| **Lid** | battery shield, ON/OFF button, ESP32-S3 Nano, PN532, RTC, W5500 |
+
+- These wires cross between the shell and the lid: from the S3, the display, the touch, the microSD, the
+  GPS, the joystick, the infrared and the link to the C5; from the C5, the W5500; and the 5 V and the
+  ground. Leave enough slack to lay the lid aside.
+- The PN532, the RTC and the battery sense stay on the lid with the S3.
+- The case has no seat for junction boards: solder the shared wires from one module to the next, as in
+  [Shared pins](#shared-pins), and insulate the joints.
+- The display sits with the SD slot on the right side: `setRotation(0)`, as in the firmware.
 
 Pins from the firmware board profiles ([`esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h),
 [`esp32c5.h`](../../src/hal/boards/esp32c5.h)) and the official Waveshare schematic of the C5.

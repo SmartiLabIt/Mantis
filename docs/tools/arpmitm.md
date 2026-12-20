@@ -27,7 +27,7 @@ The ARP frames are built in lib/MantisCore (`mantis_arp`), with host tests. The 
 link. Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
 
 The MITM runs on the C5 while the SD card stays mounted on the S3 — the two boards no longer share a
-bus — so capturing the relayed traffic to the SD card is now possible (on the roadmap).
+bus — so capturing the relayed traffic to the SD card is now possible (planned).
 
 ## Command `mitm`
 

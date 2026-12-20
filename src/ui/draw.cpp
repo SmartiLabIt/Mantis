@@ -13,6 +13,24 @@
 
 namespace mantis::ui::draw {
 
+// ---- focus/navigation registry ------------------------------------------------------------------
+// button() and arrowButton() add each ENABLED control they draw to this per-frame list, so the UI can
+// move a joystick focus ring over them and activate the focused one (ui.cpp). The screen render clears
+// it (beginControls) just before drawing the screen, so it holds exactly that screen's live controls.
+namespace {
+constexpr uint8_t kMaxControls = 24;
+Rect g_controls[kMaxControls];
+uint8_t g_controlN = 0;
+void registerControl(const Rect& r) {
+    if (g_controlN < kMaxControls) g_controls[g_controlN++] = r;
+}
+}  // namespace
+
+void beginControls() { g_controlN = 0; }
+uint8_t controlCount() { return g_controlN; }
+Rect controlAt(uint8_t i) { return i < g_controlN ? g_controls[i] : Rect{0, 0, 0, 0}; }
+void addControl(const Rect& r) { registerControl(r); }
+
 void alphaMap(Gfx& g, int16_t x, int16_t y, uint16_t w, uint16_t h, const uint8_t* data,
               uint32_t fg24, uint32_t bg24) {
     uint16_t palette[16];
@@ -66,6 +84,7 @@ void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value) 
 }
 
 void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
+    if (enabled) registerControl(r);  // focusable by the joystick
     const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
     g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
     g.setTextColor(c);
@@ -82,6 +101,7 @@ void button(Gfx& g, const Rect& r, const char* label, bool enabled) {
 }
 
 void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled) {
+    if (enabled) registerControl(r);  // focusable by the joystick (page up/down, channel left/right)
     const uint16_t c = enabled ? theme::kAccent : theme::kTextFaint;
     g.drawRoundRect(r.x, r.y, r.w, r.h, 5, c);
     const int16_t cx = r.x + r.w / 2;

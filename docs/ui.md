@@ -30,7 +30,10 @@ An interface with a single function skips the function level and shows its tools
 with a **single tool** opens that tool directly too, so System lists System info, Battery and I2C bus
 as one-tap entries next to its Settings and Storage groups. The deauth tool is Wi-Fi → Attack →
 Deauth, the threat dashboard is Wi-Fi → Defense → Threats, and the GPS and the other radio modules
-are under Modules. The Ethernet tools run on the C5, where the W5500 is, and the S3 shows them.
+are under Modules. The Ethernet tools run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
+served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
+access point and a web file browser, to download or manage the card from a phone or PC — see
+[webshare](tools/webshare.md).
 
 - **Open**: tap an interface, then a function, then a tool.
 - **Back**: the green arrow at the top left goes up one level. In a screen with its own sub-views (a
@@ -148,9 +151,10 @@ press does Back fall through to leaving the screen. A screen shows a selection c
 frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
 - so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
 
-On the reference build a 5-way joystick is proposed on the S3: UP on GPIO 38, DOWN on 39, LEFT on 46,
-OK and RIGHT together on GPIO 0. These pins are not in the board profile yet: see the
-[wiring map](hardware/wiring.md#5-way-joystick-proposal).
+On the reference build a 5-way joystick is wired to the S3: UP on GPIO 38, DOWN on 39, LEFT on 46,
+OK and RIGHT together on GPIO 0. These are the real directions: the names printed on the module are
+different, because it sits rotated in the case. LEFT is Back. See the
+[wiring map](hardware/wiring.md#5-way-joystick).
 
 ## On-screen keyboard
 

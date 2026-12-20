@@ -108,6 +108,14 @@ const link::PeerInfo& peerInfo();
 bool peerInfoValid();
 uint32_t peerInfoAgeMs();
 
+// Ask the C5 for a module self-check (the Diagnostics screen's C5 tab). requestDiag() sends the
+// command; the C5 replies with a DiagReport (its modules, each up or down), cached here. diagValid()
+// is false until the first reply arrives; diagAgeMs() is how long ago it came.
+void requestDiag();
+const link::DiagReport& diag();
+bool diagValid();
+uint32_t diagAgeMs();
+
 // Drive the C5's wired Ethernet (W5500) over the link, for the Ethernet screen on the S3: the W5500
 // is on the C5, so the screen asks the C5 to bring the link up/down or refresh it. ethUp/ethDown/
 // ethRefresh send the command; the C5 runs it and replies with its state, cached here. ethStatus()

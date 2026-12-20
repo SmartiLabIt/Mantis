@@ -22,6 +22,10 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - User interface: splash screen (name, logo, "by SmartiLab"), status bar with SD card and
   battery, menu of the tools, screens System info, SD card, Touch calibration.
 - SD card on its own SPI bus: tool `storage`, command `sd`; `sd probe` checks its wiring.
+- Tool `webshare`, command `webshare`: shares the SD card over Wi-Fi from the S3 — a local access
+  point and a responsive web file browser to list, download, delete and format the card from a phone
+  or PC, with no card removal. Screen "Web Browser" under Utilities and a Share button on the SD card
+  screen. The server runs on its own task and owns the card while active; the AP is password-protected.
 - Console commands `screenshot`, `tap`, `splash`, `bright`, `touchcal`; `tools/screenshot.py`
   saves the display as a PNG.
 - Display checks from the console, command `lcd`: settings, colour test, status of the panel,
@@ -64,7 +68,6 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   its signal on a large meter, to walk toward it. Passive.
 - Tool `probes`, command `probes`, screen **Probes**: the networks the devices around are looking
   for (their probe requests), with how many devices ask for each; CSV export. Passive.
-- `docs/roadmap.md`: the full backlog of tools, and the indiscriminate attacks left out on purpose.
 - `docs/architecture-dual-radio.md`: the planned two-radio device (ESP32-S3 + ESP32-C5).
 - Defense tools: the **Threats** dashboard (the monitor's attack detection at a glance) and a
   **Honeypot** (a decoy access point with its own name that logs who connects; command `honeypot`).
@@ -308,11 +311,18 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - SD card recovery: after an MCU reset with no power cycle a card could stay stuck ("Card Failed cmd
   0x00"); each mount now first pulses the clock with the card selected (the SD power-up sequence) and
   retries, so a card stuck only by a reset comes back without reinserting it.
-- Wiring map rewritten from the final two-board diagram (`docs/images/mantis-wiring-en.png`): power
-  path from the 2 × 18650 shield through the KCD11 switch and one SS34 diode per board, so a USB cable
+- Wiring map rewritten from the final two-board diagram (`docs/images/mantis-wiring-en.png`), with a plan
+  of the shared pins (`docs/images/mantis-shared-pins-en.png`): power
+  path from the 2 × 18650 shield, turned on and off by a momentary button on its K1 key, through one SS34
+  diode per board, so a USB cable
   on one board does not feed the others; 1 kΩ in series on the link; the C5 SPI backbone shared by
   W5500, nRF24, CC1101 and LoRa; every module pin by pin with its place on the headers; the parts to
-  add and the checks after assembly. The LoRa and joystick pins are a proposal, not yet in the profiles.
-- New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its layers,
-  supports, module fixings, perfboards, cables, the 30-wire ribbon, the assembly order and the
-  dimensioned drawings.
+  add and the checks after assembly. The LoRa pins are a proposal, not yet in the profiles.
+- New page [Build your own](docs/build-your-own.md): the complete list of the parts and every step, from
+  the print to the final check, with one module wired and tested at a time.
+- 5-way joystick on the S3 (GPIO 38, 39, 46 and 0), in the board profile.
+- Tool `subghz`, in development: the CC1101 on the C5 captures and replays fixed-code remotes from the
+  console.
+- New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its parts,
+  the place and the fixing of every module, screws, openings, assembly order and print settings. The
+  3D files of the case are under CC BY-NC-SA 4.0; the firmware stays under GPL-3.0.

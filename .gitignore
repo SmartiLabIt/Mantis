@@ -20,3 +20,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# Local demo-GIF build workspace (scripts and intermediate screenshots), kept out of the repo
+tools/demo/

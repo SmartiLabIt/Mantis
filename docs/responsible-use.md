@@ -29,7 +29,9 @@ The other tools that transmit work the same way, on one target you choose:
 - the **NFC** tool ([nfc](tools/nfc.md)) writes, clones or emulates a tag, for your own tags and
   cards;
 - the **infrared** tool ([ir](tools/ir.md)) replays a remote you learned and runs the TV power-off
-  sweep, for your own equipment.
+  sweep, for your own equipment;
+- the **sub-GHz** tool ([subghz](tools/subghz.md)), in development, replays a fixed-code remote you own,
+  such as that of your gate or your doorbell. It does not try codes and does not get around rolling ones.
 
 ## What Mantis does not do
 

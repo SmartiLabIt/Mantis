@@ -8,15 +8,16 @@ a 5 V signal directly to an ESP32 pin**: use the level converter.
 
 The complete wiring of both boards — the full diagram, the power path and every module pin by pin —
 is in the [wiring map](wiring.md). The 3D-printed enclosure that holds it is described in
-[Case 3D](case.md).
+[Case 3D](case.md). To build one, start from the complete list of the parts in
+[Build your own](../build-your-own.md).
 
 ## Core of the device
 
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
 | 2.8" TFT, 240 × 320, ILI9341, with XPT2046 touch and SD slot | Main screen, touch input; the SD slot stores captures and logs | SPI | **Supported**: [wiring](display-2.8-spi.md) |
-| 5-way joystick | Navigation also with gloves or without touch | GPIO | Planned: pins proposed in the [wiring map](wiring.md#5-way-joystick-proposal) |
-| V8 battery shield for two 18650 cells in parallel (protection, 5 V boost, charging), KCD11 ON/OFF switch, one SS34 diode per board | Power from a battery; a USB cable on one board does not feed the others | - | [Guide](battery.md), [power path](wiring.md#power) |
+| 5-way joystick | Navigation also with gloves or without touch | GPIO | **Supported**: [wiring](wiring.md#5-way-joystick) |
+| V8 battery shield for two 18650 cells in parallel (protection, 5 V boost, charging), momentary 8 × 8 mm ON/OFF button on its K1 key, one SS34 diode per board | Power from a battery; a USB cable on one board does not feed the others | - | [Guide](battery.md), [power path](wiring.md#power) |
 | Resistor divider on the battery (2 × 100 kΩ to GPIO 1) | Battery level in the status bar | ADC | **Supported**: [wiring](battery.md) |
 
 ## Time and memory
@@ -38,8 +39,8 @@ it shows as planned. Most of the radios go on the C5's FSPI bus (see [the C5 boa
 | nRF24L01+ with PA and LNA | 2.4 GHz: spectrum + jammer detection, MouseJack detect/inject, packet capture | SPI | **Supported** (on the C5): [nrf24](../tools/nrf24.md), [mousejack](../tools/mousejack.md) |
 | PN532 | NFC: read, dump, edit, clone, write, format, NTAG password, emulate 13.56 MHz tags | I2C | **Supported** (on the S3): [nfc](../tools/nfc.md) |
 | 38 kHz IR receiver (3-pin, VS1838B-compatible) + 940 nm LED (via 2N2222 off 5 V) | Learn, replay, save and reload remotes; universal TV power-off | GPIO | **Supported** (on the S3): [ir](../tools/ir.md) |
-| W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP, PCAP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
-| CC1101 | Sub-GHz (433/868 MHz): capture and replay remotes and fobs (OOK/FSK) | SPI | Wired (on the C5): [wiring](wiring.md#cc1101-433-mhz); tool in development |
+| W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
+| CC1101 | Sub-GHz (433 MHz): capture and replay your own fixed-code remotes (OOK) | SPI | Wired (on the C5): [wiring](wiring.md#cc1101-433-mhz); tool in development, from the console: [subghz](../tools/subghz.md) |
 | SX1262 | LoRa: long-range, low-power radio | SPI | Planned: pins proposed in the [wiring map](wiring.md#lora-core1262-868m-proposal) |
 
 ## Utilities

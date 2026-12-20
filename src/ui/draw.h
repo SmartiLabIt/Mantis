@@ -23,6 +23,14 @@ void keyValue(Gfx& g, int16_t x, int16_t y, const char* key, const char* value);
 
 // A button with a text, outlined in the accent colour; dimmed when not enabled.
 void button(Gfx& g, const Rect& r, const char* label, bool enabled = true);
+
+// Joystick focus registry: button()/arrowButton() record each enabled control they draw so the UI can
+// move a focus ring over them and activate one. beginControls() clears it before a screen draws.
+void beginControls();
+uint8_t controlCount();
+Rect controlAt(uint8_t i);
+// Register a custom focusable control (e.g. a list row) that is not a button/arrowButton.
+void addControl(const Rect& r);
 // A button with an arrow up or down (pages), or left or right (channels).
 enum class Arrow { Up, Down, Left, Right };
 void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled);

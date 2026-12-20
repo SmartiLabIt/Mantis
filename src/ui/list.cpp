@@ -4,6 +4,7 @@
 
 #include "ui/list.h"
 
+#include "ui/draw.h"
 #include "ui/theme.h"
 
 namespace mantis::ui {
@@ -53,6 +54,9 @@ Rect ListLayout::button(int i, int n) const {
 }
 
 void ListLayout::drawFrame(Gfx& g, int total) const {
+    // Make the visible rows focusable by the joystick (OK taps the focused row's centre -> the screen's
+    // tap()/hit() opens it). Paging to off-screen rows is via the footer's page-up/down buttons.
+    for (int v = 0; v < rows_ && first_ + v < total; ++v) draw::addControl(row(v));
     g.drawFastHLine(header_.x, header_.y + header_.h - 1, header_.w, theme::kSeparator);
     g.drawFastHLine(footer_.x, footer_.y, footer_.w, theme::kSeparator);
     if (total <= rows_) return;
