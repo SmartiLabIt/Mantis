@@ -166,8 +166,7 @@ screen then reads `text()`. It is a QWERTY grid with a letter ⟷ symbol toggle 
 (`Sh`), space, backspace (`<-`) and `OK`, a cancel `X` at the top, and an optional password mask. The
 keys are sized for a resistive panel, and each key's touch area reaches into the gaps around it (the
 edge keys to the panel edge) so there is no dead space between keys; with a joystick, Up/Down walk the
-keys and OK presses the selected one. The NFC tool's **Write → NDEF URL / text** is its first user; a Wi-Fi password and
-point-of-interest names are the planned next ones.
+keys and OK presses the selected one. The NFC tool's **Write → NDEF URL / text** uses it.
 
 ## Screenshots
 

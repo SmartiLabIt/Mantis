@@ -43,10 +43,10 @@ back to it at every restart).
 mantis> wifi scan
   stopped, 1 passes, 4 networks
    #  dBm   ch  security     BSSID              SSID
-   1   -69    1  WPA2/WPA3    AA:BB:CC:DD:EE:FF  WI_FI
-   2   -70    1  WPA2         04:95:E6:E4:2B:F0  (hidden)
-   3   -81    1  WPA2         32:7B:C9:80:83:04  DIRECT-brXerox (R) C235 Co-fb7c
-   4   -97    1  WPA/WPA2     D4:35:38:16:21:4C  WI_FI_plus
+   1   -69    1  WPA2/WPA3    02:00:5E:10:00:02  WI_FI
+   2   -70    1  WPA2         02:00:5E:10:00:01  (hidden)
+   3   -81    1  WPA2         02:00:5E:10:00:03  DIRECT-Printer
+   4   -97    1  WPA/WPA2     02:00:5E:10:00:04  WI_FI_plus
 ```
 
 The signal is in dBm: -50 is very strong, -70 good, -85 weak, -95 at the limit.
@@ -74,9 +74,9 @@ on the reference build:
 ```
 mantis> sd cat /mantis/wifi-boot-18.csv
 bssid,ssid,channel,band,rssi_last,rssi_best,security,standards,wps,first_seen,last_seen,heard
-04:95:E6:E4:2B:F0,"",1,2.4 GHz,-70,-70,WPA2,802.11b/g/n,no,+14s,+14s,1
-AA:BB:CC:DD:EE:FF,"WI_FI",1,2.4 GHz,-70,-70,WPA2/WPA3,802.11b/g/n,yes,+14s,+14s,1
-32:7B:C9:80:83:04,"DIRECT-brXerox (R) C235 Co-fb7c",1,2.4 GHz,-80,-80,WPA2,802.11g/n,yes,+14s,+14s,1
+02:00:5E:10:00:01,"",1,2.4 GHz,-70,-70,WPA2,802.11b/g/n,no,+14s,+14s,1
+02:00:5E:10:00:02,"WI_FI",1,2.4 GHz,-70,-70,WPA2/WPA3,802.11b/g/n,yes,+14s,+14s,1
+02:00:5E:10:00:03,"DIRECT-Printer",1,2.4 GHz,-80,-80,WPA2,802.11g/n,yes,+14s,+14s,1
 ```
 
 Before the time is set, the file is named `wifi-boot-<seconds since start>.csv` and the times are

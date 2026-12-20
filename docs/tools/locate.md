@@ -27,7 +27,7 @@ A directional antenna makes it sharper: turn it and the signal peaks toward the 
 | `locate stop` | Stops |
 
 ```
-mantis> locate AA:BB:CC:DD:EE:FF
+mantis> locate 02:00:5E:10:00:02
   locating "WI_FI" on channel 1. Walk around; the signal rises as you near it.
 mantis> locate
   locating "WI_FI" on channel 1: -58 dBm, best -52

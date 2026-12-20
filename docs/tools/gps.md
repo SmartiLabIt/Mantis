@@ -31,7 +31,7 @@ for a while to charge the cell.
 ```
 mantis> gps
   sentences 118, in view 13 (best SNR 40 dB), used 6, fix q1
-  lat 45.123456  lon 9.123456  alt 141 m
+  lat 41.890210  lon 12.492231  alt 21 m
   speed 0.0 kn  course 0.0 deg  hdop 1.5
   UTC 2026-12-08 18:30:09
 mantis> gps time

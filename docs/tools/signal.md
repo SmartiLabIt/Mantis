@@ -25,7 +25,7 @@ also gives the lowest, highest and average over the samples actually heard.
 | `signal stop` | Stops |
 
 ```
-mantis> signal AA:BB:CC:DD:EE:FF
+mantis> signal 02:00:5E:10:00:02
   watching "WI_FI" on channel 1
 mantis> signal
   "WI_FI" ch 1: now -58, min -66, max -52, avg -59 (40 samples)

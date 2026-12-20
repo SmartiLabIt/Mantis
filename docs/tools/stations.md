@@ -43,8 +43,8 @@ A device is kept in the table while it is heard; not heard for 30 seconds, it is
 mantis> stations
   listening, 111 frames, 2 devices
    #  dBm  device             maker     joined / looking for
-   1   -75  30:76:F5:92:BF:D4  ?         AP AA:BB:CC:DD:EE:FF
-   2   -89  18:FE:34:A6:CC:EC  Espressif  AP AA:BB:CC:DD:EE:FF
+   1   -75  02:00:5E:20:00:01  ?         AP 02:00:5E:10:00:02
+   2   -89  18:FE:34:00:00:01  Espressif  AP 02:00:5E:10:00:02
 ```
 
 ## Screen

@@ -58,6 +58,4 @@ equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke inj
 tool when it writes, clones or emulates a tag, `ir` when it replays a remote or runs the TV power-off
 sweep, and `subghz` when it replays a remote. See [responsible use](../responsible-use.md).
 
-Next: the screen of the sub-GHz tool, which today works from the console of the C5; then LoRa (868 MHz, SX1262), whose pins are proposed in the
-[wiring map](../hardware/wiring.md#lora-core1262-868m-proposal). Each tool gets its page here when it
-is published.
+The sub-GHz tool works today from the console of the C5; its screen on the S3 is in development.

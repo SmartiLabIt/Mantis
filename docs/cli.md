@@ -22,8 +22,8 @@ pio device monitor --list-ports
 ```
 
 On Windows the ports are named `COMx` (Device Manager → Ports also lists them); on Linux they are
-`/dev/ttyACM*`. On the current bench the S3 is `COM9` and the C5 is `COM5` — on another PC the
-numbers differ.
+`/dev/ttyACM*`. The numbers change from PC to PC: in this documentation the S3 is `COM9` and the C5
+is `COM5`.
 
 Open the console of the board you want:
 

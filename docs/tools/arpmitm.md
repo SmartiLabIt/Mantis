@@ -26,8 +26,7 @@ The ARP frames are built in lib/MantisCore (`mantis_arp`), with host tests. The 
 [arpwatch](arpwatch.md). The W5500 is on the C5; this tool runs there, driven from the S3 over the
 link. Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
 
-The MITM runs on the C5 while the SD card stays mounted on the S3 — the two boards no longer share a
-bus — so capturing the relayed traffic to the SD card is now possible (planned).
+The tool runs on the C5 while the SD card stays mounted on the S3. The relayed traffic is not saved.
 
 ## Command `mitm`
 

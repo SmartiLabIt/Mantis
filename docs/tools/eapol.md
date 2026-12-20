@@ -48,7 +48,7 @@ a crackable handshake.
 mantis> eapol
   listening on channel 1
   5 EAPOL frames, 1 records, 1 ready to save
-  04:95:E6:...:F2   A2:B1:...:46   ch 1   PMKID + handshake  MyNetwork
+  02:00:5E:...:02   A2:B1:...:46   ch 1   PMKID + handshake  MyNetwork
   'eapol save' writes the handshakes for hashcat (mode 22000). Authorized networks only.
 ```
 

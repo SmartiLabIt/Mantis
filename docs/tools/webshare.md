@@ -28,7 +28,9 @@ or folder (with a confirmation), and **Format** to erase the whole card (with tw
 
 ## Access
 
-- The access point is **password-protected** with a fixed password, shown on screen: `mantis1234`.
+- The access point is **password-protected**. The password is a random six-digit number generated
+  once for each device and kept on it, shown on screen, in the form `mantis-xxxxxx` — so every Mantis
+  has its own and it cannot be guessed from the network name.
 - If nobody connects, the access point **turns itself off after five minutes** (and five minutes
   after the last client leaves), so it is never left broadcasting by accident.
 - Delete and format are powerful: anyone with the Wi-Fi password has full access to the card. Stop

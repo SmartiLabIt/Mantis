@@ -1,10 +1,10 @@
 # Hardware modules
 
-Mantis grows one part at a time: each module is wired, supported in the firmware and tested on
-the bench, then documented here with its wiring. Until then it is listed as *planned*.
+The modules of Mantis, what each one is for and where its wiring is. A part that is missing only
+leaves its tools out: the rest works.
 
 All the modules below run at 3.3 V logic, the level of the ESP32, unless noted. **Never connect
-a 5 V signal directly to an ESP32 pin**: use the level converter.
+a 5 V signal directly to an ESP32 pin**: use a level converter.
 
 The complete wiring of both boards — the full diagram, the power path and every module pin by pin —
 is in the [wiring map](wiring.md). The 3D-printed enclosure that holds it is described in
@@ -25,13 +25,10 @@ is in the [wiring map](wiring.md). The 3D-printed enclosure that holds it is des
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
 | DS3231 real-time clock with backup battery | Correct time in captures and logs, also without network | I2C | **Supported**: [wiring](rtc-ds3231.md) |
-| AT24C256 EEPROM, 32 KB | - | I2C | Not used: settings live in the flash of the ESP32 (NVS), files on the SD card |
-| DS1302 real-time clock | - | 3-wire | Not supported: drifts seconds a day and takes three pins; the DS3231 does better on the I2C bus |
 
-## Radio and sensor modules
+## Radio modules
 
-Listed under **Modules** in the menu. Each becomes a working tool when its chip is wired; until then
-it shows as planned. Most of the radios go on the C5's FSPI bus (see [the C5 board](../boards/esp32c5.md)).
+Listed under **Modules** in the menu. Most of the radios go on the C5's FSPI bus (see [the C5 board](../boards/esp32c5.md)).
 
 | Module | Role in Mantis | Bus | Status |
 |--------|----------------|-----|--------|
@@ -41,30 +38,4 @@ it shows as planned. Most of the radios go on the C5's FSPI bus (see [the C5 boa
 | 38 kHz IR receiver (3-pin, VS1838B-compatible) + 940 nm LED (via 2N2222 off 5 V) | Learn, replay, save and reload remotes; universal TV power-off | GPIO | **Supported** (on the S3): [ir](../tools/ir.md) |
 | W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
 | CC1101 | Sub-GHz (433 MHz): capture and replay your own fixed-code remotes (OOK) | SPI | Wired (on the C5): [wiring](wiring.md#cc1101-433-mhz); tool in development, from the console: [subghz](../tools/subghz.md) |
-| SX1262 | LoRa: long-range, low-power radio | SPI | Planned: pins proposed in the [wiring map](wiring.md#lora-core1262-868m-proposal) |
-
-## Utilities
-
-| Module | Role in Mantis | Bus | Status |
-|--------|----------------|-----|--------|
-| CD74HC4067 16-channel multiplexer | More analog or digital inputs from one pin | GPIO + ADC | Optional |
-| Bidirectional level converter 5 V ↔ 3.3 V | Connecting modules with 5 V logic | - | As needed |
-
-## Sensors (ELEGOO kit)
-
-Optional, for a later "environment" tool: they do not concern the radio functions.
-
-| Module | Measures | Interface |
-|--------|----------|-----------|
-| GY-68 BMP180 | Air pressure and temperature | I2C |
-| DHT11 | Temperature and humidity | 1-wire (own protocol) |
-| HC-SR501 | Movement of people (PIR) | Digital |
-| HC-SR04 | Distance (ultrasound) | Digital; echo at 5 V: needs the level converter |
-| MQ-2 | Gas and smoke | Analog; heater at 5 V |
-| Flame, rain, sound, vibration, tilt, light, soil moisture, obstacle, line tracking (TCRT5000) | Presence or level | Digital or analog |
-| Traffic-light LED module | Signalling | Digital |
-
-## Planned custom board
-
-When the device is complete, all the parts will move to a single printed circuit board, with a
-GPS module. Its schematic and production files will be published in this repository.
+| SX1262 | LoRa: long-range, low-power radio | SPI | Optional: the case has its seat, the firmware does not use it yet ([pins](wiring.md#lora-core1262-868m-proposal)) |

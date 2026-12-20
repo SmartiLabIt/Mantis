@@ -33,7 +33,7 @@ reconnect, which produces an association request.
 ```
 mantis> hidden
   2 hidden access points, 1 revealed
-  04:95:E6:E4:2B:F0  ch 1    MyHomeNet
+  02:00:5E:10:00:01  ch 1    MyHomeNet
   A0:B1:C2:D3:E4:F5  ch 6    (not revealed yet)
 ```
 

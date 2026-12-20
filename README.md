@@ -27,6 +27,14 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/case-outside.png" width="760" alt="Mantis in its 3D-printed case: front, back, left side and right side">
+</p>
+
+<p align="center">
+  <sub><i>Mantis in its 3D-printed case: front, back and the two sides.</i></sub>
+</p>
+
+<p align="center">
   <img src="assets/demo.gif" width="300" alt="Mantis menus: Wi-Fi, Bluetooth and wired-network tools on an ESP32-S3">
 </p>
 
@@ -36,13 +44,12 @@
 
 ---
 
-> **Status: working on the reference build, in active development.** The core is in place — hardware
-> abstraction layer, board profiles, serial console, colour touch display with an on-screen keyboard, SD card, clock and
-> battery — along with the tools: Wi-Fi and Bluetooth scanners, packet monitor with attack
-> detection and capture, the wired-network tools over Ethernet, and the plug-in modules — NFC
-> (PN532), 2.4 GHz with an nRF24 (spectrum, jammer detection, MouseJack), GPS, and infrared. More
-> arrive step by step, each one tested on real hardware before it is published. See
-> [CHANGES.md](CHANGES.md).
+## Why Mantis
+
+- **Two bands.** The ESP32-C5 covers 2.4 **and** 5 GHz, where many home and office networks are today.
+- **Wired too.** An Ethernet port shows which devices, services and switch are on the network.
+- **Made to notice.** It points out rogue access points, unusual traffic and trackers that stay near you.
+- **On its own.** Touch screen, joystick, battery and SD card: no phone and no PC needed in the field.
 
 ## What Mantis is
 
@@ -59,8 +66,8 @@ are detected from the board profile.
 Mantis mostly **listens**. A few tools **transmit**, for targeted, authorized testing of your own
 equipment: the deauth tool (Wi-Fi handshake capture), the wired ARP-MITM, MouseJack keystroke
 injection (nRF24), writing, cloning or emulating an NFC tag, and replaying an infrared or a sub-GHz
-remote of yours. It never jams, never deauthenticates indiscriminately, and never floods the air: the line is a target
-you are allowed to test, not the whole band. See [Responsible use](docs/responsible-use.md).
+remote of yours. It never jams, never deauthenticates indiscriminately, and never floods the air: the line is a
+target you are allowed to test, not the whole band. See [Responsible use](docs/responsible-use.md).
 
 ## Two boards, two radios
 
@@ -161,6 +168,12 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 
 ## Full feature list
 
+Everything listed as available runs on the reference build. What changed, version by version, is in
+[CHANGES.md](CHANGES.md).
+
+<details>
+<summary><strong>Show every feature</strong></summary>
+
 | Feature | Status |
 |---------|--------|
 | Board profiles and hardware abstraction layer (ESP32-S3, ESP32-C5) | Available |
@@ -170,11 +183,15 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | SD card: mount, information, file list | Available |
 | SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC | Available |
 | Screenshots of the display from the PC | Available |
+| Utilities: two-factor codes (TOTP) and QR codes on the screen | Available |
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |
 | Wi-Fi device tracker: client devices, what they join and the networks they look for | Available |
 | Find an access point by its signal (locate); probe-request logger | Available |
 | Channel congestion and one access point's signal over time | Available |
 | Hidden-SSID reveal from the frames that carry the name | Available |
+| WPS check: which access points leave it on | Available |
+| Detection of Pwnagotchi units and of Bluetooth pop-up spam | Available |
+| iBeacon and Eddystone decoder | Available |
 | Bluetooth LE scanner with tracker detection (AirTag and Find My, SmartTag, Tile, Chipolo, Google Find My) | Available |
 | Bluetooth GATT: connect to a device and list its services | Available |
 | Flipper Zero and SmartiLab-device spotting | Available |
@@ -195,6 +212,8 @@ Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |
 
+</details>
+
 ## Build your own
 
 [**Build your own Mantis**](docs/build-your-own.md) takes you from the list of the parts to the working
@@ -206,8 +225,10 @@ time, how to assemble it. An ESP32-S3 Nano with the display is enough to start.
 Soon the firmware will install from the browser, with nothing to set up, at
 [smartilab.it/firmware](https://smartilab.it/firmware/); the project page
 [smartilab.it/mantis](https://smartilab.it/mantis/) gathers everything — the source, the 3D model and a
-ready-made device to order. To build it from the source, you need [PlatformIO](https://platformio.org/) (the VS Code extension or the command line)
-and a USB-C data cable.
+ready-made device to order.
+
+To build it from the source, you need [PlatformIO](https://platformio.org/) (the VS Code extension or the
+command line) and a USB-C data cable.
 
 ```sh
 git clone https://github.com/SmartiLabIt/Mantis.git

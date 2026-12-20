@@ -7,8 +7,7 @@ all the Wi-Fi and wired-network work, and streams its results back to the S3 ove
 standalone S3, with no C5 attached, falls back to its own 2.4 GHz radio and still runs the Wi-Fi
 tools on the air it can reach. The complete wiring is in the [wiring map](hardware/wiring.md).
 
-Simultaneous use of both radios (attack while capturing, 2.4 and 5 GHz at once) and a single custom
-PCB are still ahead; see [What two radios will unlock](#what-two-radios-will-unlock).
+The two radios do not work at the same time yet; see [What two radios will unlock](#what-two-radios-will-unlock).
 
 ## Roles
 
@@ -58,6 +57,3 @@ otherwise — the pattern is `c5::available() ? c5::requestWifi() : wifiscan::st
 (`wifiscan`, `monitor`, `deauth`, …) and streams the table back. The local radio is still arbitrated
 by [`src/core/wifi_radio.h`](../src/core/wifi_radio.h), which hands the one on-board radio to one
 tool at a time; that is the fallback path, not the link.
-
-The two-board device is the step before the planned single custom PCB, which carries both chips and
-the GPS module on one board.

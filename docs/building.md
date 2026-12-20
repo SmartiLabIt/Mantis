@@ -83,10 +83,16 @@ pio test -e native
 
 They test the code in `lib/MantisCore` on the PC, without a board:
 
-| Suite | What it tests |
-|-------|---------------|
-| `test/test_cli` | Command line: tokenizer, command table, line reader |
-| `test/test_detect` | Detection of Wi-Fi attacks: deauth flood, evil twin, karma, beacon flood, and the normal traffic that must not raise an alert |
+Thirty suites, one folder each in [`test/`](../test/):
+
+| Area | What is tested |
+|------|----------------|
+| Core | command line, framing of the link between the boards, navigation keys |
+| Detection | Wi-Fi attacks, rogue access points, Bluetooth spam and trackers, changes in the ARP table, and the normal traffic that must not raise an alert |
+| Wi-Fi and Bluetooth | channels, signal, hidden networks, handshakes, beacons, services, known devices |
+| Wired network | hosts, ports, switch neighbours, NetBIOS names |
+| Modules | GPS sentences and positions, NFC, infrared, 2.4 GHz, sub-GHz |
+| Utilities | two-factor codes, WiGLE export |
 
 The attacks cannot be tried on the air without attacking a network, which Mantis never does:
 `test_detect` simulates them frame by frame.

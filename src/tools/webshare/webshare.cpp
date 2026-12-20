@@ -5,10 +5,12 @@
 #include "tools/webshare/webshare.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <SD.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_mac.h>
+#include <esp_random.h>
 
 #include <cstdio>
 #include <cstring>
@@ -31,6 +33,7 @@ volatile bool g_run = false;
 TaskHandle_t g_task = nullptr;
 WebServer* g_server = nullptr;
 char g_ssid[20] = "";
+char g_pass[16] = "";
 sdcard::Info g_info{};  // cached (SD.usedBytes scans the FAT - too slow to run per request)
 bool g_haveInfo = false;
 uint32_t g_startMs = 0;        // when the AP came up
@@ -38,7 +41,6 @@ uint32_t g_lastClientMs = 0;   // when a client was last seen joined
 bool g_everClient = false;
 
 constexpr char kUrl[] = "http://192.168.4.1/";
-constexpr char kPassword[] = "mantis1234";          // fixed and easy to type (WPA2 needs >= 8 chars)
 constexpr uint32_t kIdleStopMs = 5u * 60u * 1000u;  // auto-off 5 min after the last client leaves
 
 // The served page: a responsive file browser with the Mantis logo, an in-page yes/no modal and
@@ -125,6 +127,22 @@ void buildSsid() {
     uint8_t mac[6] = {};
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     snprintf(g_ssid, sizeof(g_ssid), "Mantis-%02X%02X", mac[4], mac[5]);
+}
+
+// A per-unit AP password: a random six-digit number generated once and kept in NVS, so each Mantis
+// has its own, it is not guessable from the network name, and it stays the same for that unit.
+// Format: "mantis-123456".
+void ensurePassword() {
+    if (g_pass[0] != '\0') return;
+    Preferences p;
+    p.begin("webshare", false);
+    uint32_t n = p.isKey("pwn") ? p.getUInt("pwn", 0) : 0;  // isKey: no error log on first run
+    if (n < 100000 || n > 999999) {
+        n = 100000 + (esp_random() % 900000);  // generated once, then kept for this unit
+        p.putUInt("pwn", n);
+    }
+    p.end();
+    snprintf(g_pass, sizeof(g_pass), "mantis-%06lu", static_cast<unsigned long>(n));
 }
 
 void refreshInfo() { g_haveInfo = sdcard::info(g_info); }
@@ -275,12 +293,13 @@ bool start() {
     if (g_active) return true;
     if (!sdcard::mounted() && !sdcard::mount()) return false;  // nothing to share without a card
     buildSsid();
+    ensurePassword();
     refreshInfo();
     wifiradio::claim(&stop);
     WiFi.mode(WIFI_AP);  // the arbiter leaves it in station mode; the file server needs an AP
     delay(100);          // let the mode switch settle before configuring the AP
     WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-    if (!WiFi.softAP(g_ssid, kPassword, 1, 0, 4)) {  // channel 1, broadcast the SSID, up to 4 clients
+    if (!WiFi.softAP(g_ssid, g_pass, 1, 0, 4)) {  // channel 1, broadcast the SSID, up to 4 clients
         wifiradio::release(&stop);
         MLOGW("webshare", "softAP failed");
         return false;
@@ -325,7 +344,10 @@ const char* ssid() {
     buildSsid();
     return g_ssid;
 }
-const char* password() { return kPassword; }
+const char* password() {
+    ensurePassword();
+    return g_pass;
+}
 const char* url() { return kUrl; }
 int clients() { return g_active ? WiFi.softAPgetStationNum() : 0; }
 
