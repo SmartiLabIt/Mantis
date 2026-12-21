@@ -69,6 +69,7 @@ enum Type : uint8_t {
     SubghzScan = 0x5D,   // slave -> master, a Sub-GHz frequency sweep: count(1) then [freqHz(4) rssi(int8)]*count
     SubghzCapData = 0x5E,  // slave -> master, a chunk of the last capture's edges: offset(2) then edges(uint16)*
     SubghzCapEnd = 0x5F,   // slave -> master, the capture transfer is complete: total edge count(2)
+    LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) activity-monitor snapshot (LoraStatus)
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -130,6 +131,24 @@ struct SubghzStatus {
     uint8_t bits;       // decoded bit count (0 = raw / not a recognised fixed code)
     uint8_t ok;         // the last freq/learn/replay command succeeded
     uint8_t pad;        // reserved; keeps the size the same on both boards
+};
+
+// The slave's LoRa (SX1262) activity-monitor snapshot, pushed as a LoraSnap frame ~4x a second while the
+// 868 monitor runs on the C5. The master caches it for the LoRa screen on the S3. RSSI figures are the
+// current level and the rolling floor/peak of the receive band; `packets` counts LoRa frames actually
+// demodulated at the monitor's SF/BW (a bonus - the full sniffer is a separate tool). Fields are ordered
+// uint32 -> int8/uint8 so the layout has no padding and matches on both boards (same toolchain).
+struct LoraStatus {
+    uint32_t freqHz;      // the frequency being monitored
+    uint32_t packets;     // LoRa frames demodulated since the monitor started (SF7/BW125)
+    int8_t rssiNow;       // current instantaneous RSSI, dBm
+    int8_t rssiFloor;     // rolling minimum over the window (the noise floor), dBm
+    int8_t rssiPeak;      // rolling maximum over the window (peak activity), dBm
+    int8_t lastPktRssi;   // RSSI of the last demodulated packet, dBm (0 = none yet)
+    int8_t lastPktSnr;    // SNR of the last demodulated packet, dB (0 = none yet)
+    uint8_t busyPct;      // share of recent samples above the noise floor, 0-100 (channel activity)
+    uint8_t present;      // 1 = the SX1262 answered on SPI
+    uint8_t running;      // 1 = the monitor is active
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

@@ -4,7 +4,7 @@ The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a 
 ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
 for each module, every pin with its wire colour and the board pin it goes to.
 
-Final diagram, version 2026-12-20. The **LoRa** pins are a proposal: they are not in the firmware board
+Final diagram, version 2026-12-21. The **LoRa** pins are a proposal: they are not in the firmware board
 profiles yet. The complete shopping list and the order of the work are in
 [Build your own](../build-your-own.md).
 
@@ -414,25 +414,35 @@ Check: `subghz pins` · `subghz bus`.
 **C5** · **proposal** · 21 × 26 mm · pins listed as seen from below.
 Power: 3V3 to **3V3-C5**.
 
+> [!IMPORTANT]
+> **Solder bridge on the module: TXEN to DIO2**, the two pads next to each other. No wire goes from
+> these two pads to the C5.
+
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
 | ANT | — | IPEX → pigtail → SMA 868 | antenna |
 | GND (left side) | `GND` | backbone GND | |
-| CS | `radio ctrl` | **C5 IO27** · P2-7 | remove R3 (0 Ω): it disconnects the RGB LED |
+| CS | `radio ctrl` | **C5 IO27** · P2-7 | R3 stays on the board |
 | CLK | `C5 SPI` | backbone SCK | |
 | MOSI | `C5 SPI` | backbone MOSI | |
 | MISO | `C5 SPI` | backbone MISO | |
 | RESET | `link` | C5 EN · P1-2 | restarts with the C5 |
-| BUSY | `radio ctrl` | **C5 IO28** · P2-11 | 1 kΩ in series (IO28 = BOOT) |
+| BUSY | `radio ctrl` | **C5 IO2** · P1-3 | |
 | GND (right side, 1st) | `GND` | backbone GND | the other two GND pins stay free |
-| RXEN | `radio ctrl` | **C5 IO2** · P1-3 | |
-| TXEN | — | bridged to DIO2 | |
+| RXEN | `radio ctrl` | **C5 IO28** · P2-11 | IO28 = BOOT |
+| TXEN | — | **solder bridge to DIO2** | the pad next to it; no wire to the C5 |
+| DIO2 | — | **solder bridge to TXEN** | |
 | DIO1 | `radio ctrl` | **C5 IO25** · P1-13 | the nRF24 IRQ stays free |
 | 3V3 | `3V3` | backbone 3V3-C5 | |
 
-Parts: 1 kΩ · IPEX → SMA 868 pigtail.
+Parts: IPEX → SMA 868 pigtail.
 
-- IO27 already has a 10 kΩ pull-up on the board: fine as a CS.
+- IO27 already has a 10 kΩ pull-up on the board: fine as a CS. R3, the 0 Ω link to the RGB LED,
+  stays: the LED input does not load the line, at most the LED flickers.
+- Antenna switch: RXEN high = receive, TXEN high = transmit, never both. DIO2 goes high during a
+  transmission and drives TXEN through the bridge; the C5 drives RXEN.
+- RXEN is on IO28 because IO28 is BOOT: a line driven by the C5 cannot hold it low at reset. BUSY
+  is an output of the module, so it goes on IO2.
 - Pins not yet in the firmware profiles.
 
 ## Board headers
@@ -504,7 +514,7 @@ with the USB on the left; the C5 from the component side.
 |----:|-----|-----|
 | 1 | 3V3 | 3V3-C5 → backbone |
 | 2 | EN | EN ← S3 GPIO 9 · LoRa RESET |
-| 3 | IO2 | LoRa RXEN |
+| 3 | IO2 | LoRa BUSY |
 | 4 | IO3 | nRF24 CE |
 | 5 | IO0 | W5500 INT |
 | 6 | IO1 | MISO → backbone |
@@ -531,11 +541,11 @@ with the USB on the left; the C5 from the component side.
 | 4 | IO24 | TX → S3 GPIO 2 (link) |
 | 5 | IO23 | RX ← S3 GPIO 4 (link) |
 | 6 | IO15 | PSRAM: do not use |
-| 7 | IO27 | LoRa CS (remove R3) |
+| 7 | IO27 | LoRa CS |
 | 8 | IO4 | nRF24 CSN |
 | 9 | IO5 | W5500 RST |
 | 10 | NC | |
-| 11 | IO28 | LoRa BUSY (through 1 kΩ) |
+| 11 | IO28 | LoRa RXEN |
 | 12 | GND | GND |
 | 13 | IO14 | USB D+ |
 | 14 | IO13 | USB D− |
@@ -553,7 +563,7 @@ The small parts, by place. The complete list, with the modules, the antennas and
 | Where | Parts |
 |-------|-------|
 | Power | 2 × SS34 · momentary 8 × 8 mm push button |
-| Link + LoRa BUSY | 4 × 1 kΩ |
+| Link | 3 × 1 kΩ |
 | CC1101 | 10 kΩ from CSN to 3V3 |
 | Battery sense | 2 × 100 kΩ + 100 nF |
 | nRF24 | 100 nF + 100 µF |

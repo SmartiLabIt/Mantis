@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "drivers/cc1101_radio.h"     // the C5 shares one SPI host between the W5500, the nRF24 and CC1101
+#include "drivers/sx1262_radio.h"     // ...and the SX1262 LoRa; stop it too when taking the bus
 #include "hal/hal.h"
 #include "tools/ethernet/ethernet.h"
 
@@ -41,6 +42,7 @@ void busAcquire() {
     if (g_busUp) return;
     if (hal::has(hal::CapEthernet) && ethernet::started()) ethernet::down();
     cc1101radio::yieldBus();  // stop the CC1101 tool and free its SPIClass if it held the shared host
+    sx1262radio::yieldBus();  // stop the LoRa monitor and free its SPIClass if it held the shared host
     const hal::Nrf24Def& d = hal::board().nrf24;
     // Hold the CC1101 deselected (CSN high) too, so it does not float the shared MISO. (No-op if none.)
     if (hal::board().cc1101.csn != hal::kNoPin) {

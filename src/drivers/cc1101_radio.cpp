@@ -8,6 +8,7 @@
 #include <SPI.h>
 
 #include "drivers/nrf24_radio.h"      // the C5 shares one SPI host between the W5500, the nRF24 and this
+#include "drivers/sx1262_radio.h"     // ...and the SX1262 LoRa; stop it too when taking the bus
 #include "hal/hal.h"
 #include "tools/ethernet/ethernet.h"
 
@@ -54,7 +55,8 @@ bool waitReady() {
 void busAcquire() {
     if (g_busUp) return;
     if (hal::has(hal::CapEthernet) && ethernet::started()) ethernet::down();
-    nrf24radio::yieldBus();  // stop the nRF24 tool and free its SPIClass on the shared host
+    nrf24radio::yieldBus();   // stop the nRF24 tool and free its SPIClass on the shared host
+    sx1262radio::yieldBus();  // stop the LoRa monitor and free its SPIClass on the shared host
     const hal::BoardDef& b = hal::board();
     if (hal::has(hal::CapEthernet) && b.ethernet.cs != hal::kNoPin) {
         pinMode(b.ethernet.cs, OUTPUT);

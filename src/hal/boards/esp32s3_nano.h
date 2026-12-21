@@ -56,6 +56,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // on so the UI shows the Sub-GHz tools here; they proxy to the C5 over the link and never drive SPI on
     // the S3 (the driver is skipped when the C5 is available, like the nRF24 and Ethernet tools).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 4, 26, kNoPin},
+    // LoRa SX1262: the radio is on the C5, not the S3. NSS is a nominal pin, only to turn CapLora on so
+    // the UI shows the LoRa tool here; it proxies to the C5 over the link and never drives SPI on the S3
+    // (the driver is skipped when the C5 is available, like the nRF24, Sub-GHz and Ethernet tools).
+    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 4, kNoPin, kNoPin, kNoPin, kNoPin},
     // PN532 NFC on the shared I2C bus (address 0x24), found at run time. IRQ on GPIO 40 (free,
     // exposed, not strapping): the reader pulls it low when a tag/result is ready, so no polling.
     // RSTPDN on GPIO 45: pulsed to hard-reset the chip at boot, so emulation never leaves it stuck

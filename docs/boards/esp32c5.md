@@ -43,9 +43,9 @@ neither the RAM nor the 115200-baud link.
 | 3 | nRF24 **CE** |
 | 7 | CC1101 **CSN**, 10 kΩ pull-up to 3V3 |
 | 26 | CC1101 **GDO0** |
-| 27 | LoRa **CS** (proposal; remove R3 on the board) |
-| 28 | LoRa **BUSY** (proposal; 1 kΩ in series, IO28 is BOOT) |
-| 2 | LoRa **RXEN** (proposal) |
+| 27 | LoRa **CS** (proposal; R3 stays on the board) |
+| 28 | LoRa **RXEN** (proposal; IO28 is BOOT) |
+| 2 | LoRa **BUSY** (proposal) |
 | 25 | LoRa **DIO1** (proposal); the nRF24 IRQ is not wired |
 
 The W5500 is wired and working on these pins: `SCK 9, MOSI 8, MISO 1, CS 10, INT 0, RST 5`, VCC on
@@ -94,9 +94,10 @@ chip-select and a data line. Like the nRF24 it takes the bus only while its tool
 
 ### LoRa SX1262 (proposal)
 
-Core1262-868M: CS on IO27 (remove R3, the 0 Ω that ties it to the RGB LED), BUSY on IO28 through
-1 kΩ, RXEN on IO2, DIO1 on IO25, RESET on EN (it restarts with the C5), TXEN bridged to DIO2. Not in
-the profile yet.
+Core1262-868M: CS on IO27 (R3, the 0 Ω that ties it to the RGB LED, stays: at most the LED flickers),
+RXEN on IO28 (the BOOT pin, driven by the C5), BUSY on IO2, DIO1 on IO25, RESET on EN (it restarts
+with the C5). On the module itself **TXEN and DIO2 are joined by a solder bridge** (neighbouring
+pads); neither goes to the C5. Not in the profile yet.
 
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.

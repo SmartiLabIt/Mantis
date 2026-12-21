@@ -45,6 +45,17 @@ inline constexpr BoardDef kEsp32c5 = {
     // CSN 7 / GDO0 26 are strapping pins, but like the nRF24's CE/IRQ they only set the unused SDIO
     // sampling at reset, so any level at boot is fine for a chip-select / data line.
     {{SpiHost::Primary, 9, 8, 1}, 7, 26, kNoPin},  // CC1101: shared bus, CSN 7, GDO0 26, GDO2 none
+    // LoRa SX1262 (Waveshare Core1262-868M): shares the FSPI bus (SCK 9, MOSI 8, MISO 1) with the W5500,
+    // the nRF24 and the CC1101, with its own NSS 27. BUSY 2 (a module output - wait for it low before each
+    // command), DIO1 25 (the interrupt line). RXEN 28 drives the antenna RF switch to the RX path; the TX
+    // path is driven by the SX1262's own DIO2, bridged to the module's TXEN, so only RXEN needs a GPIO.
+    // NRESET is tied to the board EN (the module resets with the C5), so there is no reset pin (kNoPin).
+    // NSS 27 also drives the onboard WS2812 (through R3, a 0 ohm jumper): the LED's data input is high-Z
+    // and does not load the chip-select, so R3 stays - at most the LED flickers during SPI. RXEN sits on
+    // 28 (= BOOT) on purpose: it is a C5-driven output, high-Z/low at reset and so safe, whereas a module
+    // output like BUSY on 28 could hold the board in download mode at boot. One owner at a time on the
+    // single SPI host (like the W5500 / nRF24 / CC1101).
+    {{SpiHost::Primary, 9, 8, 1}, 27, 2, 25, 28, kNoPin},  // LoRa: shared bus, NSS 27, BUSY 2, DIO1 25, RXEN 28, reset=EN
     {kNoPin, kNoPin},  // NFC: none on the C5 (the PN532 is on the S3's I2C bus)
     {kNoPin, kNoPin},  // Infrared: none on the C5 (the IR parts are on the S3)
     // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer

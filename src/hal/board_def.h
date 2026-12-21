@@ -40,6 +40,7 @@ enum Cap : uint32_t {
     CapNfc        = 1u << 20,  // PN532 NFC reader found on the I2C bus at start
     CapInfrared   = 1u << 21,  // infrared receiver + emitter wired (from the board profile, no probe)
     CapSubghz     = 1u << 22,  // CC1101 sub-GHz transceiver on an SPI bus (from the board profile)
+    CapLora       = 1u << 23,  // SX1262 LoRa transceiver on an SPI bus (from the board profile)
 };
 
 constexpr int8_t kNoPin = -1;
@@ -152,6 +153,24 @@ struct Cc1101Def {
     int8_t gdo2;
 };
 
+// A Semtech SX1262 LoRa transceiver (300-930 MHz, e.g. the Waveshare Core1262-868M) on an SPI bus, with
+// its own chip-select `nss`. `busy` is the module's BUSY output: the MCU waits for it low before each
+// command. `dio1` is the main interrupt line (TX done, RX done, timeout...). `rxen` drives the antenna RF
+// switch to the receive path and is held low while idle and in TX; the transmit path is driven by the
+// SX1262's own DIO2 (bridged to the module's TXEN), so only RXEN is wired to a GPIO. `reset` is the
+// module's NRESET; it is kNoPin when NRESET is tied to the board's EN line (the module then resets with
+// the host and there is no separate reset GPIO). Pins stay kNoPin until the module is wired, then CapLora
+// turns on. On Mantis the SX1262 is on the ESP32-C5, sharing the one FSPI bus with the W5500, the nRF24
+// and the CC1101 (one owner at a time), driven from the S3 over the link.
+struct LoraDef {
+    SpiBus bus;
+    int8_t nss;
+    int8_t busy;
+    int8_t dio1;
+    int8_t rxen;
+    int8_t reset;  // kNoPin when NRESET is tied to the board EN
+};
+
 // A PN532 NFC reader on the I2C bus (13.56 MHz). It is found at run time (i2c address 0x24), so CapNfc
 // turns on when it answers. `irq` is optional: the PN532 pulls it low when it has a result, so the tool
 // waits on it instead of polling (kNoPin falls back to polling). `rst` (optional, kNoPin if not wired)
@@ -206,6 +225,7 @@ struct BoardDef {
     GpsDef gps;
     Nrf24Def nrf24;
     Cc1101Def cc1101;
+    LoraDef lora;
     NfcDef nfc;
     IrDef ir;
     LinkDef link;

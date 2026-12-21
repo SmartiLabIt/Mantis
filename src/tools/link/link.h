@@ -187,6 +187,15 @@ void subghzRequest();  // ask for the current status without changing anything
 const link::SubghzStatus& subghzStatus();
 uint32_t subghzStatusMs();
 
+// Drive the C5's LoRa radio (SX1262) over the link, for the LoRa screen on the S3: the SX1262 is on the
+// C5. loraMonStart runs the 868 activity monitor at `hz` (call it again to retune); the C5 streams a
+// LoraSnap ~4x a second, cached here as loraStatus(). loraStatusMs() is when the last snapshot arrived
+// (0 = never). loraMonStop ends the monitor and frees the C5's radio.
+void loraMonStart(uint32_t hz);
+void loraMonStop();
+const link::LoraStatus& loraStatus();
+uint32_t loraStatusMs();
+
 // Frequency sweep from the C5's Sub-GHz analyzer: one RSSI per common band. requestSubghzScan() sends
 // the command; the C5 reads RSSI at each frequency (a few tens of ms) and replies; the result is cached
 // here. subghzScanMs() is when it last arrived (0 = never) - the analyzer screen re-requests it live.

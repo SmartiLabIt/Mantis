@@ -34,6 +34,7 @@ The external parts Mantis supports or will support, how to wire them and what th
 | PN532 NFC reader (13.56 MHz, I2C) | [tools/nfc.md](tools/nfc.md#wiring) |
 | nRF24L01+ (2.4 GHz, SPI, on the C5) | [tools/nrf24.md](tools/nrf24.md) |
 | CC1101 sub-GHz (433 MHz, SPI, on the C5) | [tools/subghz.md](tools/subghz.md) |
+| SX1262 LoRa (868 MHz, SPI, on the C5) | [tools/lora.md](tools/lora.md) |
 | IR receiver + 940 nm LED (38 kHz, on the S3) | [tools/ir.md](tools/ir.md#wiring) |
 | GPS NEO-6M (UART) | [tools/gps.md](tools/gps.md) |
 

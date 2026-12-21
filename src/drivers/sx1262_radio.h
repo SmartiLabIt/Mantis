@@ -1,0 +1,128 @@
+// Mantis - low-level Semtech SX1262 LoRa SPI access, for the lora tool (long-range radio).
+//
+// Just the command, register and status access over SPI, plus the one-owner arbiter the C5 uses to
+// share its single SPI host between the W5500, the nRF24, the CC1101 and this SX1262 (one radio at a
+// time). The tool builds its modes (CW probe, LoRa TX/RX, RSSI) on top of these primitives. Pins come
+// from the board profile; begin() returns false when the board has no LoRa pins.
+//
+// SX126x SPI rules: before each command the master waits for the module's BUSY line to go low; a
+// command is an opcode byte followed by its parameters, framed by NSS. Register read/write works in
+// STDBY_RC (the internal 13 MHz RC oscillator), so the presence probe needs neither the TCXO nor the
+// antenna RF switch - it is a pure SPI read-back, the SX1262 equivalent of the CC1101 VERSION read.
+//
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SmartiLab
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace mantis::sx1262radio {
+
+// SX126x command opcodes (the subset the probe/driver uses).
+constexpr uint8_t kCmdGetStatus         = 0xC0;
+constexpr uint8_t kCmdWriteRegister     = 0x0D;
+constexpr uint8_t kCmdReadRegister      = 0x1D;
+constexpr uint8_t kCmdSetStandby        = 0x80;
+constexpr uint8_t kCmdGetDeviceErrors   = 0x17;
+constexpr uint8_t kCmdClearDeviceErrors = 0x07;
+constexpr uint8_t kCmdSetDio3AsTcxoCtrl = 0x97;
+constexpr uint8_t kCmdCalibrate         = 0x89;
+constexpr uint8_t kCmdCalibrateImage    = 0x98;
+constexpr uint8_t kCmdSetPacketType     = 0x8A;
+constexpr uint8_t kCmdSetRfFrequency    = 0x86;
+constexpr uint8_t kCmdSetModulationParams = 0x8B;
+constexpr uint8_t kCmdSetRx             = 0x82;
+constexpr uint8_t kCmdGetRssiInst       = 0x15;
+constexpr uint8_t kCmdSetDioIrqParams   = 0x08;
+constexpr uint8_t kCmdGetIrqStatus      = 0x12;
+constexpr uint8_t kCmdClearIrqStatus    = 0x02;
+constexpr uint8_t kCmdGetPacketStatus   = 0x14;
+
+constexpr uint16_t kIrqRxDone = 0x0002;  // a packet was demodulated
+
+constexpr uint8_t kPacketTypeLora = 0x01;  // SetPacketType: GFSK 0x00, LoRa 0x01
+
+// LoRa modulation-parameter codes (SetModulationParams).
+constexpr uint8_t kLoraSf7    = 0x07;
+constexpr uint8_t kLoraBw125  = 0x04;  // 0x03=62.5k, 0x04=125k, 0x05=250k, 0x06=500k
+constexpr uint8_t kLoraCr45   = 0x01;  // 4/5
+
+// SetDio3AsTcxoCtrl voltage codes (DIO3 supplies the TCXO; the Core1262 has a TCXO, not a bare crystal).
+constexpr uint8_t kTcxo1_6V = 0x00;
+constexpr uint8_t kTcxo1_7V = 0x01;
+constexpr uint8_t kTcxo1_8V = 0x02;
+constexpr uint8_t kTcxo2_2V = 0x03;
+constexpr uint8_t kTcxo2_4V = 0x04;
+constexpr uint8_t kTcxo2_7V = 0x05;
+constexpr uint8_t kTcxo3_0V = 0x06;
+constexpr uint8_t kTcxo3_3V = 0x07;
+
+// GetDeviceErrors OpError bits (0 = no error latched).
+constexpr uint16_t kErrXoscStart = 1u << 5;  // XOSC failed to start: usually the wrong TCXO voltage
+
+// SetStandby parameter: STDBY_RC uses the 13 MHz RC oscillator (no TCXO/XTAL needed - good for a probe).
+constexpr uint8_t kStandbyRc   = 0x00;
+constexpr uint8_t kStandbyXosc = 0x01;
+
+// A register with a known default, read/write, used as a scratch for the presence test: the LoRa sync
+// word, 2 bytes at 0x0740/0x0741 (default 0x14 0x24).
+constexpr uint16_t kRegLoraSyncWord = 0x0740;
+
+bool begin();      // sets up the pins from the board profile; false if no LoRa pins
+bool available();  // begin() set the pins up
+bool detected();   // the cached result of the startup self-probe (no bus needed)
+bool present();    // a register write/read-back succeeded (the bus must be held: call claim() first)
+
+int busyPin();
+int dio1Pin();
+
+// Wait for the module's BUSY line to go low (chip ready for the next command). Returns false on timeout.
+// A no-op returning true if BUSY is not wired.
+bool waitBusy(uint32_t timeoutMs = 20);
+
+void reset();  // pulse NRESET if it is wired; a no-op when NRESET is tied to the board EN (kNoPin)
+
+// Low-level SPI access. The shared bus must be held (claim() first).
+void command(uint8_t opcode, const uint8_t* params, size_t n);  // write opcode + params
+void writeRegister(uint16_t addr, const uint8_t* data, size_t len);
+void readRegister(uint16_t addr, uint8_t* data, size_t len);
+uint8_t getStatus();          // the chip status byte (mode in bits 6:4, command status in bits 3:1)
+uint16_t getDeviceErrors();   // the OpError bit field (0 = no errors latched)
+void clearDeviceErrors();
+
+// Oscillator bring-up (needs the TCXO, so only after setDio3AsTcxoCtrl). `voltageCode` is one of the
+// kTcxo*V constants; `timeout15us` is how long the chip waits for the TCXO to settle, in 15.625 us steps.
+void setDio3AsTcxoCtrl(uint8_t voltageCode, uint32_t timeout15us);
+void calibrate(uint8_t blocks);  // 0x7F = all blocks; starts the XOSC and recalibrates
+
+// RF bring-up for a passive receive / RSSI read at a LoRa frequency (no transmit). The bus must be held.
+void setPacketTypeLora();
+void setRfFrequency(uint32_t hz);                                 // 150-960 MHz; 32 MHz reference step
+void calibrateImage(uint8_t freq1, uint8_t freq2);                // image-reject cal for the band
+void setModulationParamsLora(uint8_t sf, uint8_t bw, uint8_t cr, uint8_t lowDataRateOpt);
+void setRx(uint32_t timeout24);   // 0xFFFFFF = continuous RX; needs the antenna switch on RX (setRxen)
+int rssiInstDbm();                // instantaneous RSSI in dBm (valid only while in RX)
+void setRxen(bool on);            // drive the antenna RF switch to the RX path (RXEN pin)
+
+// Interrupt status (for counting demodulated packets while in RX).
+void setDioIrqParams(uint16_t irqMask, uint16_t dio1Mask, uint16_t dio2Mask, uint16_t dio3Mask);
+uint16_t getIrqStatus();
+void clearIrqStatus(uint16_t mask);
+void getPacketStatusLora(int& rssiDbm, int& snrDb);  // RSSI/SNR of the last LoRa packet
+
+uint8_t lastStatus();                // the status byte read during the last present() probe
+void lastReadback(uint8_t out[2]);   // the two bytes read back during the last present() probe
+
+// One-owner arbiter (like the CC1101 / nRF24): claim() stops the previous owner, brings the wired
+// Ethernet down and stops the nRF24 and the CC1101 if any held the shared SPI host, then takes it;
+// release() hands it back.
+using StopFn = void (*)();
+void claim(StopFn stop);
+void release(StopFn stop);
+
+// Give the shared SPI host up for another driver (the W5500, nRF24 or CC1101): stop the active LoRa
+// tool, if any, and free the bus.
+void yieldBus();
+
+}  // namespace mantis::sx1262radio

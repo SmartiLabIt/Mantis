@@ -40,6 +40,7 @@
 #include "tools/honeypot/honeypot.h"
 #include "tools/link/link.h"
 #include "tools/locate/locate.h"
+#include "tools/lora/lora.h"
 #include "tools/monitor/monitor.h"
 #include "tools/mousejack/mousejack.h"
 #include "tools/neighbor/neighbor.h"
@@ -109,6 +110,8 @@ constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GH
 constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
 constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
+constexpr uint8_t kCmdLoraMon = 0x38;      // Cmd: [1..4]=freq Hz LE: "run the LoRa 868 activity monitor, stream snapshots"
+constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa activity monitor, free the radio"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -135,6 +138,8 @@ uint32_t g_subghzScanMs = 0;           // when it last arrived (0 = never)
 uint16_t g_subghzCapBuf[512];          // the C5's capture edges (master side), from SubghzCapData, to save to SD
 int g_subghzCapN = 0;                  // edges received so far / total after SubghzCapEnd
 uint32_t g_subghzCapMs = 0;            // when the capture transfer last completed (0 = never)
+link::LoraStatus g_loraStatus {};      // the C5's LoRa monitor snapshot (master side), from a LoraSnap frame
+uint32_t g_loraStatusMs = 0;           // when it last arrived (0 = never)
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
 uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
@@ -144,6 +149,7 @@ uint32_t g_lastNbrSend = 0;      // slave: when the lldp snapshot was last pushe
 uint32_t g_lastMitmSend = 0;     // slave: when the mitm snapshot was last pushed
 uint32_t g_lastNrf24Send = 0;    // slave: when the 2.4 GHz scanner snapshot was last pushed
 uint32_t g_lastMouseSend = 0;    // slave: when the Mousejack snapshot was last pushed
+uint32_t g_lastLoraSend = 0;     // slave: when the LoRa monitor snapshot was last pushed
 uint32_t g_wifiNets = 0;   // networks ingested from the C5's Wi-Fi scan (the master side)
 bool g_c5Busy = false;         // a C5 scan/list request is in flight (for the UI spinner)
 uint32_t g_c5BusyUntil = 0;    // safety deadline: clear the busy flag even if an End frame is missed
@@ -598,6 +604,23 @@ void streamMouse() {
     sendFrame(link::MouseSnap, p, k);
 }
 
+// While the LoRa 868 activity monitor runs on the slave, linkPoll pushes this snapshot ~4x a second;
+// the master caches it for the LoRa screen on the S3 (c5::loraStatus()).
+void streamLora() {
+    link::LoraStatus s{};
+    s.freqHz = loratool::freqHz();
+    s.packets = loratool::packets();
+    s.rssiNow = static_cast<int8_t>(loratool::rssiNow());
+    s.rssiFloor = static_cast<int8_t>(loratool::rssiFloor());
+    s.rssiPeak = static_cast<int8_t>(loratool::rssiPeak());
+    s.lastPktRssi = static_cast<int8_t>(loratool::lastPktRssi());
+    s.lastPktSnr = static_cast<int8_t>(loratool::lastPktSnr());
+    s.busyPct = static_cast<uint8_t>(loratool::busyPct());
+    s.present = loratool::present() ? 1 : 0;
+    s.running = loratool::monRunning() ? 1 : 0;
+    sendFrame(link::LoraSnap, reinterpret_cast<const uint8_t*>(&s), sizeof(s));
+}
+
 // Stream the discovered services to the master and end the list. Called from the loop once the C5's
 // async discovery task has finished, so the link is not frozen for the ~40 s scan.
 void streamServices() {
@@ -911,6 +934,15 @@ void handleCmd(uint8_t cmd) {
                 edges[i] = static_cast<uint16_t>(p[3 + i * 2] | (p[3 + i * 2 + 1] << 8));
             subghztool::loadCapture(offset, edges, nedges);
         }
+    } else if (cmd == kCmdLoraMon) {
+        const uint8_t* p = g_parser.payload();
+        uint32_t hz = loratool::freqHz();
+        if (g_parser.length() >= 5)
+            hz = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
+                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
+        loratool::monStart(hz);  // takes the shared SPI host (brings the W5500 down); streamed by linkPoll
+    } else if (cmd == kCmdLoraStop) {
+        loratool::monStop();
     }
 }
 
@@ -1007,6 +1039,10 @@ void linkPoll() {
             g_lastMouseSend = now;
             streamMouse();
         }
+        if (loratool::monRunning() && now - g_lastLoraSend >= 250) {  // the LoRa monitor snapshot ~4x a second
+            g_lastLoraSend = now;
+            streamLora();
+        }
         if (g_pendingServices && !services::scanBusy()) {  // the async service discovery finished: stream it
             g_pendingServices = false;
             streamServices();
@@ -1083,6 +1119,11 @@ void linkPoll() {
                 if (n > 512) n = 512;
                 g_subghzCapN = n;
                 g_subghzCapMs = now;
+            } else if (t == link::LoraSnap && l.master) {  // the C5's LoRa activity-monitor snapshot
+                if (g_parser.length() == sizeof(link::LoraStatus)) {
+                    memcpy(&g_loraStatus, g_parser.payload(), sizeof(g_loraStatus));
+                    g_loraStatusMs = now;
+                }
             } else if (t == link::EthHost && l.master) {  // one host from the C5's ARP sweep
                 if (g_parser.length() >= 10) ethhosts::ingest(g_parser.payload(), g_parser.payload() + 4);
             } else if (t == link::EthHostEnd && l.master) {
@@ -1795,6 +1836,15 @@ void subghzReplay() { const uint8_t c = kCmdSubghzReplay; sendFrame(link::Cmd, &
 void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, &c, 1); }
 const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
 uint32_t subghzStatusMs() { return g_subghzStatusMs; }
+
+void loraMonStart(uint32_t hz) {
+    const uint8_t p[5] = {kCmdLoraMon, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24)};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+void loraMonStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }
+const link::LoraStatus& loraStatus() { return g_loraStatus; }
+uint32_t loraStatusMs() { return g_loraStatusMs; }
 void requestSubghzScan() { const uint8_t c = kCmdSubghzScan; sendFrame(link::Cmd, &c, 1); }
 const SubghzScanResult& subghzScan() { return g_subghzScan; }
 uint32_t subghzScanMs() { return g_subghzScanMs; }

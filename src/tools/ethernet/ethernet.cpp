@@ -18,6 +18,7 @@
 #include "core/worker.h"
 #include "drivers/cc1101_radio.h"  // the C5 shares one SPI host between the W5500, the nRF24 and CC1101
 #include "drivers/nrf24_radio.h"
+#include "drivers/sx1262_radio.h"  // ...and the SX1262 LoRa; stop its monitor when taking the bus
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
 #include "net/ethl2.h"  // reset the raw-L2 hook when the driver is torn down (new handle on next up)
@@ -160,7 +161,8 @@ bool up(char* status, size_t statusSize) {
     // shares this host too, so stop it and free its bus first (it is a no-op on the S3).
     sdcard::releaseBus();
     nrf24radio::yieldBus();
-    cc1101radio::yieldBus();  // the CC1101 shares the C5 host too; stop it and free its bus (no-op on S3)
+    cc1101radio::yieldBus();   // the CC1101 shares the C5 host too; stop it and free its bus (no-op on S3)
+    sx1262radio::yieldBus();   // the SX1262 LoRa shares the C5 host too; stop its monitor (no-op on S3)
     spi_bus_free(spiHostOf(e.bus.host));
 
     const uint8_t freqMhz = e.spiHz ? (uint8_t)(e.spiHz / 1000000) : ETH_PHY_SPI_FREQ_MHZ;

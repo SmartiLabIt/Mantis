@@ -52,7 +52,7 @@ are made for them. The same module is sold under many names, so check the chip, 
 
 | Qty | Part | Where it goes |
 |----:|------|---------------|
-| 5 | 1 kΩ resistor | 3 on the link between the boards, 1 on the IR transmitter, 1 on the LoRa BUSY |
+| 4 | 1 kΩ resistor | 3 on the link between the boards, 1 on the IR transmitter |
 | 2 | 10 kΩ resistor | 1 on the CC1101 chip-select, 1 on the IR transmitter |
 | 2 | 100 kΩ resistor | battery level |
 | 1 | 47 Ω resistor | IR transmitter |
@@ -60,8 +60,6 @@ are made for them. The same module is sold under many names, so check the chip, 
 | 1 | 100 µF electrolytic capacitor | nRF24 |
 | 1 | 2N2222 transistor | IR transmitter |
 | 1 | 940 nm infrared LED, 5 mm | IR transmitter |
-
-Without the LoRa module you need four 1 kΩ resistors, not five.
 
 ### Antennas, cards and cables
 

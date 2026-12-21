@@ -103,6 +103,7 @@ void begin() {
     if (kBoard.ir.rx != kNoPin) g_caps |= CapInfrared;  // no probe for IR: on when the profile has it
     if (kBoard.nrf24.csn != kNoPin) g_caps |= CapNrf24;
     if (kBoard.cc1101.csn != kNoPin) g_caps |= CapSubghz;  // no probe here: the tool re-probes on the bus
+    if (kBoard.lora.nss != kNoPin) g_caps |= CapLora;      // no probe here: the tool re-probes on the bus
     if (kBoard.link.tx != kNoPin) g_caps |= CapLink;
     if (i2c::begin()) {
         g_caps |= CapI2c;
@@ -164,6 +165,7 @@ void capsToText(uint32_t mask, char* buf, unsigned size) {
         {CapNrf24, "nRF24L01+"},      {CapStatusLed, "status LED"}, {CapI2c, "I2C bus"},
         {CapEthernet, "Ethernet"},    {CapGps, "GPS"},            {CapLink, "board link"},
         {CapNfc, "NFC"},             {CapInfrared, "infrared"},   {CapSubghz, "sub-GHz"},
+        {CapLora, "LoRa"},
     };
     if (size == 0) return;
     buf[0] = '\0';
