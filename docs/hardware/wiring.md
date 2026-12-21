@@ -4,8 +4,7 @@ The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a 
 ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
 for each module, every pin with its wire colour and the board pin it goes to.
 
-Final diagram, version 2026-12-21. The **LoRa** pins are a proposal: they are not in the firmware board
-profiles yet. The complete shopping list and the order of the work are in
+Final diagram, version 2026-12-21. The complete shopping list and the order of the work are in
 [Build your own](../build-your-own.md).
 
 [Full diagram](#full-diagram) · [Power](#power) · [Modules on the S3](#modules-on-the-s3) ·
@@ -409,9 +408,9 @@ Parts: 10 kΩ.
 
 Check: `subghz pins` · `subghz bus`.
 
-### LoRa Core1262-868M (proposal)
+### LoRa Core1262-868M
 
-**C5** · **proposal** · 21 × 26 mm · pins listed as seen from below.
+**C5** · 21 × 26 mm · pins listed as seen from below.
 Power: 3V3 to **3V3-C5**.
 
 > [!IMPORTANT]
@@ -443,7 +442,8 @@ Parts: IPEX → SMA 868 pigtail.
   transmission and drives TXEN through the bridge; the C5 drives RXEN.
 - RXEN is on IO28 because IO28 is BOOT: a line driven by the C5 cannot hold it low at reset. BUSY
   is an output of the module, so it goes on IO2.
-- Pins not yet in the firmware profiles.
+- In the firmware profile and validated on the bench: the activity monitor and packet sniffer run on
+  it (driven from the S3's screen over the link).
 
 ## Board headers
 

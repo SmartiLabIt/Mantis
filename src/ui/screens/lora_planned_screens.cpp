@@ -46,15 +46,7 @@ public:
     virtual const char* about() const { return ""; }
 };
 
-class LoraSniffer : public LoraPlanned {
-    const char* title() const override { return "Sniffer"; }
-    const char* subtitle() const override { return "Capture LoRa frames to SD"; }
-    uint16_t order() const override { return 151; }
-    const char* about() const override {
-        return "Capture whole LoRa frames (length, RSSI, SNR, coding rate, payload) and log them to the "
-               "SD card, at a chosen or swept spreading factor and bandwidth.";
-    }
-};
+// Sniffer is a real tool now (lora_sniffer_screen), order 151 - no placeholder here.
 
 class LoraScan : public LoraPlanned {
     const char* title() const override { return "Scan"; }
@@ -130,7 +122,6 @@ class LoraReticulum : public LoraPlanned {
 
 }  // namespace mantis::ui
 
-using mantis::ui::LoraSniffer;
 using mantis::ui::LoraScan;
 using mantis::ui::LoraLogger;
 using mantis::ui::LoraMessaging;
@@ -138,7 +129,6 @@ using mantis::ui::LoraRange;
 using mantis::ui::LoraMeshtastic;
 using mantis::ui::LoraMeshCore;
 using mantis::ui::LoraReticulum;
-MANTIS_SCREEN(LoraSniffer)
 MANTIS_SCREEN(LoraScan)
 MANTIS_SCREEN(LoraLogger)
 MANTIS_SCREEN(LoraMessaging)

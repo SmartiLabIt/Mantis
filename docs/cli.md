@@ -187,6 +187,15 @@ The nRF24 is on the C5; the S3 drives it over the link. The scanner also flags a
 The screens (Modules → Sub-GHz) drive this from the S3; on the console run it on the C5, or from the
 S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on-the-c5-from-the-s3)).
 
+## LoRa (SX1262)
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `lora [probe [n] \| osc [mV] \| rssi [MHz] \| mon [MHz] [ms] \| sniff [MHz] [SF] [BW] [secs] \| pins]` | C5 | Bring up and test the 868 MHz LoRa radio: probe SPI, lock the oscillator, read RSSI, run the activity monitor, sniff packets; details in [lora](tools/lora.md) | `lora sniff 869.525 7 125` |
+
+The screens (Modules → LoRa: Monitor, Sniffer) drive this from the S3; on the console run it on the C5,
+or from the S3 with `c5 lora …`.
+
 ## GPS
 
 | Command | Board | What it does | Example |

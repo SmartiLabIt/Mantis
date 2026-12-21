@@ -196,6 +196,24 @@ void loraMonStop();
 const link::LoraStatus& loraStatus();
 uint32_t loraStatusMs();
 
+// Sniff raw LoRa packets on the C5 and stream each one to the S3 (for the Sniffer screen).
+// loraSniffStart tunes the radio to (hz, spreading factor, SX126x bandwidth code, sync word) and
+// captures; the C5 streams a LoraPkt per packet, kept in a small recent-packets ring here.
+// loraSniffStop frees the radio. loraSniffRecent(0) is the newest packet.
+struct LoraSniffPkt {
+    int8_t rssi;
+    int8_t snr;
+    uint8_t crcOk;     // 1 = CRC valid, 0 = CRC failed
+    uint8_t len;       // the packet's payload length
+    uint8_t data[24];  // the first bytes of the payload (truncated for display)
+};
+void loraSniffStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
+void loraSniffStop();
+uint32_t loraSniffCount();                   // total packets sniffed since the last start
+uint32_t loraSniffMs();                      // when the last packet arrived (0 = never)
+int loraSniffRecentCount();                  // packets held in the recent ring (<= 8)
+const LoraSniffPkt& loraSniffRecent(int i);  // i = 0 is the newest
+
 // Frequency sweep from the C5's Sub-GHz analyzer: one RSSI per common band. requestSubghzScan() sends
 // the command; the C5 reads RSSI at each frequency (a few tens of ms) and replies; the result is cached
 // here. subghzScanMs() is when it last arrived (0 = never) - the analyzer screen re-requests it live.

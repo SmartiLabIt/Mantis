@@ -70,6 +70,7 @@ enum Type : uint8_t {
     SubghzCapData = 0x5E,  // slave -> master, a chunk of the last capture's edges: offset(2) then edges(uint16)*
     SubghzCapEnd = 0x5F,   // slave -> master, the capture transfer is complete: total edge count(2)
     LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) activity-monitor snapshot (LoraStatus)
+    LoraPkt = 0x61,        // slave -> master, one sniffed LoRa packet: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.

@@ -212,7 +212,8 @@ private:
         return {static_cast<int16_t>(a.x + m), static_cast<int16_t>(a.y + a.h - 6 - bh), bwid, bh};
     }
 
-    static constexpr int kHist = 120;  // recent RSSI samples for the sparkline
+    static constexpr int kHist = 240;  // recent RSSI samples for the sparkline (>= the plot width in px,
+                                       // so the trace fills across to the left edge instead of stopping mid-screen)
     int8_t hist_[kHist];
     int histN_ = 0;
     int histHead_ = 0;

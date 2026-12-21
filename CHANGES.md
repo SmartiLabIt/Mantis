@@ -317,12 +317,17 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   diode per board, so a USB cable
   on one board does not feed the others; 1 kΩ in series on the link; the C5 SPI backbone shared by
   W5500, nRF24, CC1101 and LoRa; every module pin by pin with its place on the headers; the parts to
-  add and the checks after assembly. The LoRa pins are a proposal, not yet in the profiles.
+  add and the checks after assembly. The LoRa (SX1262) is now in the profile and working.
 - New page [Build your own](docs/build-your-own.md): the complete list of the parts and every step, from
   the print to the final check, with one module wired and tested at a time.
 - 5-way joystick on the S3 (GPIO 38, 39, 46 and 0), in the board profile.
-- Tool `subghz`, in development: the CC1101 on the C5 captures and replays fixed-code remotes from the
-  console.
+- Tool `subghz`: the CC1101 (433 MHz) on the C5 captures, scans and replays fixed-code (EV1527 / PT2262)
+  remotes — Read / Replay, Frequency scan and Saved signals under Modules → Sub-GHz, driven from the S3.
+- Tool `lora`: the SX1262 (Core1262-868M) 868 MHz LoRa radio on the C5 — a passive activity **Monitor**
+  (live RSSI, rolling floor/peak, channel-busy, sparkline) and a packet **Sniffer** (capture LoRa frames:
+  RSSI, SNR, length, payload, with a selectable frequency and sync word), under Modules → LoRa and driven
+  from the S3; console `lora probe | osc | rssi | mon | sniff | pins`. Messaging and mesh interop
+  (Meshtastic, MeshCore, Reticulum) are planned and listed in the menu as pages.
 - New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its parts,
   the place and the fixing of every module, screws, openings, assembly order and print settings. The
   3D files of the case are under CC BY-NC-SA 4.0; the firmware stays under GPL-3.0.

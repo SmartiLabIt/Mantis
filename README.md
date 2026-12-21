@@ -73,7 +73,7 @@ target you are allowed to test, not the whole band. See [Responsible use](docs/r
 
 Mantis runs across two boards: the **ESP32-S3** drives the display, the SD card, GPS, NFC,
 infrared and the interface, while the **ESP32-C5** is the Wi-Fi radio with both **2.4 and 5 GHz**,
-carries the SPI radio modules (W5500 Ethernet, nRF24, CC1101) and does all the Wi-Fi work — scan,
+carries the SPI radio modules (W5500 Ethernet, nRF24, CC1101, SX1262 LoRa) and does all the Wi-Fi work — scan,
 monitor, attacks and capture — streaming its results back to the S3 over a **UART link** (the S3 is
 the master). The complete wiring is in the [wiring map](docs/hardware/wiring.md), the enclosure in
 [Case 3D](docs/hardware/case.md). A standalone S3 falls back to its own 2.4 GHz radio. Running
@@ -208,6 +208,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
 | Infrared (38 kHz IR receiver + 940 nm LED via a 2N2222): learn, replay, save and reload remotes, universal TV power-off | Available |
 | Sub-GHz (CC1101, 433 MHz, on the C5): capture, scan and replay your own fixed-code remotes | [Read/Replay, Frequency scan, Saved signals](docs/tools/subghz.md) |
+| LoRa (SX1262, 868 MHz, on the C5): passive activity monitor and packet sniffer; messaging and mesh interop (Meshtastic, MeshCore, Reticulum) planned | [Monitor, Sniffer](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |

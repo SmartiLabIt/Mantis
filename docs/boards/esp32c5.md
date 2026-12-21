@@ -9,8 +9,9 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP), and an
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
 > a CC1101 (433 MHz) is wired and working on the same bus (its tool [`subghz`](../tools/subghz.md) captures,
-> scans and replays a remote from the S3's screen), and the pins of a LoRa SX1262
-> are proposed. Full wiring: [wiring map](../hardware/wiring.md#radios-on-the-c5).
+> scans and replays a remote from the S3's screen), and a LoRa SX1262 (868 MHz) is wired and working
+> too (the [`lora`](../tools/lora.md) activity monitor and packet sniffer). Full wiring:
+> [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5
 
@@ -32,7 +33,7 @@ neither the RAM nor the 115200-baud link.
 |-------------|-----|
 | 24 | Inter-board link **TX** → S3 RX (UART1, 115200, slave), 1 kΩ in series |
 | 23 | Inter-board link **RX** ← S3 TX, 1 kΩ in series |
-| EN | Reset / wake ← S3 GPIO 9 through 1 kΩ (also the LoRa RESET, proposal) |
+| EN | Reset / wake ← S3 GPIO 9 through 1 kΩ (also the LoRa RESET) |
 | 9 | **SCK** — SPI backbone (W5500, nRF24, CC1101, LoRa) |
 | 8 | **MOSI** — SPI backbone |
 | 1 | **MISO** — SPI backbone |
@@ -43,14 +44,14 @@ neither the RAM nor the 115200-baud link.
 | 3 | nRF24 **CE** |
 | 7 | CC1101 **CSN**, 10 kΩ pull-up to 3V3 |
 | 26 | CC1101 **GDO0** |
-| 27 | LoRa **CS** (proposal; R3 stays on the board) |
-| 28 | LoRa **RXEN** (proposal; IO28 is BOOT) |
-| 2 | LoRa **BUSY** (proposal) |
-| 25 | LoRa **DIO1** (proposal); the nRF24 IRQ is not wired |
+| 27 | LoRa **CS** (R3 stays on the board) |
+| 28 | LoRa **RXEN** (IO28 is BOOT) |
+| 2 | LoRa **BUSY** |
+| 25 | LoRa **DIO1**; the nRF24 IRQ is not wired |
 
 The W5500 is wired and working on these pins: `SCK 9, MOSI 8, MISO 1, CS 10, INT 0, RST 5`, VCC on
 3V3, two GNDs (one per header side), the module's 5V left unconnected. Verified with VERSIONR = 0x04
-and a DHCP link at 100 Mbps. The nRF24, the CC1101 and the proposed LoRa share the same SPI bus,
+and a DHCP link at 100 Mbps. The nRF24, the CC1101 and the LoRa share the same SPI bus,
 carried by five wires (SCK, MOSI, MISO, 3V3-C5, GND) that go from one module to the next. The radios
 take their 3.3 V from the C5's 3V3 pin (P1-1), never joined to the S3's 3.3 V.
 
@@ -92,12 +93,14 @@ stays deselected while the pin is undefined at boot, and **GDO0 26**, the asynch
 OOK capture and replay. GDO2 is not used. IO7 and IO26 are strapping pins, which is harmless for a
 chip-select and a data line. Like the nRF24 it takes the bus only while its tool runs.
 
-### LoRa SX1262 (proposal)
+### LoRa SX1262
 
 Core1262-868M: CS on IO27 (R3, the 0 Ω that ties it to the RGB LED, stays: at most the LED flickers),
 RXEN on IO28 (the BOOT pin, driven by the C5), BUSY on IO2, DIO1 on IO25, RESET on EN (it restarts
 with the C5). On the module itself **TXEN and DIO2 are joined by a solder bridge** (neighbouring
-pads); neither goes to the C5. Not in the profile yet.
+pads); neither goes to the C5. In the profile and validated on the bench: the SPI probe answers, the
+TCXO locks the oscillator at 1.8 V, and the activity Monitor and packet Sniffer tools run on it (driven
+from the S3's screen over the link) - see [lora](../tools/lora.md).
 
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.

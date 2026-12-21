@@ -38,8 +38,14 @@ constexpr uint8_t kCmdSetDioIrqParams   = 0x08;
 constexpr uint8_t kCmdGetIrqStatus      = 0x12;
 constexpr uint8_t kCmdClearIrqStatus    = 0x02;
 constexpr uint8_t kCmdGetPacketStatus   = 0x14;
+constexpr uint8_t kCmdSetPacketParams     = 0x8C;
+constexpr uint8_t kCmdSetBufferBaseAddress = 0x8F;
+constexpr uint8_t kCmdGetRxBufferStatus   = 0x13;
+constexpr uint8_t kCmdReadBuffer          = 0x1E;
 
-constexpr uint16_t kIrqRxDone = 0x0002;  // a packet was demodulated
+constexpr uint16_t kIrqRxDone    = 0x0002;  // a packet was demodulated
+constexpr uint16_t kIrqHeaderErr = 0x0020;  // LoRa header could not be decoded
+constexpr uint16_t kIrqCrcErr    = 0x0040;  // the received packet failed its CRC
 
 constexpr uint8_t kPacketTypeLora = 0x01;  // SetPacketType: GFSK 0x00, LoRa 0x01
 
@@ -110,6 +116,16 @@ void setDioIrqParams(uint16_t irqMask, uint16_t dio1Mask, uint16_t dio2Mask, uin
 uint16_t getIrqStatus();
 void clearIrqStatus(uint16_t mask);
 void getPacketStatusLora(int& rssiDbm, int& snrDb);  // RSSI/SNR of the last LoRa packet
+
+// LoRa packet receive (for the sniffer). setPacketParamsLora configures the frame (preamble length,
+// explicit/implicit header, max payload, CRC, IQ); setSyncWordLora sets the network sync word (0x12
+// private, 0x34 public/LoRaWAN, 0x2B Meshtastic); after an RxDone, readRxPacket reads the payload and
+// returns its length (0 if none), with the base address set once by setBufferBaseAddress.
+void setBufferBaseAddress(uint8_t txBase, uint8_t rxBase);
+void setPacketParamsLora(uint16_t preamble, uint8_t explicitHeader, uint8_t payloadLen, uint8_t crcOn,
+                         uint8_t invertIq);
+void setSyncWordLora(uint8_t sw);
+uint8_t readRxPacket(uint8_t* buf, uint8_t maxLen);  // reads the last received LoRa payload; returns len
 
 uint8_t lastStatus();                // the status byte read during the last present() probe
 void lastReadback(uint8_t out[2]);   // the two bytes read back during the last present() probe

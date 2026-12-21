@@ -226,6 +226,54 @@ void setRxen(bool on) {
     if (g_rxen != hal::kNoPin) digitalWrite(g_rxen, on ? HIGH : LOW);
 }
 
+void setBufferBaseAddress(uint8_t txBase, uint8_t rxBase) {
+    const uint8_t p[2] = {txBase, rxBase};
+    command(kCmdSetBufferBaseAddress, p, 2);
+}
+
+void setPacketParamsLora(uint16_t preamble, uint8_t explicitHeader, uint8_t payloadLen, uint8_t crcOn,
+                         uint8_t invertIq) {
+    // PacketParam: preambleLen(2), headerType(1: 0=explicit,1=implicit), payloadLen(1), crcType(1), iq(1)
+    const uint8_t p[6] = {static_cast<uint8_t>(preamble >> 8), static_cast<uint8_t>(preamble & 0xFF),
+                          static_cast<uint8_t>(explicitHeader ? 0x00 : 0x01), payloadLen,
+                          static_cast<uint8_t>(crcOn ? 0x01 : 0x00), static_cast<uint8_t>(invertIq ? 0x01 : 0x00)};
+    command(kCmdSetPacketParams, p, 6);
+}
+
+void setSyncWordLora(uint8_t sw) {
+    // The SX126x stores the 1-byte LoRa sync word expanded over the two sync-word registers as
+    // (hi|0x04),(lo<<4|0x04): 0x12 -> 0x14 0x24 (private), 0x34 -> 0x34 0x44 (public), 0x2B -> 0x24 0xB4.
+    const uint8_t regs[2] = {static_cast<uint8_t>((sw & 0xF0) | 0x04),
+                             static_cast<uint8_t>(((sw & 0x0F) << 4) | 0x04)};
+    writeRegister(kRegLoraSyncWord, regs, 2);
+}
+
+uint8_t readRxPacket(uint8_t* buf, uint8_t maxLen) {
+    if (!g_busUp || g_spi == nullptr) return 0;
+    // GetRxBufferStatus: NOP, payloadLengthRx, rxStartBufferPointer.
+    waitBusy(20);
+    g_spi->beginTransaction(SPISettings(kSpiHz, MSBFIRST, SPI_MODE0));
+    digitalWrite(g_nss, LOW);
+    g_spi->transfer(kCmdGetRxBufferStatus);
+    g_spi->transfer(0x00);  // NOP (status)
+    const uint8_t len = g_spi->transfer(0x00);
+    const uint8_t start = g_spi->transfer(0x00);
+    digitalWrite(g_nss, HIGH);
+    g_spi->endTransaction();
+    const uint8_t n = len > maxLen ? maxLen : len;
+    // ReadBuffer: offset, NOP, then the payload bytes.
+    waitBusy(20);
+    g_spi->beginTransaction(SPISettings(kSpiHz, MSBFIRST, SPI_MODE0));
+    digitalWrite(g_nss, LOW);
+    g_spi->transfer(kCmdReadBuffer);
+    g_spi->transfer(start);
+    g_spi->transfer(0x00);  // NOP (status)
+    for (uint8_t i = 0; i < n; ++i) buf[i] = g_spi->transfer(0x00);
+    digitalWrite(g_nss, HIGH);
+    g_spi->endTransaction();
+    return n;
+}
+
 void setDioIrqParams(uint16_t irqMask, uint16_t dio1Mask, uint16_t dio2Mask, uint16_t dio3Mask) {
     const uint8_t p[8] = {static_cast<uint8_t>(irqMask >> 8),  static_cast<uint8_t>(irqMask & 0xFF),
                           static_cast<uint8_t>(dio1Mask >> 8), static_cast<uint8_t>(dio1Mask & 0xFF),

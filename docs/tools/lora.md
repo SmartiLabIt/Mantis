@@ -2,13 +2,13 @@
 
 A Semtech **SX1262** long-range radio (a Waveshare **Core1262-868M** module) for the 868 MHz band. On
 Mantis the radio is on the **ESP32-C5**, on the SPI backbone it shares with the W5500, the nRF24 and the
-CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core1262-868m-proposal)); the
+CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core1262-868m)); the
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/).
 
-The first tool is a passive **activity monitor** (the **LoRa Monitor** screen). More LoRa tools are planned (see
-[Planned tools](#planned-tools)).
+Two tools work today: a passive activity **Monitor** and a packet **Sniffer** (the **Monitor** and
+**Sniffer** screens under Modules → LoRa). More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -41,6 +41,7 @@ the plain `lora` on the C5's own console.
 | `lora osc [mV]` | Brings the oscillator up through the TCXO at the given voltage and reports whether the crystal oscillator locks (default 1800 mV) |
 | `lora rssi [MHz]` | Receives at a frequency (default 868) and reports the RSSI and whether the PLL locked - the receive-path bench test |
 | `lora mon [MHz] [ms]` | Runs the activity monitor locally for a moment and prints the result |
+| `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF, BW kHz, sync 0x12) and prints each one (bench form of the Sniffer) |
 | `lora pins` | Checks for solder/wire bridges between the LoRa and shared-bus pins (IO1/8/9/27/28) |
 
 ```
@@ -54,14 +55,20 @@ mantis> lora mon 868.3 3000
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen; the rest of the
-[planned tools](#planned-tools) appear there too, marked "planned", until they are built. Only
-**Monitor** works so far.
+[planned tools](#planned-tools) appear there too, marked "planned", until they are built. **Monitor**
+and **Sniffer** work today.
 
 **Monitor** shows the frequency, a live RSSI bar, the rolling floor / peak and the busy percentage, a
 recent-activity sparkline, and the count of demodulated LoRa frames with the RSSI and SNR of the last
 one. The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525
 (a common Meshtastic default), 915 and 433 MHz - so it is not tied to one region. The monitor runs while
 the screen is open.
+
+**Sniffer** captures whole LoRa packets at the chosen frequency, SF7 / BW 125 kHz and sync word, and
+lists the most recent ones - each with its RSSI, SNR, length and the first payload bytes, in green when
+the CRC checks out. The frequency and the **sync word** (0x12 private, 0x34 public / LoRaWAN, 0x2B
+Meshtastic) are cycled by the **Freq** and **Sync** buttons; the sync word must match the target
+network or its packets are not demodulated. Receive only.
 
 ## Planned tools
 
@@ -72,9 +79,10 @@ spoofing other people's nodes are deliberately out of scope.
 
 **Receive only (passive):**
 
-1. **LoRa Monitor** - live RSSI, floor/peak, channel-busy and a frame count, on a selectable frequency. *(this tool)*
-2. **Packet sniffer** - capture whole LoRa frames (header, length, RSSI, SNR, coding rate, raw payload)
-   and log them to `/mantis/lora` on the SD card, at a chosen or swept spreading factor / bandwidth.
+1. **LoRa Monitor** - live RSSI, floor/peak, channel-busy and a frame count, on a selectable frequency. **Done.**
+2. **Sniffer** - capture whole LoRa packets (length, RSSI, SNR, payload) at a chosen frequency / SF / BW
+   / sync word and list them on screen. **Done.** Still to add: logging the packets to `/mantis/lora`
+   on the SD card, and sweeping the spreading factor / bandwidth.
 3. **Meshtastic node detector** - recognise Meshtastic frames by their presets and sync word and list
    the nodes heard (node id, channel hash, RSSI/SNR, hop limit), without decrypting payloads.
 4. **Preset / frequency scanner** - sweep the EU868 channels (and 915 / 433) and the common Meshtastic
