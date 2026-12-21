@@ -148,7 +148,7 @@ lightly loses contact for a moment, and each of those moments would otherwise be
 A board can wire a navigation joystick (Up, Down, OK, Back) in its board profile; `CapButtons` then
 turns on. In the menu, Up/Down move the highlight, OK opens, Back steps out. In a screen the keys go
 to the screen first, through `Screen::buttons(fired)`: a screen that implements it is driven without
-touch (the on-screen keyboard and the NFC write flow do), and only if the screen does not use the
+touch (the on-screen keyboard, the NFC write flow and the Sub-GHz capture screen do), and only if the screen does not use the
 press does Back fall through to leaving the screen. A screen shows a selection cursor (an accent
 frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
 - so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
@@ -168,7 +168,8 @@ screen then reads `text()`. It is a QWERTY grid with a letter ⟷ symbol toggle 
 (`Sh`), space, backspace (`<-`) and `OK`, a cancel `X` at the top, and an optional password mask. The
 keys are sized for a resistive panel, and each key's touch area reaches into the gaps around it (the
 edge keys to the panel edge) so there is no dead space between keys; with a joystick, Up/Down walk the
-keys and OK presses the selected one. The NFC tool's **Write → NDEF URL / text** uses it.
+keys and OK presses the selected one. It is used by the NFC **Write → NDEF URL / text**, by the **Save**
+on the IR and Sub-GHz screens (naming a signal), and by the Mousejack keystroke-injection text.
 
 ## Screenshots
 
