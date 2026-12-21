@@ -23,14 +23,16 @@ The menu has up to three levels:
 1. **Interface** — Wi-Fi, Bluetooth, Ethernet, Modules, Utilities, System, Power — each with an icon
    and the number of tools it holds.
 2. **Function** — inside an interface, e.g. *Scan* (reconnaissance), *Attack*, *Defense* under Wi-Fi,
-   or *Settings* and *Storage* under System.
+   or *Sub-GHz* and *Display* under Modules.
 3. **Tool**.
 
 An interface with a single function skips the function level and shows its tools directly. A function
-with a **single tool** opens that tool directly too, so System lists System info, Battery and I2C bus
-as one-tap entries next to its Settings and Storage groups. The deauth tool is Wi-Fi → Attack →
-Deauth, the threat dashboard is Wi-Fi → Defense → Threats, and the GPS and the other radio modules
-are under Modules. The Ethernet tools run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
+with a **single tool** opens that tool directly too, so System lists System info, Diagnostics and I2C
+bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
+Defense → Threats. **Modules** gathers the add-on radios and the device settings: GPS, nRF24 (Scan +
+Mousejack), NFC, Infrared, Sub-GHz (Read / Replay, Frequency scan, Saved signals), the proposed LoRa,
+and the Storage (SD card), Battery, Display (with touch calibration) and Clock pages. The Ethernet tools
+run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
 access point and a web file browser, to download or manage the card from a phone or PC — see
 [webshare](tools/webshare.md).
@@ -53,7 +55,7 @@ with "..." only if it is too long.
 | Where | What |
 |-------|------|
 | Left | In the menu: logo and name. In a tool: back arrow and the name of the tool |
-| Right | Time ([clock](tools/clock.md)); a blue **SD-card** icon when a card is mounted; a **GPS** ring (grey = no data, orange = searching, green = fix, with the satellite count); an **S3↔C5 link** arrow (green = up, red = down); the **battery** level, coloured by charge ([power](tools/power.md)) |
+| Right | Time ([clock](tools/clock.md)); a blue **SD-card** icon when a card is mounted; a **GPS** ring (grey = no data, orange = searching, green = fix, with the satellite count); an **S3↔C5 link** arrow (green = up, red = down); the **active tool** (a Wi-Fi icon while a Wi-Fi tool's screen is open, a monitor icon while the nRF24 scan runs or a Sub-GHz tool is open); a **Web Browser** access-point icon while the SD-over-Wi-Fi share is up; a **wired-LAN** icon while the W5500 Ethernet link is up; the **battery** level, coloured by charge ([power](tools/power.md)) |
 
 The bar is refreshed once a second.
 

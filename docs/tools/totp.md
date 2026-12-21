@@ -9,7 +9,7 @@ for the time. Source: [`src/tools/totp/`](../../src/tools/totp/).
 Each account is a shared secret you get from a service when you turn on 2FA (the base32 string behind
 its QR code). The device decodes it, and every 30 seconds computes the code with HMAC-SHA1 over the
 current time (RFC 6238). The maths is in lib/MantisCore (`mantis_totp`), checked against the RFC 6238
-test vectors (`test/test_totp`). The **clock must be set** (System -> Settings -> Clock), since the
+test vectors (`test/test_totp`). The **clock must be set** (Modules -> Clock), since the
 codes depend on the time.
 
 The secrets are saved on the device (NVS). Add them from the console.

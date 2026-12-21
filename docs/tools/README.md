@@ -36,17 +36,19 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `pwnagotchi` | Defense | Wi-Fi | `pwnagotchi` | [pwnagotchi.md](pwnagotchi.md) |
 | `deauth` | Attacks | Wi-Fi (**transmits**) | `deauth`, `handshake` | [deauth.md](deauth.md) |
 | `eapol` | Attacks | Wi-Fi (save: SD card) | `eapol` | [eapol.md](eapol.md) |
-| `gps` | Modules | GPS module (UART) | `gps` | [gps.md](gps.md) |
+| `gps` | Modules → GPS | GPS module (UART) | `gps` | [gps.md](gps.md) |
 | `nrf24` | Modules → nRF24 | nRF24L01+ (SPI) | `nrf24` | [nrf24.md](nrf24.md) |
 | `mousejack` | Modules → nRF24 | nRF24L01+ (**transmits**: inject) | `mousejack` | [mousejack.md](mousejack.md) |
-| `subghz` | Modules → Sub-GHz | CC1101 (SPI, **transmits**) | `subghz` | [subghz.md](subghz.md) |
-| `nfc` | Modules | PN532 NFC (I2C) | `nfc` | [nfc.md](nfc.md) |
-| `ir` | Modules | IR receiver + 940 nm LED (**transmits**) | `ir` | [ir.md](ir.md) |
-| `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
-| `webshare` | Storage | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
+| `nfc` | Modules → NFC | PN532 NFC (I2C) | `nfc` | [nfc.md](nfc.md) |
+| `ir` | Modules → Infrared | IR receiver + 940 nm LED (**transmits**) | `ir` | [ir.md](ir.md) |
+| Sub-GHz · Read / Replay | Modules → Sub-GHz | CC1101 (SPI, **transmits**) | `subghz` | [subghz.md](subghz.md#read--replay) |
+| Sub-GHz · Frequency scan | Modules → Sub-GHz | CC1101 (SPI) | `subghz` | [subghz.md](subghz.md#frequency-scan) |
+| Sub-GHz · Saved signals | Modules → Sub-GHz | CC1101 (SPI) + SD card | `subghz` | [subghz.md](subghz.md#saved-signals) |
+| `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
+| `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
-| `clock` | System | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
-| `power` | System | Battery input | `battery` | [power.md](power.md) |
+| `clock` | Modules → Clock | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
+| `power` | Modules → Battery | Battery input | `battery` | [power.md](power.md) |
 | `i2c` | System | I2C bus | `i2c` | [i2c.md](i2c.md) |
 | `qr` | Utilities | Nothing (needs a display to show) | `qr` | [qr.md](qr.md) |
 | `totp` | Utilities | Nothing (uses the real-time clock) | `totp` | [totp.md](totp.md) |

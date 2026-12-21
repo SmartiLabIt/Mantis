@@ -178,6 +178,15 @@ The nRF24 is on the C5; the S3 drives it over the link. The scanner also flags a
 |---------|-------|--------------|---------|
 | `ir [learn \| send \| off \| save <name> \| mock]` | S3 | Receiver activity; learn a remote button, replay it, save it to `/mantis/ir`; universal TV power-off; bench diagnostics in [ir](tools/ir.md) | `ir learn` |
 
+## Sub-GHz (CC1101)
+
+| Command | Board | What it does | Example |
+|---------|-------|--------------|---------|
+| `subghz [freq <MHz> \| rssi \| learn [ms] \| send [<hex> <bits>] \| dump \| probe \| pins \| bus]` | C5 | Capture and replay a 433 MHz OOK remote: set the band, read RSSI, decode EV1527/PT2262; bench checks in [subghz](tools/subghz.md) | `subghz learn` |
+
+The screens (Modules → Sub-GHz) drive this from the S3; on the console run it on the C5, or from the
+S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on-the-c5-from-the-s3)).
+
 ## GPS
 
 | Command | Board | What it does | Example |
