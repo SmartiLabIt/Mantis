@@ -33,6 +33,9 @@ public:
     virtual const char* icon() const { return "info"; }
     virtual uint32_t requiredCaps() const { return 0; }  // hal::Cap bits
     virtual uint16_t order() const { return 100; }       // position in the menu, smaller first
+    // False to keep the screen out of the menu while still letting it be opened by name (e.g. Touch
+    // calibration, reached from a button on the Display screen). Default: listed.
+    virtual bool listed() const { return true; }
 
     // Called when the screen opens, and when it closes (back to the menu).
     virtual void enter() {}

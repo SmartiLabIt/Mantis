@@ -5,27 +5,66 @@
 
 Listens below 1 GHz with a CC1101, captures the signal of a simple remote and sends it back. Needs a
 CC1101 on SPI. On Mantis the radio is on the ESP32-C5, on the SPI backbone it shares with the W5500 and
-the nRF24 (see the [wiring map](../hardware/wiring.md#cc1101-433-mhz)). Source:
-[`src/tools/subghz/`](../../src/tools/subghz/); the decoding is in
+the nRF24 (see the [wiring map](../hardware/wiring.md#cc1101-433-mhz)); the screens run on the S3 and
+drive the radio over the [board-to-board link](../architecture-dual-radio.md). Source:
+[`src/tools/subghz/`](../../src/tools/subghz/) and the three screens in
+[`src/ui/screens/`](../../src/ui/screens/) (`subghz_read_screen.cpp`, `subghz_scan_screen.cpp`,
+`subghz_saved_screen.cpp`); the decoding is in
 [`lib/MantisCore/src/mantis_subghz`](../../lib/MantisCore/src/), with host tests
 ([`test/test_subghz`](../../test/test_subghz/)); the radio access is in
 [`src/drivers/cc1101_radio`](../../src/drivers/).
 
-> **Status: in development.** The tool works from the console of the C5 and is being validated on the
-> bench. The **Sub-GHz** entry in the menu of the S3 is still a placeholder.
+Validated on the bench: the CC1101 answers (chip version `0x14`) at 433.92 MHz, a real fixed-code gate
+remote is captured, decoded as EV1527 and replayed.
+
+## Screens
+
+**Modules → Sub-GHz** holds three tools. The first two steer the same radio, so leaving either one
+hands the SPI bus back to the Ethernet link.
+
+### Read / Replay
+
+Capture a remote and play it back. A header shows the band, which becomes **CAPTURED** with the decoded
+code and bit count once a signal is in (for example an EV1527 fixed code); below it the result text
+wraps over two or three lines rather than being cut off. Four buttons sit in two rows:
+
+- **Listen** - arm the radio and wait for a key press on the remote; hold it close to the antenna.
+- **Replay** - send the captured signal back on the air (enabled once something is captured).
+- **Save** - type a **name** on the on-screen keyboard (e.g. "Gate") and store the signal in
+  **/mantis/subghz** on the SD card. The capture itself lives on the C5, so Save first pulls the edge
+  list over the link, then writes it.
+- **Freq** - step through the common sub-GHz bands (433.92 MHz and the others the scan uses) when you
+  do not know a remote's frequency; the header updates to the band in use.
+
+### Frequency scan
+
+Sweeps ten common sub-GHz bands and draws a bar per band from its signal strength. Press the remote
+during the sweep: its band rises above the rest and is highlighted as the **peak**, with the frequency
+and dBm shown. **Use peak** sets that band as the Read / Replay frequency and jumps there to capture.
+
+### Saved signals
+
+Browses the **/mantis/subghz** library written by Save. Pick a row, then **Replay** sends it (the edge
+list is pushed back to the C5 first) or **Delete** removes the file. Each signal is a small text file,
+`<name>.sub`: the frequency, then the raw on/off timings.
 
 ## How it works
 
 The CC1101 receives on one frequency, 433.92 MHz at start, and puts the demodulated on/off signal (OOK)
-on its GDO0 pin. `learn` records it as a list of pulse and pause times, up to 512, and stops at the
-first pause longer than 15 ms. If the list is a fixed code of the EV1527 or PT2262 family, the tool also
-shows the code and its number of bits. `send` puts the same list back on the air.
+on its GDO0 pin. A capture is the list of pulse and pause times, up to 512, ending at the first pause
+longer than about 15 ms. Very short glitches from the demodulator are merged out before decoding. To
+name the signal the tool builds a histogram of the edge widths, takes the shortest well-populated width
+as the base time, finds the two long sync pauses, and decodes the one clean frame between them; if it
+matches the EV1527 or PT2262 fixed-code family it shows the code and its bit count. A capture that does
+not match is still kept and replayed as raw timings.
 
-The capture is kept in memory: the next `learn`, or a restart, replaces it.
+The capture lives on the C5. The screens on the S3 read its state and, for Save and for replaying a
+saved signal, move the raw edge list across the board-to-board link in chunks. The capture is kept in
+memory until the next Listen, or a restart, replaces it.
 
 ## Command `subghz`
 
-Run it on the console of the C5.
+The same radio is reachable from the C5 console, useful on the bench.
 
 | Command | What it does |
 |---------|--------------|
@@ -46,6 +85,7 @@ Run it on the console of the C5.
 - **Fixed codes only.** Remotes with a rolling code, such as car keys and most recent gates, change the
   code at every press: a replay does not open them, and Mantis does not try to get around it.
 - **The module is for 433 MHz.** The command accepts 300 to 928 MHz, but the E07-M1101D and its antenna
-  are made for 433 MHz: far from there it hears and sends little.
+  are made for 433 MHz: far from there it hears and sends little. Use the 433 MHz antenna, not a 2.4 GHz
+  Wi-Fi one - the wrong antenna barely receives.
 - It shares the SPI bus, so it does not run together with the [wired Ethernet](ethernet.md) or the
   [nRF24 tools](nrf24.md).

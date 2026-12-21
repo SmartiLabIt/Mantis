@@ -20,7 +20,9 @@ public:
     }
     uint32_t requiredCaps() const override { return hal::CapTouch; }
     const char* icon() const override { return "touch"; }
-    const char* section() const override { return "Settings"; }
+    const char* group() const override { return "Modules"; }
+    const char* section() const override { return "Display"; }
+    bool listed() const override { return false; }  // not in the menu; opened by a button on Display
     uint16_t order() const override { return 30; }
 
     void enter() override {

@@ -173,6 +173,42 @@ bool mousejackCapturing();
 const char* mousejackCaptureFile();
 uint32_t mousejackCaptureCount();
 
+// Drive the C5's Sub-GHz radio (CC1101) over the link, for the Sub-GHz screens on the S3: the CC1101
+// is on the C5. subghzSetFreq/subghzRssi/subghzLearn/subghzReplay send the command; the C5 runs it
+// (learn/replay block a moment) and replies with its status (SubghzStatus), cached here. subghzStatus()
+// is the last status received; subghzStatusMs() is when it arrived (0 = never) - a screen waits on it to
+// change after sending a command. learn captures an OOK transmission for up to `ms` (returns early on a
+// captured frame); replay retransmits the C5's last capture.
+void subghzSetFreq(uint32_t hz);
+void subghzRssi();
+void subghzLearn(uint32_t ms);
+void subghzReplay();
+void subghzRequest();  // ask for the current status without changing anything
+const link::SubghzStatus& subghzStatus();
+uint32_t subghzStatusMs();
+
+// Frequency sweep from the C5's Sub-GHz analyzer: one RSSI per common band. requestSubghzScan() sends
+// the command; the C5 reads RSSI at each frequency (a few tens of ms) and replies; the result is cached
+// here. subghzScanMs() is when it last arrived (0 = never) - the analyzer screen re-requests it live.
+struct SubghzScanResult {
+    uint8_t count;
+    uint32_t freq[16];
+    int8_t rssi[16];
+};
+void requestSubghzScan();
+const SubghzScanResult& subghzScan();
+uint32_t subghzScanMs();
+
+// Move a capture's edges over the link so the S3 (which has the SD card) can save it, and send a saved
+// signal back to the C5 to replay. requestSubghzCap() asks the C5 to stream its last capture; the chunks
+// land in a buffer, and subghzCapMs() ticks when the transfer completes (0 = never, reset on request).
+// sendSubghzCap() streams edges the other way into the C5's capture buffer (then call subghzReplay()).
+void requestSubghzCap();
+const uint16_t* subghzCapBuf();
+int subghzCapN();
+uint32_t subghzCapMs();
+void sendSubghzCap(const uint16_t* edges, int n);
+
 // Link health for the System screen: pings sent, pongs received, and how long since any frame last
 // arrived from the C5 (everHeard() stays false until the first one).
 uint32_t pingSent();

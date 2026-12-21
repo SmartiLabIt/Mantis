@@ -27,6 +27,11 @@ void setFreqHz(uint32_t hz);    // 300-928 MHz; clamped to the CC1101's ranges
 
 int rssiDbm();  // enter RX at the current frequency and read the signal strength (dBm)
 
+// Sweep the common Sub-GHz frequencies, reading RSSI at each, then restore the previous frequency.
+// Fills freqsOut/rssiOut (up to maxN) and returns the count. For the Frequency analyzer: hold a remote
+// down while sweeping and the band it transmits on reads strongest. Takes a few tens of milliseconds.
+int scan(uint32_t* freqsOut, int8_t* rssiOut, int maxN);
+
 // Capture one OOK transmission on GDO0 as a raw mark/space list (drops the idle lead-in, stops on a long
 // gap or after `ms`). Returns the number of edges captured (0 = nothing heard).
 int learn(uint32_t ms);
@@ -40,5 +45,9 @@ bool transmitCode(uint32_t code, int bits);  // encode a fixed code and transmit
 int captureLen();
 const uint16_t* captureData();
 void clearCapture();
+
+// Load edges into the capture buffer (for replaying a saved signal that the master streams back over
+// the link). offset 0 starts a fresh capture; later chunks append. Grows the capture length to fit.
+void loadCapture(int offset, const uint16_t* edges, int n);
 
 }  // namespace mantis::subghztool

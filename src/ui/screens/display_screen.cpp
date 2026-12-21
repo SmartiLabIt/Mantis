@@ -13,6 +13,7 @@
 #include "ui/list.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/ui.h"  // openScreenTitled, to launch Touch calibration from a button
 
 namespace mantis::ui {
 
@@ -21,10 +22,11 @@ namespace {
 class DisplayScreen : public Screen {
 public:
     const char* title() const override { return "Display"; }
-    const char* subtitle() const override { return "Brightness and panel"; }
-    const char* section() const override { return "Settings"; }
+    const char* subtitle() const override { return "Brightness, panel and touch"; }
+    const char* group() const override { return "Modules"; }
+    const char* section() const override { return "Display"; }
     const char* icon() const override { return "system"; }
-    uint16_t order() const override { return 10; }
+    uint16_t order() const override { return 180; }
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
@@ -66,6 +68,7 @@ public:
 
         draw::button(g, list_.button(0, 2), "- 10%");
         draw::button(g, list_.button(1, 2), "+ 10%");
+        draw::button(g, calibButton(area), "Calibrate touch");
     }
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
@@ -81,10 +84,20 @@ public:
             display::setBrightness(static_cast<uint8_t>(b));
             return true;
         }
+        if (calibButton(area).contains(x, y)) {
+            openScreenTitled("Touch calibration");  // runs calibration, then returns to the menu
+            return true;
+        }
         return false;
     }
 
 private:
+    // Full-width button below the panel info, above the brightness footer buttons.
+    static Rect calibButton(const Rect& area) {
+        const int16_t bx = 12;
+        const int16_t bw = static_cast<int16_t>(area.w - 2 * bx);
+        return {bx, static_cast<int16_t>(area.y + area.h - 86), bw, 30};
+    }
     ListLayout list_;
 };
 

@@ -22,9 +22,10 @@ class BatteryScreen : public Screen {
 public:
     const char* title() const override { return "Battery"; }
     const char* subtitle() const override { return "Voltage and charge"; }
-    const char* section() const override { return "Battery"; }  // a single-tool function: opens directly
+    const char* group() const override { return "Modules"; }
+    const char* section() const override { return "Battery"; }  // its own entry under Modules
     const char* icon() const override { return "battery"; }
-    uint16_t order() const override { return 20; }
+    uint16_t order() const override { return 170; }
 
     bool update() override {
         const uint32_t now = millis();

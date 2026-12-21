@@ -40,6 +40,7 @@ inline const lgfx::IFont* const kFontTitle = &lgfx::fonts::FreeSansBold18pt7b;  
 inline const lgfx::IFont* const kFontBold  = &lgfx::fonts::FreeSansBold9pt7b;   // bar, menu
 inline const lgfx::IFont* const kFontText  = &lgfx::fonts::FreeSans9pt7b;       // body text
 inline const lgfx::IFont* const kFontSmall = &lgfx::fonts::Font2;               // details
+inline const lgfx::IFont* const kFontTiny  = &lgfx::fonts::Font0;               // footer joystick legend
 
 // Layout (portrait, 240 x 320)
 inline constexpr int16_t kStatusBarHeight = 23;  // 22 + the accent line

@@ -54,15 +54,8 @@ public:
 // Infrared is wired on the S3 (a 38 kHz IR receiver + a 940 nm LED): its real tool is "Infrared"
 // (ir_screen). No placeholder for it anymore.
 
-class SubGhzModule : public ModulePlaceholder {
-    const char* title() const override { return "Sub-GHz"; }
-    const char* subtitle() const override { return "433 / 868 MHz radio (CC1101)"; }
-    const char* icon() const override { return "ap"; }
-    uint16_t order() const override { return 140; }
-    const char* about() const override {
-        return "Capture and replay Sub-GHz remotes: gates, car fobs, doorbells (OOK/FSK).";
-    }
-};
+// The CC1101 Sub-GHz radio is wired on the C5: its real tools (Read / Replay, and more under the
+// "Sub-GHz" section) live in subghz_*_screen and are driven over the link. No placeholder for it anymore.
 
 class LoraModule : public ModulePlaceholder {
     const char* title() const override { return "LoRa"; }
@@ -79,8 +72,6 @@ class LoraModule : public ModulePlaceholder {
 }  // namespace mantis::ui
 
 using mantis::ui::LoraModule;
-using mantis::ui::SubGhzModule;
-MANTIS_SCREEN(SubGhzModule)
 MANTIS_SCREEN(LoraModule)
 
 #endif  // MANTIS_HAS_DISPLAY

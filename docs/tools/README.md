@@ -39,7 +39,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `gps` | Modules | GPS module (UART) | `gps` | [gps.md](gps.md) |
 | `nrf24` | Modules → nRF24 | nRF24L01+ (SPI) | `nrf24` | [nrf24.md](nrf24.md) |
 | `mousejack` | Modules → nRF24 | nRF24L01+ (**transmits**: inject) | `mousejack` | [mousejack.md](mousejack.md) |
-| `subghz` | Modules | CC1101 (SPI, **transmits**), in development | `subghz` | [subghz.md](subghz.md) |
+| `subghz` | Modules → Sub-GHz | CC1101 (SPI, **transmits**) | `subghz` | [subghz.md](subghz.md) |
 | `nfc` | Modules | PN532 NFC (I2C) | `nfc` | [nfc.md](nfc.md) |
 | `ir` | Modules | IR receiver + 940 nm LED (**transmits**) | `ir` | [ir.md](ir.md) |
 | `storage` | Storage | SD card slot | `sd` | [storage.md](storage.md) |
@@ -58,4 +58,5 @@ equipment: `deauth` (Wi-Fi), `arpmitm` (wired), `mousejack` (nRF24 keystroke inj
 tool when it writes, clones or emulates a tag, `ir` when it replays a remote or runs the TV power-off
 sweep, and `subghz` when it replays a remote. See [responsible use](../responsible-use.md).
 
-The sub-GHz tool works today from the console of the C5; its screen on the S3 is in development.
+The sub-GHz tool runs on the C5 and is driven from the S3's screen (Modules → Sub-GHz: Read / Replay,
+Frequency scan, Saved signals); the C5 console commands remain for the bench.

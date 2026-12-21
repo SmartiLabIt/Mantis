@@ -65,6 +65,10 @@ enum Type : uint8_t {
     MouseSnap = 0x59,    // slave -> master, Mousejack snapshot: present(1) channel(1) n(1) [addr[5] ch packets(2) maxLen]*n
     MouseCapture = 0x5A, // slave -> master, one captured nRF24 packet: channel(1) payloadLen(1) raw[32]
     DiagInfo = 0x5B,     // slave -> master, the module self-check (DiagReport), reply to a "get diag" command
+    SubghzInfo = 0x5C,   // slave -> master, the Sub-GHz (CC1101) status (SubghzStatus), reply to a subghz command
+    SubghzScan = 0x5D,   // slave -> master, a Sub-GHz frequency sweep: count(1) then [freqHz(4) rssi(int8)]*count
+    SubghzCapData = 0x5E,  // slave -> master, a chunk of the last capture's edges: offset(2) then edges(uint16)*
+    SubghzCapEnd = 0x5F,   // slave -> master, the capture transfer is complete: total edge count(2)
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -111,6 +115,21 @@ struct DiagModule {
 struct DiagReport {
     uint8_t count;        // modules filled in items[] (<= 12)
     DiagModule items[12];
+};
+
+// The slave's Sub-GHz (CC1101) status, sent as a SubghzInfo frame when the master drives the Sub-GHz
+// radio over the link (the Sub-GHz screens on the S3 set the frequency, read RSSI, capture and replay).
+// Fields are ordered uint32 -> uint16 -> uint8 so the layout has no padding and matches on both boards.
+struct SubghzStatus {
+    uint32_t freqHz;    // the current carrier frequency
+    uint32_t code;      // the last capture decoded as an EV1527 / PT2262 fixed code (0 = none / raw)
+    uint16_t capEdges;  // edges in the last capture (0 = nothing captured)
+    uint8_t present;    // 1 = the CC1101 answered on SPI
+    uint8_t version;    // the CC1101 VERSION byte
+    int8_t rssi;        // dBm at the current frequency
+    uint8_t bits;       // decoded bit count (0 = raw / not a recognised fixed code)
+    uint8_t ok;         // the last freq/learn/replay command succeeded
+    uint8_t pad;        // reserved; keeps the size the same on both boards
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

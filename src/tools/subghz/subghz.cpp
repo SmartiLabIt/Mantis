@@ -19,6 +19,7 @@
 #include "drivers/cc1101_radio.h"
 #include "hal/hal.h"
 #include "mantis_subghz.h"  // the pure OOK decode/encode core
+#include "tools/link/link.h"  // the CC1101 is on the C5: the S3 proxies over the link, no local SPI
 
 namespace mantis {
 
@@ -52,6 +53,25 @@ void IRAM_ATTR edgeIsr() {
 
 void stopOp() { cc::release(&stopOp); }  // arbiter stop: discrete ops claim/release within one call
 
+// Merge sub-threshold pulses (demodulator glitches / noise fragments) into the neighbouring same-
+// polarity pulse, so a noisy OOK capture still reads as the real frame and can decode/replay. A
+// glitch is a short opposite-polarity blip inside a longer pulse; dropping it rejoins the two halves.
+// Keeps an even (mark/space) count.
+void deglitch(uint16_t* cap, int& n, uint16_t minUs) {
+    int out = 0, i = 0;
+    while (i < n) {
+        if (cap[i] < minUs && out > 0 && i + 1 < n) {
+            const uint32_t m = static_cast<uint32_t>(cap[out - 1]) + cap[i] + cap[i + 1];
+            cap[out - 1] = m > 65535u ? 65535u : static_cast<uint16_t>(m);
+            i += 2;
+        } else {
+            cap[out++] = cap[i++];
+        }
+    }
+    if (out & 1) --out;
+    n = out;
+}
+
 // Write the OOK baseline configuration and the frequency. SIDLE first; the synth auto-calibrates on the
 // next RX/TX (MCSM0). PATABLE[0]=off, [1]=max so ASK keys between them (FREND0 = 0x11).
 void applyConfig(uint32_t hz) {
@@ -60,7 +80,10 @@ void applyConfig(uint32_t hz) {
         {cc::kIOCFG0, 0x0D},    // GDO0 = asynchronous serial data
         {cc::kFIFOTHR, 0x47},  {cc::kPKTLEN, 0xFF},   {cc::kPKTCTRL1, 0x04},
         {cc::kPKTCTRL0, 0x32},  // asynchronous serial mode, no CRC
-        {cc::kMDMCFG4, 0xF5},   {cc::kMDMCFG3, 0x83},
+        // RX filter bandwidth ~270 kHz (CHANBW_E=1, CHANBW_M=2) and ~4.8 kbaud (DRATE_E=7): wide enough
+        // for cheap remotes that sit ±100 kHz off their nominal band, and fast enough to pass a ~300 us
+        // OOK base pulse whole instead of cutting it to fragments. (Was 58 kHz / ~1.2 kbaud = too tight.)
+        {cc::kMDMCFG4, 0x67},   {cc::kMDMCFG3, 0x83},
         {cc::kMDMCFG2, 0x30},   // ASK/OOK, no sync word
         {cc::kMDMCFG1, 0x22},   {cc::kMDMCFG0, 0xF8},  {cc::kMCSM0, 0x18},
         {cc::kFOCCFG, 0x16},    {cc::kAGCCTRL2, 0x03}, {cc::kAGCCTRL1, 0x00}, {cc::kAGCCTRL0, 0x91},
@@ -99,6 +122,11 @@ void transmitRaw(const uint16_t* d, int n, uint32_t hz) {
 }  // namespace
 
 void begin() {
+    if (c5::available()) {  // the CC1101 is on the C5: the S3 drives it over the link, never local SPI
+        g_begun = true;
+        g_present = false;  // the C5 reports presence over the link (c5::subghzStatus().present)
+        return;
+    }
     g_begun = cc::begin();
     if (!g_begun) return;  // no CC1101 pins on this board (it is on the C5)
     g_present = cc::version() != 0x00 && cc::version() != 0xFF;
@@ -129,6 +157,27 @@ int rssiDbm() {
     return dbm;
 }
 
+// Common Sub-GHz remote frequencies (Hz) swept by the Frequency analyzer.
+const uint32_t kScanFreqs[] = {
+    300000000u, 303875000u, 315000000u, 318000000u, 330000000u,
+    390000000u, 418000000u, 433920000u, 868350000u, 915000000u,
+};
+
+int scan(uint32_t* freqsOut, int8_t* rssiOut, int maxN) {
+    if (!g_begun || !g_present) return 0;
+    const uint32_t saved = g_freqHz;
+    const int total = static_cast<int>(sizeof(kScanFreqs) / sizeof(kScanFreqs[0]));
+    int n = 0;
+    for (int i = 0; i < total && n < maxN; ++i) {
+        setFreqHz(kScanFreqs[i]);
+        freqsOut[n] = kScanFreqs[i];
+        rssiOut[n] = static_cast<int8_t>(rssiDbm());  // applies the freq, enters RX, reads RSSI
+        ++n;
+    }
+    setFreqHz(saved);
+    return n;
+}
+
 int learn(uint32_t ms) {
     if (!g_begun) return 0;
     const int gdo0 = cc::gdo0Pin();
@@ -155,25 +204,49 @@ int learn(uint32_t ms) {
     for (int i = 1; i < g_edgeN && out < kMaxEdges; ++i) g_cap[out++] = g_edges[i];
     if (out & 1) --out;  // the decode/replay works on mark/space pairs
     g_capN = out;
+    deglitch(g_cap, g_capN, 60);  // merge sub-60us demodulator glitches so the frame reads cleanly
     return g_capN;
 }
 
 bool decodeLast(uint32_t& code, int& bits) {
-    if (g_capN < 6) return false;
-    uint16_t te = 0xFFFF;  // base pulse ~ the shortest edge
-    for (int i = 0; i < g_capN; ++i)
-        if (g_cap[i] != 0 && g_cap[i] < te) te = g_cap[i];
-    if (te == 0xFFFF || te == 0) return false;
-    // Cut one frame at the first long low (the sync gap): a space (odd index) >= 10x the base pulse.
-    int end = -1;
-    for (int i = 1; i < g_capN; i += 2) {
-        if (g_cap[i] >= static_cast<uint16_t>(te * 10)) {
-            end = i + 1;
+    if (g_capN < 12) return false;
+    // Robust base pulse: a histogram of edge widths in 32 us bins. The base is the shortest bin that is
+    // well populated, so a one-off demodulator glitch at the lead-in does not set a far-too-short base
+    // (the old code used the plain minimum and a single 26 us noise spike broke every decode).
+    int hist[64] = {0};
+    for (int i = 0; i < g_capN; ++i) {
+        const int b = g_cap[i] >> 5;  // / 32 us
+        if (b < 64) hist[b]++;
+    }
+    int baseBin = -1;
+    for (int b = 2; b < 64; ++b)
+        if (hist[b] >= 4) {  // skip bins 0-1 (< 64 us = noise); need a few hits to count as the base
+            baseBin = b;
             break;
         }
+    if (baseBin < 0) return false;
+    const uint16_t te = static_cast<uint16_t>(baseBin * 32 + 16);
+    const uint16_t syncMin = static_cast<uint16_t>(te * 10 > 65535 ? 65535 : te * 10);
+
+    // A held remote repeats the frame, so decode ONE clean frame: the pulses between two sync gaps
+    // (a long low at an odd index). This skips the noisy lead-in and the inter-frame gaps entirely.
+    int s1 = -1, s2 = -1;
+    for (int i = 1; i < g_capN; i += 2) {
+        if (g_cap[i] >= syncMin) {
+            if (s1 < 0) s1 = i;
+            else {
+                s2 = i;
+                break;
+            }
+        }
     }
-    if (end < 6) return false;
-    return ook::ookDecode(g_cap, end, code, bits);
+    if (s1 >= 0 && s2 >= 0) {
+        const int flen = s2 - s1;  // even: the mark after sync1 through the sync2 space (last pair = sync)
+        if (flen >= 10 && (flen % 2) == 0) return ook::ookDecode(&g_cap[s1 + 1], flen, code, bits);
+    }
+    // Fallback: one frame from the start up to and including the first sync.
+    if (s1 >= 5) return ook::ookDecode(g_cap, s1 + 1, code, bits);
+    return false;
 }
 
 bool transmit() {
@@ -206,6 +279,17 @@ bool transmitCode(uint32_t code, int bits) {
 int captureLen() { return g_capN; }
 const uint16_t* captureData() { return g_cap; }
 void clearCapture() { g_capN = 0; }
+
+void loadCapture(int offset, const uint16_t* edges, int n) {
+    if (offset <= 0) {  // a fresh signal starts at offset 0
+        g_capN = 0;
+        offset = 0;
+    }
+    for (int i = 0; i < n && offset + i < kMaxEdges; ++i) g_cap[offset + i] = edges[i];
+    int end = offset + n;
+    if (end > kMaxEdges) end = kMaxEdges;
+    if (end > g_capN) g_capN = end;
+}
 
 }  // namespace subghztool
 

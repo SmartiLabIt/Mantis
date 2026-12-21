@@ -8,7 +8,8 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > the S3 over the UART link. It drives no display and holds no SD card; a capture streams to the
 > S3's card. A W5500 Ethernet module on its SPI bus is wired and working (100 Mbps, DHCP), and an
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
-> a CC1101 (433 MHz) is wired on the same bus, its tool [`subghz`](../tools/subghz.md) in development, and the pins of a LoRa SX1262
+> a CC1101 (433 MHz) is wired and working on the same bus (its tool [`subghz`](../tools/subghz.md) captures,
+> scans and replays a remote from the S3's screen), and the pins of a LoRa SX1262
 > are proposed. Full wiring: [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5
@@ -84,7 +85,7 @@ each time a tool starts, not only once at boot (with the 100 µF cap the nRF24's
 a single boot-time probe can run before its power-on reset finishes). `nrf24 probe [n]` reads a
 register back on demand to confirm the radio answers.
 
-### CC1101 (wired, tool in development)
+### CC1101 (wired and working)
 
 The CC1101 takes the same backbone and adds two pins: **CSN 7**, with a 10 kΩ pull-up to 3V3 so it
 stays deselected while the pin is undefined at boot, and **GDO0 26**, the asynchronous data line of

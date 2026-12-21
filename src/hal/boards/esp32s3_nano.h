@@ -52,9 +52,10 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // so the UI shows the nrf24/mousejack tools here; they proxy to the C5 over the link and never
     // drive SPI on the S3 (the driver is skipped when the C5 is available, like the Ethernet tools).
     {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 3, 4, kNoPin},
-    // CC1101 sub-GHz: the radio is on the C5, not the S3. kNoPin keeps CapSubghz off here; the S3 will
-    // drive the Sub-GHz tool over the link once the module is validated on the C5 (like the nRF24).
-    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, kNoPin, kNoPin, kNoPin},
+    // CC1101 sub-GHz: the radio is on the C5, not the S3. These pins are nominal, only to turn CapSubghz
+    // on so the UI shows the Sub-GHz tools here; they proxy to the C5 over the link and never drive SPI on
+    // the S3 (the driver is skipped when the C5 is available, like the nRF24 and Ethernet tools).
+    {{SpiHost::Secondary, kNoPin, kNoPin, kNoPin}, 4, 26, kNoPin},
     // PN532 NFC on the shared I2C bus (address 0x24), found at run time. IRQ on GPIO 40 (free,
     // exposed, not strapping): the reader pulls it low when a tag/result is ready, so no polling.
     // RSTPDN on GPIO 45: pulsed to hard-reset the chip at boot, so emulation never leaves it stuck

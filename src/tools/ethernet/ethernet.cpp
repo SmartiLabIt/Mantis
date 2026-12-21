@@ -546,6 +546,28 @@ public:
         commands.add({"eth", "[up | down | probe [hz] [count]]",
                       "Wired network (W5500): bring the link up and show the IP info", cmdEth, this});
     }
+
+    // Keep the C5's wired-link status fresh for the status-bar LAN icon, even when this tool was not
+    // the one that brought the link up (the C5 can bring it up itself). Throttled; ethRefresh is
+    // non-blocking (it sends the request; the reply is cached in c5::ethStatus()).
+    void loop() override {
+        if (!c5::available()) return;
+        const uint32_t now = millis();
+        // Once, shortly after boot (when the inter-board link is up), ask the C5 to bring its wired
+        // link up, so a connected LAN cable lights the status-bar icon without opening the Ethernet
+        // tool. Fire-and-forget: the C5 replies with its status, kept fresh by the poll below.
+        if (!bootUpDone_ && now > 2000 && c5::linkUp()) {
+            bootUpDone_ = true;
+            c5::ethUp();
+        }
+        if (now - lastPoll_ < 2500) return;
+        lastPoll_ = now;
+        c5::ethRefresh();
+    }
+
+private:
+    uint32_t lastPoll_ = 0;
+    bool bootUpDone_ = false;
 };
 
 }  // namespace

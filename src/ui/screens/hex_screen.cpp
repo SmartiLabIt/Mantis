@@ -36,9 +36,10 @@ public:
     const char* title() const override { return "Hex view"; }
     const char* subtitle() const override { return "A file on the card in hex"; }
     uint32_t requiredCaps() const override { return hal::CapSdCard; }
+    const char* group() const override { return "Modules"; }
     const char* section() const override { return "Storage"; }
     const char* icon() const override { return "search"; }
-    uint16_t order() const override { return 20; }
+    uint16_t order() const override { return 161; }  // right after SD card (160) in the Storage entry
 
     void enter() override {
         hex_ = false;
@@ -269,6 +270,7 @@ class HexScreenUtil : public HexScreen {
 public:
     const char* group() const override { return "Utilities"; }
     const char* section() const override { return ""; }
+    uint16_t order() const override { return 20; }  // its own place in Utilities, not the Modules order
 };
 
 }  // namespace

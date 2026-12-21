@@ -20,8 +20,11 @@
 #include "hal/hal.h"
 #include "mantis_buttons.h"
 #include "mantis_version.h"
+#include "tools/ethernet/ethernet.h"
 #include "tools/gps/gps.h"
 #include "tools/link/link.h"
+#include "tools/nrf24/nrf24.h"
+#include "tools/webshare/webshare.h"
 #include "ui/assets/font_heading.h"
 #include "ui/assets/logo.h"
 #include "ui/assets/wordmarks.h"
@@ -64,7 +67,7 @@ struct Section {
 struct Interface {
     const char* name;
     int count;   // tools in all its sections
-    Section sections[8];
+    Section sections[16];
     int sectionCount;
 };
 Interface g_ifaces[8];
@@ -146,17 +149,17 @@ int interfaceRank(const char* n) {
     return rankIn(kOrder, 7, n);
 }
 int sectionRank(const char* n) {
-    static const char* const kOrder[] = {"Scan",        "Attack",  "Defense", "Settings",
-                                          "System info", "Battery", "I2C bus", "Storage"};
+    static const char* const kOrder[] = {"Scan", "Attack", "Defense", "System info", "I2C bus",
+                                          "Diagnostics"};
     if (n[0] == '\0') return 50;  // tools with no function go between the named ones and the unknown
-    return rankIn(kOrder, 8, n);
+    return rankIn(kOrder, 6, n);
 }
 
 void buildMenu() {
     g_itemCount = 0;
     for (int i = 0; i < screens::count() && g_itemCount < kMaxItems; ++i) {
         Screen* s = screens::at(i);
-        if (hal::has(s->requiredCaps())) g_items[g_itemCount++] = s;
+        if (hal::has(s->requiredCaps()) && s->listed()) g_items[g_itemCount++] = s;
     }
     // Sort by interface, then by function, then by order() (insertion sort, stable).
     for (int i = 1; i < g_itemCount; ++i) {
@@ -215,13 +218,15 @@ void styleFor(const char* name, const char*& iconName, uint16_t& colour) {
     else if (strcmp(name, "Scan") == 0) { iconName = "search"; colour = theme::kAccent; }
     else if (strcmp(name, "Attack") == 0) { iconName = "attack"; colour = theme::kError; }
     else if (strcmp(name, "Defense") == 0) { iconName = "shield"; colour = theme::kCyan; }
-    else if (strcmp(name, "Settings") == 0) { iconName = "system"; colour = theme::kBlue; }
+    else if (strcmp(name, "Display") == 0) { iconName = "system"; colour = theme::kBlue; }
+    else if (strcmp(name, "Clock") == 0) { iconName = "clock"; colour = theme::kCyan; }
     else if (strcmp(name, "System info") == 0) { iconName = "info"; colour = theme::kCyan; }
     else if (strcmp(name, "Battery") == 0) { iconName = "battery"; colour = theme::kCyan; }
     else if (strcmp(name, "I2C bus") == 0) { iconName = "device"; colour = theme::kCyan; }
     else if (strcmp(name, "Storage") == 0) { iconName = "sd"; colour = theme::kWarning; }
     else if (strcmp(name, "Utilities") == 0) { iconName = "device"; colour = theme::kAccent; }
     else if (strcmp(name, "Modules") == 0) { iconName = "locate"; colour = theme::kCyan; }
+    else if (strcmp(name, "Sub-GHz") == 0) { iconName = "ap"; colour = theme::kWarning; }
     else if (strcmp(name, "GPS") == 0) { iconName = "locate"; colour = theme::kCyan; }
     else if (strcmp(name, "nRF24") == 0) { iconName = "monitor"; colour = theme::kCyan; }
     else if (strcmp(name, "2.4 GHz") == 0) { iconName = "monitor"; colour = theme::kCyan; }
@@ -288,7 +293,7 @@ void drawStatusBar(Gfx& g) {
         const int16_t fill = static_cast<int16_t>((18 * bat.percent + 50) / 100);
         if (fill > 0) g.fillRect(bx + 2, 7, fill, 8, batColour);
     }
-    rx = static_cast<int16_t>(bx - 7);
+    rx = static_cast<int16_t>(bx - 5);
 
     // Link S3<->C5: a double arrow, green when the C5 answers, red when it has gone silent.
     if (c5::available()) {
@@ -298,7 +303,7 @@ void drawStatusBar(Gfx& g) {
         g.fillTriangle(lx + 8, 5, lx + 8, 11, lx + 12, 8, col);   // top arrow, pointing right
         g.drawFastHLine(lx + 4, 14, 8, col);
         g.fillTriangle(lx + 4, 11, lx + 4, 17, lx, 14, col);      // bottom arrow, pointing left
-        rx = static_cast<int16_t>(lx - 7);
+        rx = static_cast<int16_t>(lx - 5);
     }
 
     // GPS: a locator ring coloured by state (grey = no data, orange = searching, green = fix) and the
@@ -319,13 +324,13 @@ void drawStatusBar(Gfx& g) {
             g.drawString(text, rx, 11);
             rx = static_cast<int16_t>(rx - g.textWidth(text) - 2);
         }
-        rx = static_cast<int16_t>(rx - 5);
+        rx = static_cast<int16_t>(rx - 4);
     }
 
     // SD card: the shared blue SD-card icon (same as in the menus), shown only when mounted.
     if (sdcard::mounted()) {
         draw::icon(g, "sd", static_cast<int16_t>(rx - 5), 11, 7, theme::kBlue);
-        rx = static_cast<int16_t>(rx - 16);
+        rx = static_cast<int16_t>(rx - 14);
     }
 
     // Clock.
@@ -336,8 +341,47 @@ void drawStatusBar(Gfx& g) {
         g.setTextDatum(lgfx::textdatum_t::middle_right);
         g.setTextColor(theme::kText);
         g.drawString(text, rx, 11);
-        rx = static_cast<int16_t>(rx - g.textWidth(text) - 6);
+        rx = static_cast<int16_t>(rx - g.textWidth(text) - 4);
     }
+    // Active tool: an icon for what is running right now, visible from any screen. nRF24 scan (streamed
+    // from the C5), else the Wi-Fi or Sub-GHz tool while its screen is open.
+    const char* toolIcon = nullptr;
+    uint16_t toolCol = theme::kCyan;
+    if (nrf24::running()) {
+        toolIcon = "monitor";
+        toolCol = theme::kCyan;
+    } else if (g_mode == Mode::Screen && g_screen != nullptr) {
+        if (strcmp(g_screen->group(), "Wi-Fi") == 0) {
+            toolIcon = "wifi";
+            toolCol = theme::kAccent;
+        } else if (strcmp(g_screen->section(), "Sub-GHz") == 0) {
+            toolIcon = "monitor";
+            toolCol = theme::kWarning;
+        }
+    }
+    if (toolIcon != nullptr) {
+        draw::icon(g, toolIcon, static_cast<int16_t>(rx - 7), 11, 7, toolCol);
+        rx = static_cast<int16_t>(rx - 15);
+    }
+
+    // Web Browser (SD-over-Wi-Fi SoftAP): an access-point icon while the AP + server are up.
+    if (webshare::active()) {
+        draw::icon(g, "ap", static_cast<int16_t>(rx - 7), 11, 7, theme::kAccent);
+        rx = static_cast<int16_t>(rx - 15);
+    }
+
+    // Wired LAN: an RJ45 icon while the W5500 link is up. On the dual-board build the W5500 is on the
+    // C5, so trust the status the C5 reports (kept fresh by the Ethernet tool's poll); else the local one.
+    bool lanUp;
+    if (c5::available())
+        lanUp = c5::ethStatusMs() != 0 && millis() - c5::ethStatusMs() < 6000 && c5::ethStatus().linkUp != 0;
+    else
+        lanUp = ethernet::started() && ethernet::link().linkUp;
+    if (lanUp) {
+        draw::icon(g, "ethernet", static_cast<int16_t>(rx - 7), 11, 7, theme::kWarning);
+        rx = static_cast<int16_t>(rx - 15);
+    }
+
     int16_t leftOfIcons = rx;
 
     // Left side: a back arrow and a title in a screen or below the top menu level; the logo at the top.
@@ -452,7 +496,9 @@ void drawMenu(Gfx& g) {
         g.drawString(text, w / 2, cy);
     } else {
         // What the joystick does here (the tap is obvious); Back only applies below the top level.
-        const char* hint = g_level == 0 ? "Up/Down move   OK open" : "Up/Down move   OK open   Back up";
+        const char* hint = g_level == 0 ? "Up/Down move  Right/OK open"
+                                         : "Up/Down move  Left back  Right/OK open";
+        g.setFont(theme::kFontTiny);  // the full legend needs the smaller font to fit 240 px
         g.drawString(hint, w / 2, cy);
     }
 }
@@ -475,7 +521,7 @@ void drawFooterHint(Gfx& g, const char* text) {
     const int16_t w = g.width();
     const int16_t fy = static_cast<int16_t>(g.height() - theme::kFooterHeight);
     g.drawFastHLine(0, fy, w, theme::kSeparator);
-    g.setFont(theme::kFontSmall);
+    g.setFont(theme::kFontTiny);  // smaller font so the full joystick legend fits 240 px
     g.setTextColor(theme::kTextDim);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
     g.drawString(text, static_cast<int16_t>(w / 2), static_cast<int16_t>(fy + theme::kFooterHeight / 2 + 1));
@@ -509,7 +555,7 @@ void render() {
                                     static_cast<int16_t>(7 + t), theme::kText);
                 }
             }
-            drawFooterHint(g, n > 0 ? "Up/Down move   OK use   Back exit" : "Back   return to menu");
+            drawFooterHint(g, n > 0 ? "Up/Down move  Left back  Right/OK use" : "Left/Back  return to menu");
             break;
         }
     }
@@ -934,10 +980,14 @@ constexpr SleepPreset kSleepPresets[] = {
 constexpr int kSleepPresetCount = static_cast<int>(sizeof(kSleepPresets) / sizeof(kSleepPresets[0]));
 constexpr const char* kPowerPrefs = "power";
 int g_sleepPreset = 0;  // "Never" until loaded
-// Light-sleep stand-by is OFF on this prototype: esp_light_sleep gates the LEDC that drives the display
-// backlight (GPIO 48), so a stand-by would blank/flicker the screen. Re-enable on the final hardware
-// once power is from the shield and the touch-wake is solid. See mantis-power-sleep-brightness.
-constexpr bool kStandbyEnabled = false;
+// Light-sleep stand-by: the S3 light-sleeps (CPU suspended -> big power drop), the GPS goes to backup
+// and the C5 is told to deep-sleep over the link; it wakes on a touch or a joystick press. It does NOT
+// cut the power rails - that needs the hardware battery switch (still to add). On this board the
+// backlight is hardwired to 3.3 V (GPIO 48 is damaged), so the screen stays lit in stand-by: the saving
+// is real but not visible here; a healthy GPIO 48 blanks the backlight too. (The old LEDC-flicker reason
+// for keeping this off no longer applies - the backlight is no longer on the LEDC.)
+// See mantis-power-sleep-brightness.
+constexpr bool kStandbyEnabled = true;
 
 void loadSleep() {
     Preferences p;

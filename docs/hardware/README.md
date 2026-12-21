@@ -37,5 +37,5 @@ Listed under **Modules** in the menu. Most of the radios go on the C5's FSPI bus
 | PN532 | NFC: read, dump, edit, clone, write, format, NTAG password, emulate 13.56 MHz tags | I2C | **Supported** (on the S3): [nfc](../tools/nfc.md) |
 | 38 kHz IR receiver (3-pin, VS1838B-compatible) + 940 nm LED (via 2N2222 off 5 V) | Learn, replay, save and reload remotes; universal TV power-off | GPIO | **Supported** (on the S3): [ir](../tools/ir.md) |
 | W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
-| CC1101 | Sub-GHz (433 MHz): capture and replay your own fixed-code remotes (OOK) | SPI | Wired (on the C5): [wiring](wiring.md#cc1101-433-mhz); tool in development, from the console: [subghz](../tools/subghz.md) |
+| CC1101 | Sub-GHz (433 MHz): capture, scan and replay your own fixed-code remotes (OOK) | SPI | Wired and working (on the C5): [wiring](wiring.md#cc1101-433-mhz); driven from the S3's screen: [subghz](../tools/subghz.md) |
 | SX1262 | LoRa: long-range, low-power radio | SPI | Optional: the case has its seat, the firmware does not use it yet ([pins](wiring.md#lora-core1262-868m-proposal)) |

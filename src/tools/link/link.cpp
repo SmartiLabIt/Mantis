@@ -101,6 +101,14 @@ constexpr uint8_t kCmdMouseInject = 0x2C; // Cmd: [1..5]=address [6]=channel [7.
 constexpr uint8_t kCmdMouseCapStart = 0x2D; // Cmd payload[0]: "capture nRF24 packets, stream them to me"
 constexpr uint8_t kCmdMouseCapStop = 0x2E;  // Cmd payload[0]: "stop the packet capture"
 constexpr uint8_t kCmdGetDiag = 0x2F;   // Cmd payload[0]: "run a module self-check and reply a DiagReport"
+constexpr uint8_t kCmdSubghzFreq = 0x30;   // Cmd: [1..4]=freq Hz LE: "set your CC1101 frequency, reply status"
+constexpr uint8_t kCmdSubghzRssi = 0x31;   // Cmd payload[0]: "read RSSI at the current frequency, reply status"
+constexpr uint8_t kCmdSubghzLearn = 0x32;  // Cmd: [1..4]=ms LE: "capture one OOK frame, reply status with the result"
+constexpr uint8_t kCmdSubghzReplay = 0x33; // Cmd payload[0]: "replay your last capture, reply status"
+constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GHz status (present/version/freq/rssi)"
+constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
+constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
+constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -119,6 +127,14 @@ link::DiagReport g_diag {};    // the C5's module self-check (master side), from
 uint32_t g_diagMs = 0;         // when it last arrived (0 = never)
 link::EthStatus g_ethStatus {};  // the C5's wired-Ethernet status (master side), from an EthInfo frame
 uint32_t g_ethStatusMs = 0;      // when it last arrived (0 = never)
+
+link::SubghzStatus g_subghzStatus {};  // the C5's Sub-GHz (CC1101) status (master side), from a SubghzInfo frame
+uint32_t g_subghzStatusMs = 0;         // when it last arrived (0 = never)
+c5::SubghzScanResult g_subghzScan {};  // the C5's Sub-GHz frequency sweep (master side), from a SubghzScan frame
+uint32_t g_subghzScanMs = 0;           // when it last arrived (0 = never)
+uint16_t g_subghzCapBuf[512];          // the C5's capture edges (master side), from SubghzCapData, to save to SD
+int g_subghzCapN = 0;                  // edges received so far / total after SubghzCapEnd
+uint32_t g_subghzCapMs = 0;            // when the capture transfer last completed (0 = never)
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
 uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
@@ -478,6 +494,26 @@ void sendEthStatus() {
     sendFrame(link::EthInfo, reinterpret_cast<const uint8_t*>(&es), sizeof(es));
 }
 
+// The slave answers a Sub-GHz command with its CC1101 status (a SubghzInfo frame): present, version,
+// frequency, RSSI, and the last capture's size and decoded fixed code. The master caches it for the
+// Sub-GHz screens on the S3. `ok` is whether the command that triggered it (learn/replay) succeeded.
+void sendSubghzStatus(uint8_t ok) {
+    link::SubghzStatus s{};
+    s.present = subghztool::present() ? 1 : 0;
+    s.version = subghztool::version();
+    s.freqHz = subghztool::freqHz();
+    s.rssi = s.present ? static_cast<int8_t>(subghztool::rssiDbm()) : 0;
+    s.capEdges = static_cast<uint16_t>(subghztool::captureLen());
+    uint32_t code = 0;
+    int bits = 0;
+    if (subghztool::decodeLast(code, bits)) {
+        s.code = code;
+        s.bits = static_cast<uint8_t>(bits);
+    }
+    s.ok = ok;
+    sendFrame(link::SubghzInfo, reinterpret_cast<const uint8_t*>(&s), sizeof(s));
+}
+
 // While a continuous Ethernet monitor runs on the slave, linkPoll pushes its snapshot ~1x a second;
 // the master ingests it into the local tool, so the monitor's screen renders the C5's state unchanged.
 void streamNeighbor() {
@@ -809,6 +845,72 @@ void handleCmd(uint8_t cmd) {
         mousejack::setCapturing(true);
     } else if (cmd == kCmdMouseCapStop) {
         mousejack::setCapturing(false);
+    } else if (cmd == kCmdSubghzFreq) {
+        const uint8_t* p = g_parser.payload();
+        if (g_parser.length() >= 5) {
+            const uint32_t hz = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
+                                (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
+            subghztool::setFreqHz(hz);
+        }
+        sendSubghzStatus(1);
+    } else if (cmd == kCmdSubghzRssi || cmd == kCmdSubghzStatus) {
+        sendSubghzStatus(1);
+    } else if (cmd == kCmdSubghzLearn) {
+        const uint8_t* p = g_parser.payload();
+        uint32_t ms = 5000;
+        if (g_parser.length() >= 5)
+            ms = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
+                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
+        if (ms > 8000) ms = 8000;  // cap so the link is not held silent for too long
+        const int n = subghztool::learn(ms);  // blocks until a frame or the timeout (returns early on capture)
+        sendSubghzStatus(n > 0 ? 1 : 0);
+    } else if (cmd == kCmdSubghzReplay) {
+        const bool ok = subghztool::transmit();  // replay the last capture (raw), a few times
+        sendSubghzStatus(ok ? 1 : 0);
+    } else if (cmd == kCmdSubghzScan) {
+        uint32_t f[16];
+        int8_t r[16];
+        const int n = subghztool::scan(f, r, 16);  // sweep the common bands, read RSSI at each (~tens of ms)
+        uint8_t p[1 + 16 * 5];
+        p[0] = static_cast<uint8_t>(n);
+        int k = 1;
+        for (int i = 0; i < n; ++i) {
+            p[k++] = static_cast<uint8_t>(f[i]);
+            p[k++] = static_cast<uint8_t>(f[i] >> 8);
+            p[k++] = static_cast<uint8_t>(f[i] >> 16);
+            p[k++] = static_cast<uint8_t>(f[i] >> 24);
+            p[k++] = static_cast<uint8_t>(r[i]);
+        }
+        sendFrame(link::SubghzScan, p, static_cast<uint8_t>(k));
+    } else if (cmd == kCmdSubghzGetCap) {
+        const int n = subghztool::captureLen();
+        const uint16_t* d = subghztool::captureData();
+        for (int sent = 0; sent < n;) {
+            int chunk = n - sent;
+            if (chunk > 120) chunk = 120;  // 120 edges * 2 + 2 offset = 242 bytes <= 255
+            uint8_t p[2 + 120 * 2];
+            p[0] = static_cast<uint8_t>(sent & 0xFF);
+            p[1] = static_cast<uint8_t>((sent >> 8) & 0xFF);
+            for (int i = 0; i < chunk; ++i) {
+                p[2 + i * 2] = static_cast<uint8_t>(d[sent + i] & 0xFF);
+                p[2 + i * 2 + 1] = static_cast<uint8_t>((d[sent + i] >> 8) & 0xFF);
+            }
+            sendFrame(link::SubghzCapData, p, static_cast<uint8_t>(2 + chunk * 2));
+            sent += chunk;
+        }
+        const uint8_t e[2] = {static_cast<uint8_t>(n & 0xFF), static_cast<uint8_t>((n >> 8) & 0xFF)};
+        sendFrame(link::SubghzCapEnd, e, 2);
+    } else if (cmd == kCmdSubghzPutCap) {
+        const uint8_t* p = g_parser.payload();
+        if (g_parser.length() >= 3) {
+            const int offset = p[1] | (p[2] << 8);
+            int nedges = (g_parser.length() - 3) / 2;
+            if (nedges > 120) nedges = 120;
+            uint16_t edges[120];
+            for (int i = 0; i < nedges; ++i)
+                edges[i] = static_cast<uint16_t>(p[3 + i * 2] | (p[3 + i * 2 + 1] << 8));
+            subghztool::loadCapture(offset, edges, nedges);
+        }
     }
 }
 
@@ -945,6 +1047,42 @@ void linkPoll() {
                     memcpy(&g_ethStatus, g_parser.payload(), sizeof(g_ethStatus));
                     g_ethStatusMs = now;
                 }
+            } else if (t == link::SubghzInfo && l.master) {  // the C5's Sub-GHz (CC1101) status
+                if (g_parser.length() == sizeof(link::SubghzStatus)) {
+                    memcpy(&g_subghzStatus, g_parser.payload(), sizeof(g_subghzStatus));
+                    g_subghzStatusMs = now;
+                }
+            } else if (t == link::SubghzScan && l.master) {  // the C5's Sub-GHz frequency sweep
+                const uint8_t* p = g_parser.payload();
+                const uint8_t n = g_parser.length() >= 1 ? p[0] : 0;
+                if (n <= 16 && g_parser.length() >= 1u + static_cast<uint32_t>(n) * 5u) {
+                    g_subghzScan.count = n;
+                    int k = 1;
+                    for (int i = 0; i < n; ++i) {
+                        g_subghzScan.freq[i] = static_cast<uint32_t>(p[k]) |
+                                               (static_cast<uint32_t>(p[k + 1]) << 8) |
+                                               (static_cast<uint32_t>(p[k + 2]) << 16) |
+                                               (static_cast<uint32_t>(p[k + 3]) << 24);
+                        g_subghzScan.rssi[i] = static_cast<int8_t>(p[k + 4]);
+                        k += 5;
+                    }
+                    g_subghzScanMs = now;
+                }
+            } else if (t == link::SubghzCapData && l.master) {  // a chunk of the C5's capture edges
+                const uint8_t* p = g_parser.payload();
+                if (g_parser.length() >= 3) {
+                    const int offset = p[0] | (p[1] << 8);
+                    const int nedges = (g_parser.length() - 2) / 2;
+                    for (int i = 0; i < nedges && offset + i < 512; ++i)
+                        g_subghzCapBuf[offset + i] =
+                            static_cast<uint16_t>(p[2 + i * 2] | (p[2 + i * 2 + 1] << 8));
+                }
+            } else if (t == link::SubghzCapEnd && l.master) {  // the capture transfer is complete
+                const uint8_t* p = g_parser.payload();
+                int n = g_parser.length() >= 2 ? (p[0] | (p[1] << 8)) : 0;
+                if (n > 512) n = 512;
+                g_subghzCapN = n;
+                g_subghzCapMs = now;
             } else if (t == link::EthHost && l.master) {  // one host from the C5's ARP sweep
                 if (g_parser.length() >= 10) ethhosts::ingest(g_parser.payload(), g_parser.payload() + 4);
             } else if (t == link::EthHostEnd && l.master) {
@@ -1641,6 +1779,50 @@ void ethDown() { const uint8_t c = kCmdEthDown; sendFrame(link::Cmd, &c, 1); }
 void ethRefresh() { const uint8_t c = kCmdEthStatus; sendFrame(link::Cmd, &c, 1); }
 const link::EthStatus& ethStatus() { return g_ethStatus; }
 uint32_t ethStatusMs() { return g_ethStatusMs; }
+
+void subghzSetFreq(uint32_t hz) {
+    const uint8_t p[5] = {kCmdSubghzFreq, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24)};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+void subghzRssi() { const uint8_t c = kCmdSubghzRssi; sendFrame(link::Cmd, &c, 1); }
+void subghzLearn(uint32_t ms) {
+    const uint8_t p[5] = {kCmdSubghzLearn, static_cast<uint8_t>(ms), static_cast<uint8_t>(ms >> 8),
+                          static_cast<uint8_t>(ms >> 16), static_cast<uint8_t>(ms >> 24)};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+void subghzReplay() { const uint8_t c = kCmdSubghzReplay; sendFrame(link::Cmd, &c, 1); }
+void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, &c, 1); }
+const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
+uint32_t subghzStatusMs() { return g_subghzStatusMs; }
+void requestSubghzScan() { const uint8_t c = kCmdSubghzScan; sendFrame(link::Cmd, &c, 1); }
+const SubghzScanResult& subghzScan() { return g_subghzScan; }
+uint32_t subghzScanMs() { return g_subghzScanMs; }
+
+void requestSubghzCap() {
+    g_subghzCapN = 0;
+    const uint8_t c = kCmdSubghzGetCap;
+    sendFrame(link::Cmd, &c, 1);
+}
+const uint16_t* subghzCapBuf() { return g_subghzCapBuf; }
+int subghzCapN() { return g_subghzCapN; }
+uint32_t subghzCapMs() { return g_subghzCapMs; }
+void sendSubghzCap(const uint16_t* edges, int n) {
+    for (int sent = 0; sent < n;) {
+        int chunk = n - sent;
+        if (chunk > 120) chunk = 120;
+        uint8_t p[3 + 120 * 2];
+        p[0] = kCmdSubghzPutCap;
+        p[1] = static_cast<uint8_t>(sent & 0xFF);
+        p[2] = static_cast<uint8_t>((sent >> 8) & 0xFF);
+        for (int i = 0; i < chunk; ++i) {
+            p[3 + i * 2] = static_cast<uint8_t>(edges[sent + i] & 0xFF);
+            p[3 + i * 2 + 1] = static_cast<uint8_t>((edges[sent + i] >> 8) & 0xFF);
+        }
+        sendFrame(link::Cmd, p, static_cast<uint8_t>(3 + chunk * 2));
+        sent += chunk;
+    }
+}
 
 void requestEthHosts() {
     ethhosts::clear();  // start fresh; the C5 streams the hosts it finds into our table
