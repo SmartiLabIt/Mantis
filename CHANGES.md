@@ -383,3 +383,5 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   the sky" now fits above the buttons.
 - Wardrive saves in its own folder, `/mantis/wardrive/` (the logs `wardrive-<date>-<time>.csv` and the
   points of interest `poi.csv`), as the other tools do, instead of the `/mantis` root.
+- On-screen keyboard: the text field sits a little lower and no longer touches the red cancel **X**;
+  the keys move down with it.

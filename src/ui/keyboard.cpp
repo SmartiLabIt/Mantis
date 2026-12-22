@@ -27,7 +27,8 @@ constexpr const char* kSymbolsRow1 = "@#$_&-+()/";
 constexpr const char* kSymbolsRow2 = ".,:;!?=%";
 
 constexpr int16_t kGap = 3;
-constexpr int16_t kFieldTop = 4;
+constexpr int16_t kFieldTop = 4;   // the prompt line
+constexpr int16_t kFieldY = 24;    // the text field, below the prompt and clear of the cancel X (ends at 21)
 constexpr int16_t kFieldH = 30;
 
 char toUpperAscii(char c) { return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 32) : c; }
@@ -114,7 +115,7 @@ bool Keyboard::locate(int flat, int& row, int& col, Key& k) const {
 }
 
 Rect Keyboard::fieldRect(const Rect& a) const {
-    return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + kFieldTop + 14),
+    return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + kFieldY),
             static_cast<int16_t>(a.w - 16), kFieldH};
 }
 
@@ -125,7 +126,7 @@ Rect Keyboard::cancelRect(const Rect& a) const {
 // The four key rows sit below the field. Row heights are equal, but capped so the keys do not stretch
 // into tall thin bars when the area is large - a tall key is as hard to aim at as a narrow one.
 Rect Keyboard::rowRect(const Rect& a, int row) const {
-    const int16_t top = static_cast<int16_t>(a.y + kFieldTop + 14 + kFieldH + 6);
+    const int16_t top = static_cast<int16_t>(a.y + kFieldY + kFieldH + 6);
     const int16_t bottom = static_cast<int16_t>(a.y + a.h - 4);
     int16_t h = static_cast<int16_t>((bottom - top - 3 * kGap) / 4);
     constexpr int16_t kMaxRowH = 46;  // keys stay a sensible height; extra space is left below
