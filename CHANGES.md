@@ -323,11 +323,13 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - 5-way joystick on the S3 (GPIO 38, 39, 46 and 0), in the board profile.
 - Tool `subghz`: the CC1101 (433 MHz) on the C5 captures, scans and replays fixed-code (EV1527 / PT2262)
   remotes — Read / Replay, Frequency scan and Saved signals under Modules → Sub-GHz, driven from the S3.
-- Tool `lora`: the SX1262 (Core1262-868M) 868 MHz LoRa radio on the C5 — a passive activity **Monitor**
-  (live RSSI, rolling floor/peak, channel-busy, sparkline) and a packet **Sniffer** (capture LoRa frames:
-  RSSI, SNR, length, payload, with a selectable frequency and sync word), under Modules → LoRa and driven
-  from the S3; console `lora probe | osc | rssi | mon | sniff | pins`. Messaging and mesh interop
-  (Meshtastic, MeshCore, Reticulum) are planned and listed in the menu as pages.
+- Tool `lora`: the SX1262 (Core1262-868M) 868 MHz LoRa radio on the C5, under Modules → LoRa and driven
+  from the S3 — a **Monitor** (live RSSI, rolling floor/peak, channel-busy, sparkline, and a sweep of the
+  spreading factors that shows on which SF a transmission is, and whether it decodes) and a packet
+  **Sniffer** (capture LoRa frames on a chosen frequency, SF and sync word: RSSI, SNR, length, payload,
+  CRC; open a packet to see it whole; Rec records them to `/mantis/lora/<label>.txt` on the SD card);
+  console `lora probe | osc | rssi | rx | scan | sniff | pins`. Messaging and mesh interop (Meshtastic,
+  MeshCore, Reticulum) are planned and listed in the menu as pages.
 - New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its parts,
   the place and the fixing of every module, screws, openings, assembly order and print settings. The
   3D files of the case are under CC BY-NC-SA 4.0; the firmware stays under GPL-3.0.

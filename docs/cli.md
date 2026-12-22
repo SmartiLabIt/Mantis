@@ -191,7 +191,7 @@ S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `lora [probe [n] \| osc [mV] \| rssi [MHz] \| mon [MHz] [ms] \| sniff [MHz] [SF] [BW] [secs] \| pins]` | C5 | Bring up and test the 868 MHz LoRa radio: probe SPI, lock the oscillator, read RSSI, run the activity monitor, sniff packets; details in [lora](tools/lora.md) | `lora sniff 869.525 7 125` |
+| `lora [probe [n] \| osc [mV] \| rssi [MHz] \| rx [MHz] [SF] \| scan [MHz] [secs] \| sniff [MHz] [SF] [BW] [secs] \| pins]` | C5 | Bring up and test the 868 MHz LoRa radio: probe SPI, lock the oscillator, read RSSI, run the receive mode, sweep the spreading factors, sniff packets; details in [lora](tools/lora.md) | `lora scan 869.525` |
 
 The screens (Modules → LoRa: Monitor, Sniffer) drive this from the S3; on the console run it on the C5,
 or from the S3 with `c5 lora …`.

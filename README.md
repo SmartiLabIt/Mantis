@@ -208,7 +208,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | 2.4 GHz (nRF24L01+): spectrum analyser with jammer detection; MouseJack dongle detect, keystroke injection and packet capture to SD | Available |
 | Infrared (38 kHz IR receiver + 940 nm LED via a 2N2222): learn, replay, save and reload remotes, universal TV power-off | Available |
 | Sub-GHz (CC1101, 433 MHz, on the C5): capture, scan and replay your own fixed-code remotes | [Read/Replay, Frequency scan, Saved signals](docs/tools/subghz.md) |
-| LoRa (SX1262, 868 MHz, on the C5): passive activity monitor and packet sniffer; messaging and mesh interop (Meshtastic, MeshCore, Reticulum) planned | [Monitor, Sniffer](docs/tools/lora.md) |
+| LoRa (SX1262, 868 MHz, on the C5): a Monitor that shows the activity and finds which spreading factor a transmission uses, and a Sniffer that reads the packets and records them to the SD card; messaging and mesh interop (Meshtastic, MeshCore, Reticulum) planned | [Monitor, Sniffer](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |

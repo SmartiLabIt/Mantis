@@ -7,24 +7,35 @@ tool runs on the C5 and the S3 drives it over the board link, so the screen on t
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/).
 
-Two tools work today: a passive activity **Monitor** and a packet **Sniffer** (the **Monitor** and
-**Sniffer** screens under Modules → LoRa). More LoRa tools are planned (see [Planned tools](#planned-tools)).
+Two tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and find
+which spreading factor a transmission uses, and the **Sniffer**, to read the packets once you know it and
+record them on the SD card. More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
-The SX1262 is set to continuous receive at the chosen frequency (LoRa modulation, SF7 / BW 125 kHz) and
-the tool reads its instantaneous RSSI several times a second. From the stream it keeps:
+Both screens drive one receive mode on the C5: the SX1262 listens continuously at the chosen frequency
+(LoRa modulation, bandwidth 125 kHz) and the tool reads its instantaneous RSSI several times a second.
+From that stream it keeps:
 
 - the **current** level,
-- a rolling **noise floor** (the minimum over a short window) and **peak** (the maximum),
-- a **busy** percentage - the share of recent samples more than 8 dB above the floor, i.e. how often
-  the channel carries energy, and
-- a count of any **LoRa frames** actually demodulated at that spreading factor and bandwidth (a bonus;
-  the dedicated sniffer is a [planned tool](#planned-tools)).
+- a rolling **noise floor** (the minimum over the last 64 readings) and **peak** (the maximum),
+- a **busy** percentage - the share of those readings more than 8 dB above the floor, i.e. how often
+  the channel carries energy.
 
-RSSI measures **energy**, so the bar reacts to any transmitter in the receiver's bandwidth, whatever the
-modulation; the frame counter only catches LoRa traffic that matches the monitor's SF/BW. Receive only -
-the monitor never transmits.
+RSSI measures **energy**, so it reacts to any transmitter in the receiver's bandwidth, whatever the
+modulation. Reading LoRa packets needs more: the receiver has to match the transmitter's **spreading
+factor** (SF) and **sync word**, not only its frequency. The two screens split that work:
+
+- **SF sweep** (Monitor). The receiver steps through SF7 to SF12, staying longer on the slow factors
+  (about 120 ms for SF7-SF9, up to about 520 ms for SF12, because their preambles last longer). A LoRa
+  preamble can be detected without knowing the sync word, so at each SF the sweep notes whether a
+  preamble was heard with the RSSI at least 10 dB above the floor (a signal is there), and whether a
+  whole packet also decoded with the sync word 0x12 (readable). A mark clears after about 4 seconds
+  with nothing heard at that SF.
+- **Fixed SF** (Sniffer). The receiver stays on one SF and one sync word and captures every packet:
+  RSSI, SNR, length, payload and whether the CRC checks out.
+
+Receive only: neither screen transmits.
 
 The oscillator is a 32 MHz **TCXO** powered from the chip's DIO3 at **1.8 V** (confirmed on the bench);
 the antenna RF switch is driven to the receive path by RXEN, with the transmit path left to the chip's
@@ -40,35 +51,64 @@ the plain `lora` on the C5's own console.
 | `lora probe [n]` | Writes a register and reads it back `n` times (default 8) to confirm the SX1262 answers on SPI |
 | `lora osc [mV]` | Brings the oscillator up through the TCXO at the given voltage and reports whether the crystal oscillator locks (default 1800 mV) |
 | `lora rssi [MHz]` | Receives at a frequency (default 868) and reports the RSSI and whether the PLL locked - the receive-path bench test |
-| `lora mon [MHz] [ms]` | Runs the activity monitor locally for a moment and prints the result |
-| `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF, BW kHz, sync 0x12) and prints each one (bench form of the Sniffer) |
+| `lora rx [MHz] [SF]` | Runs the receive mode for about 5 seconds at a frequency and SF (default 868.3 MHz, SF7) and prints the energy figures and the packets counted |
+| `lora scan [MHz] [secs]` | Runs the Monitor's SF sweep (default 868.3 MHz, 20 s, at most 40) and lists each SF where a signal was heard, and whether it decoded with sync 0x12 |
+| `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF 5-12, BW 62.5 / 125 / 250 / 500 kHz, sync 0x12) for up to 20 s and prints each one - the bench form of the Sniffer, and the way to try another bandwidth |
 | `lora pins` | Checks for solder/wire bridges between the LoRa and shared-bus pins (IO1/8/9/27/28) |
 
 ```
 mantis> lora probe
   8/8 SPI read-backs matched; device errors 0x0000
   -> SX1262 responds: SPI and power are solid
-mantis> lora mon 868.3 3000
-  868.300 MHz: RSSI now -110, floor -112, peak -110 dBm, busy 0%, packets 0
+mantis> lora rx 868.3 7
+  868.300 MHz SF7: RSSI now -110, floor -112, peak -110 dBm, busy 0%, packets 0
 ```
 
 ## Screen
 
-**Modules → LoRa** is a page that lists the LoRa tools, each its own screen; the rest of the
-[planned tools](#planned-tools) appear there too, marked "planned", until they are built. **Monitor**
-and **Sniffer** work today.
+**Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor** and the
+**Sniffer**, which work, and the planned **Logger**, **Messaging**, **Range test**, **Meshtastic**,
+**MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned" until it is
+built (see [Planned tools](#planned-tools)).
 
-**Monitor** shows the frequency, a live RSSI bar, the rolling floor / peak and the busy percentage, a
-recent-activity sparkline, and the count of demodulated LoRa frames with the RSSI and SNR of the last
-one. The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525
-(a common Meshtastic default), 915 and 433 MHz - so it is not tied to one region. The monitor runs while
-the screen is open.
+### Monitor
 
-**Sniffer** captures whole LoRa packets at the chosen frequency, SF7 / BW 125 kHz and sync word, and
-lists the most recent ones - each with its RSSI, SNR, length and the first payload bytes, in green when
-the CRC checks out. The frequency and the **sync word** (0x12 private, 0x34 public / LoRaWAN, 0x2B
-Meshtastic) are cycled by the **Freq** and **Sync** buttons; the sync word must match the target
-network or its packets are not demodulated. Receive only.
+The look-around screen: is this frequency alive, and on which SF? It shows the frequency, a live RSSI
+bar (-130 to -30 dBm), the floor / peak / busy line, a recent-activity sparkline, and the
+**Signals (SF)** row - one cell per spreading factor, 7 to 12, filled by the SF sweep:
+
+| Cell | Meaning |
+|------|---------|
+| Green | Packets at this SF decode with sync 0x12: open the Sniffer on this SF |
+| Amber | A LoRa signal is there, but it does not decode with sync 0x12 (another network code) |
+| Outline only | Nothing heard at this SF in the last few seconds |
+
+The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525 (a
+common Meshtastic default), 915 and 433 MHz, starting on 868.3 - so it is not tied to one region. The
+Monitor saves nothing and runs while the screen is open.
+
+### Sniffer
+
+The read-and-record screen. It stays on one frequency, SF and sync word, with the bandwidth at 125 kHz:
+set them to the target, or to what the Monitor found. The header shows the frequency, the packet count
+and a small activity bar; under it, the SF and sync word in use. The list shows the six most recent
+packets, newest first - RSSI, length and the first bytes - in green when the CRC checks out, in red when
+it does not. Tap a packet to see it whole: length, CRC, RSSI, SNR and the payload in hex (the first 48
+bytes; the SD recording has all of it). A tap, or Back, returns to the list.
+
+The footer has four buttons:
+
+| Button | What it does |
+|--------|--------------|
+| **Freq** | Cycles the same frequencies as the Monitor; starts on 869.525 MHz |
+| **SF** | Cycles SF7 to SF12 |
+| **Sync** | Cycles the sync word: 0x12 (private), 0x34 (public, LoRaWAN), 0x2B (Meshtastic) |
+| **Rec** | Asks for a label and records to `/mantis/lora/<label>.txt` on the SD card; **Stop** closes the file |
+
+A recording starts with a header line and the packets already on the screen, oldest first (with the 48
+bytes kept for the screen), then adds every new packet with its full payload - one line each with RSSI,
+SNR, CRC, length and the payload in hex. The label names the file (letters, digits, `-` and `_`; a space
+becomes `_`); a label already used is overwritten. Leaving the screen closes the recording.
 
 ## Planned tools
 
@@ -79,14 +119,17 @@ spoofing other people's nodes are deliberately out of scope.
 
 **Receive only (passive):**
 
-1. **LoRa Monitor** - live RSSI, floor/peak, channel-busy and a frame count, on a selectable frequency. **Done.**
-2. **Sniffer** - capture whole LoRa packets (length, RSSI, SNR, payload) at a chosen frequency / SF / BW
-   / sync word and list them on screen. **Done.** Still to add: logging the packets to `/mantis/lora`
-   on the SD card, and sweeping the spreading factor / bandwidth.
+1. **Monitor** - live RSSI, floor/peak, channel-busy and the SF sweep that shows which spreading factor
+   a transmission uses, on a selectable frequency. **Done.**
+2. **Sniffer** - capture whole LoRa packets (length, RSSI, SNR, payload, CRC) at a chosen frequency / SF
+   / sync word, look at each one and record them to `/mantis/lora` on the SD card. **Done.** On the
+   screen the bandwidth is 125 kHz; the console `lora sniff` takes the others.
 3. **Meshtastic node detector** - recognise Meshtastic frames by their presets and sync word and list
    the nodes heard (node id, channel hash, RSSI/SNR, hop limit), without decrypting payloads.
-4. **Preset / frequency scanner** - sweep the EU868 channels (and 915 / 433) and the common Meshtastic
-   presets to find which band and preset is carrying traffic, the way the Sub-GHz frequency scan works.
+4. **Preset / frequency scanner** - the SF part is in the Monitor (its sweep, on the frequency chosen with
+   Freq). Still to build: an automatic sweep of the frequencies and bandwidths - the EU868 channels, 915 /
+   433 and the common Meshtastic presets - to find which band and preset carries traffic, the way the
+   Sub-GHz frequency scan works.
 5. **Coarse band waterfall** - step the frequency across 863-870 MHz reading RSSI, for a band-activity
    graph.
 6. **RSSI / packet logger with GPS tag** - log activity and frames with the GPS fix to an SD CSV, the
@@ -120,9 +163,11 @@ used, so it comes first; MeshCore and Reticulum follow by demand.
 
 On the C5 the SX1262 shares the one SPI host with the W5500 Ethernet controller, the nRF24 and the
 CC1101, and only one driver can own it. So the LoRa tools and the [wired Ethernet](ethernet.md) (and the
-2.4 GHz and Sub-GHz radios) are mutually exclusive: starting the LoRa monitor takes the bus (the wired
-link goes down, its status-bar icon disappears), and leaving the screen brings the Ethernet back. Each
-takes the bus cleanly from the other; they just do not run at the same instant.
+2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor or the Sniffer takes the bus (the
+wired link goes down, its status-bar icon disappears), and leaving the screen brings the Ethernet back.
+Each takes the bus cleanly from the other; they just do not run at the same instant. If the receive
+does not answer - the C5 was still starting, or another tool had the bus - the screen starts it again
+after about 2.5 seconds.
 
-The screen appears only when the board profile has the LoRa pins. See
+The screens appear only when the board profile has the LoRa pins. See
 [responsible use](../responsible-use.md).
