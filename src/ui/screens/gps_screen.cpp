@@ -8,12 +8,15 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "hal/hal.h"
 #include "tools/gps/gps.h"
+#include "tools/gps/zones.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/zones_panel.h"
 
 namespace mantis::ui {
 
@@ -43,13 +46,25 @@ public:
     uint16_t order() const override { return 100; }
 
     bool update() override {
+        if (zones_.typing()) return false;  // the keyboard redraws on its own keys
         const uint32_t now = millis();
         if (now - lastDraw_ < 500) return false;
         lastDraw_ = now;
         return true;
     }
 
+    void enter() override { zones_.close(); }
+
+    // Back closes the zones panel first (its keyboard before it).
+    bool back() override { return zones_.back(); }
+    bool subView() const override { return zones_.isOpen(); }
+    bool buttons(uint8_t fired) override { return zones_.buttons(fired); }
+
     void draw(Gfx& g, const Rect& a) override {
+        if (zones_.isOpen()) {
+            zones_.draw(g, a);
+            return;
+        }
         const nmea::Fix& f = gps::fix();
         const int16_t x = static_cast<int16_t>(a.x + 12);
         int16_t y = static_cast<int16_t>(a.y + 10);
@@ -82,8 +97,9 @@ public:
             g.setTextColor(theme::kText);
             g.setTextDatum(lgfx::textdatum_t::top_right);
             g.drawString(value, static_cast<int16_t>(a.x + a.w - 12), y);
-            g.drawFastHLine(x, static_cast<int16_t>(y + 18), static_cast<int16_t>(a.w - 24), theme::kSeparator);
-            y = static_cast<int16_t>(y + 21);  // tight enough that all 10 fix rows clear the button
+            if (y + 18 < a.y + a.h - 42)  // no line across the buttons under the 10th row
+                g.drawFastHLine(x, static_cast<int16_t>(y + 18), static_cast<int16_t>(a.w - 24), theme::kSeparator);
+            y = static_cast<int16_t>(y + 21);  // tight enough that all 10 fix rows clear the buttons
         };
 
         snprintf(v, sizeof(v), "%u", static_cast<unsigned>(f.inView));
@@ -123,28 +139,37 @@ public:
             row("UTC date", v);
         }
 
-        if (f.valid) {
-            const Rect btn = clockButton(a);
-            if (msgAt_ != 0 && millis() - msgAt_ < 3000) {
-                g.setFont(theme::kFontSmall);
-                g.setTextColor(theme::kAccent);
-                g.setTextDatum(lgfx::textdatum_t::middle_center);
-                g.drawString("Clock set from GPS", static_cast<int16_t>(btn.x + btn.w / 2),
-                             static_cast<int16_t>(btn.y + btn.h / 2));
-            } else {
-                draw::button(g, btn, "Set clock from GPS");
-            }
-        } else if (gps::receiving()) {
+        if (!f.valid && gps::receiving()) {  // two lines above the buttons, below the last row (7 at most)
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
-            draw::fitted(g, "A fix needs a clear view of the sky.", x,
-                         static_cast<int16_t>(a.y + a.h - 22), static_cast<int16_t>(a.w - 24));
+            draw::wrapped(g, "A fix needs a clear view of the sky.", x, static_cast<int16_t>(a.y + a.h - 78),
+                          static_cast<int16_t>(a.w - 24), 16);
         }
+
+        // Set the clock (with a fix), and the exclusion zones.
+        const Rect cb = clockButton(a);
+        if (msgAt_ != 0 && millis() - msgAt_ < 3000) {
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kAccent);
+            g.setTextDatum(lgfx::textdatum_t::middle_center);
+            g.drawString("Clock set", static_cast<int16_t>(cb.x + cb.w / 2), static_cast<int16_t>(cb.y + cb.h / 2));
+        } else {
+            draw::button(g, cb, "Set clock", f.valid && gps::receiving());
+        }
+        char zl[16];
+        if (zones::count() > 0) snprintf(zl, sizeof(zl), "Zones (%d)", zones::count());
+        else strlcpy(zl, "Zones", sizeof(zl));
+        draw::button(g, zonesButton(a), zl);
     }
 
     bool tap(int16_t tx, int16_t ty, const Rect& a) override {
-        if (!gps::fix().valid) return false;
+        if (zones_.isOpen()) return zones_.tap(tx, ty, a);
+        if (zonesButton(a).contains(tx, ty)) {
+            zones_.open();
+            return true;
+        }
         if (clockButton(a).contains(tx, ty)) {
+            if (!(gps::fix().valid && gps::receiving())) return false;
             if (gps::syncClock()) msgAt_ = millis();
             return true;
         }
@@ -154,9 +179,14 @@ public:
 private:
     Rect clockButton(const Rect& a) const {
         return {static_cast<int16_t>(a.x + 12), static_cast<int16_t>(a.y + a.h - 40),
-                static_cast<int16_t>(a.w - 24), 32};
+                static_cast<int16_t>((a.w - 24 - 8) / 2), 32};
+    }
+    Rect zonesButton(const Rect& a) const {
+        const int16_t w = static_cast<int16_t>((a.w - 24 - 8) / 2);
+        return {static_cast<int16_t>(a.x + 12 + w + 8), static_cast<int16_t>(a.y + a.h - 40), w, 32};
     }
 
+    ZonesPanel zones_;
     uint32_t lastDraw_ = 0;
     uint32_t msgAt_ = 0;
 };

@@ -3,7 +3,7 @@
 //
 // Runs the passive Wi-Fi scanner and, once the GPS has a fix, writes a WigleWifi-1.4 row for every
 // new access point (deduped by BSSID for the session). The CSV formatting is in lib/MantisCore
-// (mantis_wigle), host-tested; the file goes in /mantis on the card. Needs Wi-Fi, a GPS fix and an SD
+// (mantis_wigle), host-tested; the file goes in /mantis/wardrive on the card. Needs Wi-Fi, a GPS fix and an SD
 // card (CapWifi24 | CapGps | CapSdCard). The screen (wardrive_screen) drives start()/stop() on
 // enter/leave. Guide: docs/tools/wardrive.md
 //
@@ -24,14 +24,10 @@ bool fileOpen();       // the CSV is open on the card (false: no card, or it cou
 int logged();          // access points written this session
 const char* path();    // the CSV file path (empty until started)
 
-// Exclusion zones (a centre and a radius): inside one, access points are not logged. Kept in NVS.
-bool inExclusion();    // the current position is inside a zone (logging is paused)
-int zoneCount();
-void zoneAt(int i, double& lat, double& lon, float& radius);
-bool addZone(double lat, double lon, float radius);  // false if the list is full
-void clearZones();
+// Inside a GPS exclusion zone (tools/gps/zones.h) no access point is logged.
+bool inExclusion();    // the position at the last sweep was inside a zone (logging is paused)
 
-// Append the current GPS fix as a point of interest to /mantis/poi.csv. False if no fix or no card.
+// Append the current GPS fix as a point of interest to /mantis/wardrive/poi.csv. False if no fix or no card.
 bool markPoi(const char* label);
 
 }  // namespace mantis::wardrive

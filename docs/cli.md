@@ -122,7 +122,7 @@ All of these need the 2.4 GHz radio, which both boards have. Saving to a file (`
 | `eapol [start [channel] \| stop \| save \| clear]` | S3 + C5 | Sniff WPA handshakes and PMKIDs, save for hashcat | `eapol start 6` |
 | `netscan [net \| set <ssid> <pass> \| join \| scan [ip] \| leave \| forget]` | S3 + C5 | Join your network; link info and a port scan of a host | `netscan set "My Wi-Fi" secret` |
 | `loopmax [ap \| net <ssid> <pass> \| browse \| forget \| clear \| stop]` | S3 + C5 | Find SmartiLab LoopMaxPro devices | `loopmax ap` |
-| `wardrive [stop \| zone ... \| poi [label]]` | S3 | Log access points with GPS position (WiGLE CSV) | `wardrive poi "antenna"` |
+| `wardrive [stop \| poi [label]]` | S3 | Log access points with GPS position (WiGLE CSV); the exclusion zones are `gps zone` | `wardrive poi "antenna"` |
 
 ## Bluetooth LE
 
@@ -200,7 +200,8 @@ or from the S3 with `c5 lora …`.
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `gps [time \| sleep \| wake]` | S3 | Show the GPS fix; `time` sets the clock; `sleep`/`wake` power-save | `gps time` |
+| `gps [time \| sleep \| wake \| raw \| baud <n>]` | S3 | Show the GPS fix; `time` sets the clock; `sleep`/`wake` power-save; `raw` dumps the incoming bytes; `baud <n>` re-opens the UART at that speed | `gps time` |
+| `gps zone [here [m] [name] \| name <n> <name> \| del <n> \| clear]` | S3 | The exclusion zones: list them; add one here (default 100 m, needs a GPS fix), name one, delete one, delete all | `gps zone here 150 Home` |
 
 ## Storage (SD card)
 

@@ -367,5 +367,19 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   band. It writes a CSV to `/mantis/lora/log-<date>-<time>.csv` with an activity row every 2 seconds
   (RSSI, floor, peak, busy, and in Auto the SFs in use and readable) and, on a fixed SF, a row for every
   packet with its whole payload; each row has the UTC time and the GPS position (empty without a fix,
-  left out inside the Wardrive exclusion zones). While it logs the settings are locked and the device does
+  left out inside the GPS exclusion zones). While it logs the settings are locked and the device does
   not stand by (new `core/keepawake`, which a tool holds while it must keep running unattended).
+- GPS **exclusion zones** move from Wardrive to the GPS (`tools/gps/zones`), shared by every tool that
+  records a position: Wardrive logs no access point inside one, the LoRa Logger writes no position. They
+  are set on the GPS screen (new **Zones** button, next to **Set clock**), from the Wardrive screen
+  (**Zones**, which replaces Zone and Clear) and from the Logger screen (the **Exclusion zones** row), all
+  opening one panel: where you are, the zones by name with their distance from you (a tap selects one),
+  **Add here** (asks a name, e.g. "Home", on the keyboard; 100 m), **Delete** and **Rename** (the zone
+  selected, or the one you are in) and **Delete all** (a second tap confirms). Adding needs a GPS fix;
+  renaming and deleting do not, so a fix that comes and goes never leaves a zone stuck. Console:
+  `gps zone [here [m] [name] | name <n> <name> | del <n> | clear]`, which replaces `wardrive zone`. Zones
+  set before are kept, shown as "Zone 1", "Zone 2" until named.
+- Wardrive screen: the hint at the bottom is no longer cut; the GPS screen's "A fix needs a clear view of
+  the sky" now fits above the buttons.
+- Wardrive saves in its own folder, `/mantis/wardrive/` (the logs `wardrive-<date>-<time>.csv` and the
+  points of interest `poi.csv`), as the other tools do, instead of the `/mantis` root.

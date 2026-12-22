@@ -172,7 +172,8 @@ screen then reads `text()`. It is a QWERTY grid with a letter ⟷ symbol toggle 
 keys are sized for a resistive panel, and each key's touch area reaches into the gaps around it (the
 edge keys to the panel edge) so there is no dead space between keys; with a joystick, Up/Down walk the
 keys and OK presses the selected one. It is used by the NFC **Write → NDEF URL / text**, by the **Save**
-on the IR and Sub-GHz screens (naming a signal), and by the Mousejack keystroke-injection text.
+on the IR and Sub-GHz screens (naming a signal), by the Mousejack keystroke-injection text, by the LoRa
+Sniffer's **Rec** (naming a capture) and by the GPS exclusion zones (naming a zone).
 
 ## Screenshots
 

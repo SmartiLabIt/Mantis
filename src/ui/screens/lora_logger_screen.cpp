@@ -16,11 +16,13 @@
 
 #include "hal/hal.h"
 #include "tools/gps/gps.h"
+#include "tools/gps/zones.h"
 #include "tools/link/link.h"  // c5::lora* - the SX1262 is on the C5
 #include "tools/loralog/loralog.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/zones_panel.h"
 
 namespace mantis::ui {
 
@@ -57,8 +59,14 @@ public:
 
     void enter() override {
         message_[0] = '\0';
+        zones_.close();
         start();
     }
+
+    // Back closes the zones panel first, its keyboard before it (the receive, and the log, go on behind it).
+    bool back() override { return zones_.back(); }
+    bool subView() const override { return zones_.isOpen(); }
+    bool buttons(uint8_t fired) override { return zones_.buttons(fired); }
 
     // Leaving saves the log, then hands the shared SPI bus back to the wired Ethernet on the C5.
     void leave() override {
@@ -90,10 +98,14 @@ public:
             start();
             redraw = true;
         }
-        return redraw;
+        return redraw && !zones_.typing();  // the zone keyboard redraws on its own keys
     }
 
     void draw(Gfx& g, const Rect& a) override {
+        if (zones_.isOpen()) {
+            zones_.draw(g, a);
+            return;
+        }
         const int16_t x = static_cast<int16_t>(a.x + 12);
         const int16_t bw = static_cast<int16_t>(a.w - 2 * (x - a.x));
         const bool logging = loralog::running();
@@ -189,7 +201,7 @@ public:
         } else if (!f.valid) {
             g.setTextColor(theme::kWarning);
             snprintf(buf, sizeof(buf), "GPS searching: no position");
-        } else if (logging && loralog::inExclusion()) {
+        } else if (zones::inside(f.lat, f.lon) >= 0) {
             g.setTextColor(theme::kWarning);
             snprintf(buf, sizeof(buf), "Exclusion zone: no position");
         } else {
@@ -197,6 +209,18 @@ public:
             snprintf(buf, sizeof(buf), "GPS fix, %u satellites", f.satellites);
         }
         draw::fitted(g, buf, x, y, bw);
+
+        // The exclusion zones, a row that opens them (as the Zones button of the GPS screen does).
+        y = static_cast<int16_t>(y + 22);
+        g.setTextColor(theme::kTextDim);
+        g.drawString("Exclusion zones", x, y);
+        if (zones::count() > 0) snprintf(buf, sizeof(buf), "%d set  >", zones::count());
+        else strlcpy(buf, "none  >", sizeof(buf));
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::top_right);
+        g.drawString(buf, rrx, y);
+        g.setTextDatum(lgfx::textdatum_t::top_left);
+        draw::addControl(zonesRow(a));
 
         // The log itself.
         y = static_cast<int16_t>(y + 22);
@@ -230,6 +254,11 @@ public:
     }
 
     bool tap(int16_t tx, int16_t ty, const Rect& a) override {
+        if (zones_.isOpen()) return zones_.tap(tx, ty, a);
+        if (zonesRow(a).contains(tx, ty)) {  // also while logging: a zone counts from the next row
+            zones_.open();
+            return true;
+        }
         const Btns bt = btns(a);
         if (bt.rec.contains(tx, ty)) {
             toggle();
@@ -278,6 +307,11 @@ private:
         return s ? s + 1 : path;
     }
 
+    // The "Exclusion zones" row, which opens them (its y follows draw()).
+    static Rect zonesRow(const Rect& a) {
+        return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + 130), static_cast<int16_t>(a.w - 16), 22};
+    }
+
     struct Btns { Rect freq, sf, sync, rec; };
     static Btns btns(const Rect& a) {
         Btns b;
@@ -291,6 +325,7 @@ private:
         return b;
     }
 
+    ZonesPanel zones_;
     uint32_t statusMs_ = 0;
     uint32_t pktMs_ = 0;
     uint32_t lastStartMs_ = 0;

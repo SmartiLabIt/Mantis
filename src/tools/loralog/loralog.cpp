@@ -18,10 +18,9 @@
 #include "core/tool.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
-#include "mantis_geo.h"
 #include "tools/gps/gps.h"
+#include "tools/gps/zones.h"
 #include "tools/link/link.h"
-#include "tools/wardrive/wardrive.h"
 
 namespace mantis {
 
@@ -65,7 +64,7 @@ void utcNow(char* out, size_t n) {
     }
 }
 
-// The four position columns, "lat,lon,alt,sats". Empty with no fix; inside a Wardrive exclusion zone the
+// The four position columns, "lat,lon,alt,sats". Empty with no fix; inside a GPS exclusion zone the
 // position is left out and only the satellite count stays.
 void position(char* out, size_t n) {
     const nmea::Fix& f = gps::fix();
@@ -75,15 +74,10 @@ void position(char* out, size_t n) {
         snprintf(out, n, ",,,");
         return;
     }
-    for (int i = 0; i < wardrive::zoneCount(); ++i) {
-        double lat = 0, lon = 0;
-        float radius = 0;
-        wardrive::zoneAt(i, lat, lon, radius);
-        if (geo::withinRadius(f.lat, f.lon, lat, lon, radius)) {
-            g_inExclusion = true;
-            snprintf(out, n, ",,,%u", f.satellites);
-            return;
-        }
+    if (zones::inside(f.lat, f.lon) >= 0) {
+        g_inExclusion = true;
+        snprintf(out, n, ",,,%u", f.satellites);
+        return;
     }
     snprintf(out, n, "%.6f,%.6f,%d,%u", f.lat, f.lon, static_cast<int>(lroundf(f.altitude)), f.satellites);
     g_positioned = true;

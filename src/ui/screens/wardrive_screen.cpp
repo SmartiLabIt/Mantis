@@ -10,10 +10,12 @@
 
 #include "hal/hal.h"
 #include "tools/gps/gps.h"
+#include "tools/gps/zones.h"
 #include "tools/wardrive/wardrive.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
+#include "ui/zones_panel.h"
 
 namespace mantis::ui {
 
@@ -42,10 +44,19 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24 | hal::CapGps | hal::CapSdCard; }
     uint16_t order() const override { return 185; }
 
-    void enter() override { wardrive::start(); }
+    void enter() override {
+        zones_.close();
+        wardrive::start();
+    }
     void leave() override { wardrive::stop(); }
 
+    // Back closes the zones panel first, its keyboard before it (the scan goes on behind it).
+    bool back() override { return zones_.back(); }
+    bool subView() const override { return zones_.isOpen(); }
+    bool buttons(uint8_t fired) override { return zones_.buttons(fired); }
+
     bool update() override {
+        if (zones_.typing()) return false;  // the keyboard redraws on its own keys
         const uint32_t now = millis();
         if (now - lastDraw_ < 500) return false;
         lastDraw_ = now;
@@ -53,6 +64,10 @@ public:
     }
 
     void draw(Gfx& g, const Rect& a) override {
+        if (zones_.isOpen()) {
+            zones_.draw(g, a);
+            return;
+        }
         const int16_t x = static_cast<int16_t>(a.x + 12);
         int16_t y = static_cast<int16_t>(a.y + 10);
         const nmea::Fix& f = gps::fix();
@@ -125,23 +140,24 @@ public:
         y = static_cast<int16_t>(y + 24);
 
         char zc[24];
-        snprintf(zc, sizeof(zc), "%d active", wardrive::zoneCount());
+        snprintf(zc, sizeof(zc), "%d set", zones::count());
         row("Exclusion zones", zc);
 
-        // Field actions, all on-screen (this is an autonomous device - no console): mark a POI, add or
-        // clear an exclusion zone at the current position.
+        // Field actions, all on-screen (this is an autonomous device - no console): mark a POI here, and
+        // the exclusion zones (the GPS ones, shared with the other tools that log a position).
         draw::button(g, poiButton(a), "POI", f.valid);
-        draw::button(g, zoneButton(a), "Zone", f.valid);
-        draw::button(g, clearButton(a), "Clear", wardrive::zoneCount() > 0);
+        draw::button(g, zonesButton(a), "Zones");
 
         const bool showMsg = msgAt_ != 0 && millis() - msgAt_ < 2500;
+        g.setFont(theme::kFontSmall);  // the buttons leave the bold font set: the hint would not fit
         g.setTextColor(showMsg ? theme::kAccent : theme::kTextDim);
         g.setTextDatum(lgfx::textdatum_t::top_left);
-        draw::fitted(g, showMsg ? msg_ : "Leave this screen to stop and save.", x,
+        draw::fitted(g, showMsg ? msg_ : "Back stops and saves the log.", x,
                      static_cast<int16_t>(a.y + a.h - 20), static_cast<int16_t>(a.w - 24));
     }
 
     bool tap(int16_t tx, int16_t ty, const Rect& a) override {
+        if (zones_.isOpen()) return zones_.tap(tx, ty, a);
         const nmea::Fix& f = gps::fix();
         if (poiButton(a).contains(tx, ty)) {
             if (!f.valid) msg_ = "POI needs a fix";
@@ -149,16 +165,8 @@ public:
             msgAt_ = millis();
             return true;
         }
-        if (zoneButton(a).contains(tx, ty)) {
-            if (!f.valid) msg_ = "Zone needs a fix";
-            else msg_ = wardrive::addZone(f.lat, f.lon, 100.0f) ? "Zone added (100 m)" : "Zone list full";
-            msgAt_ = millis();
-            return true;
-        }
-        if (clearButton(a).contains(tx, ty)) {
-            wardrive::clearZones();
-            msg_ = "Zones cleared";
-            msgAt_ = millis();
+        if (zonesButton(a).contains(tx, ty)) {
+            zones_.open();
             return true;
         }
         return false;
@@ -167,17 +175,14 @@ public:
 private:
     Rect poiButton(const Rect& a) const {
         return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + a.h - 74),
-                static_cast<int16_t>(a.w / 3 - 10), 36};
+                static_cast<int16_t>((a.w - 22) / 2), 36};
     }
-    Rect zoneButton(const Rect& a) const {
-        return {static_cast<int16_t>(a.x + a.w / 3 + 2), static_cast<int16_t>(a.y + a.h - 74),
-                static_cast<int16_t>(a.w / 3 - 10), 36};
-    }
-    Rect clearButton(const Rect& a) const {
-        return {static_cast<int16_t>(a.x + 2 * a.w / 3 + 2), static_cast<int16_t>(a.y + a.h - 74),
-                static_cast<int16_t>(a.w / 3 - 10), 36};
+    Rect zonesButton(const Rect& a) const {
+        const int16_t w = static_cast<int16_t>((a.w - 22) / 2);
+        return {static_cast<int16_t>(a.x + 8 + w + 6), static_cast<int16_t>(a.y + a.h - 74), w, 36};
     }
 
+    ZonesPanel zones_;
     uint32_t lastDraw_ = 0;
     uint32_t msgAt_ = 0;
     const char* msg_ = "";

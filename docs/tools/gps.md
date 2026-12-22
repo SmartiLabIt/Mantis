@@ -1,9 +1,12 @@
 # gps - position and UTC time
 
 Reads a u-blox NEO-6M GPS module and shows the fix: position, altitude, speed, satellites in view and
-used, and UTC time. Needs the GPS module on a UART. Source: [`src/tools/gps/`](../../src/tools/gps/);
+used, and UTC time. It also keeps the [exclusion zones](#exclusion-zones) that the tools recording a
+position respect. Needs the GPS module on a UART. Source: [`src/tools/gps/`](../../src/tools/gps/)
+(the zones in `zones.cpp`, their panel in [`src/ui/zones_panel.cpp`](../../src/ui/zones_panel.cpp));
 the NMEA parsing is in [`lib/MantisCore/src/mantis_nmea`](../../lib/MantisCore/src/), with host tests
-([`test/test_nmea`](../../test/test_nmea/)).
+([`test/test_nmea`](../../test/test_nmea/)), and the zone geometry in
+[`mantis_geo`](../../lib/MantisCore/src/), with host tests ([`test/test_geo`](../../test/test_geo/)).
 
 ## How it works
 
@@ -27,6 +30,15 @@ for a while to charge the cell.
 | `gps time` | Sets the clock from the GPS (UTC; shown in your time zone) |
 | `gps sleep` | Puts the module into backup mode (lowest power) |
 | `gps wake` | Brings it back; it reacquires over the next seconds |
+| `gps raw` | Dumps the incoming bytes (NMEA, UBX or noise), to check the wiring and the speed |
+| `gps baud <n>` | Re-opens the UART at that speed |
+| `gps zone` | Lists the exclusion zones, with the distance from you when there is a fix |
+| `gps zone here [m] [name]` | Adds a zone centred on the current fix (default 100 m, 10-5000 m), with a name |
+| `gps zone name <n> <name>` | Names zone n (`""` takes the name away) |
+| `gps zone del <n>` | Deletes zone n |
+| `gps zone clear` | Deletes all zones |
+
+`gps zone here` needs a GPS fix, as on the screen; the others do not.
 
 ```
 mantis> gps
@@ -36,14 +48,46 @@ mantis> gps
   UTC 2026-12-08 18:30:09
 mantis> gps time
   clock set from GPS (UTC; shown in your time zone)
+mantis> gps zone here 150 Home
+  zone Home added here, 150 m
 ```
 
 ## Screen
 
 **GPS**, in **Modules → GPS**: the status (Searching / Fix), satellites in view with the best signal,
-satellites used in the fix, position, altitude, speed, HDOP and UTC time and date. With a fix, a **Set
-clock from GPS** button sets the real-time clock. The screen shows UTC by design; the status bar keeps
-your local time (the time zone is applied there).
+satellites used in the fix, position, altitude, speed, HDOP and UTC time and date. The screen shows UTC
+by design; the status bar keeps your local time (the time zone is applied there). Two buttons:
+
+- **Set clock** (with a fix) sets the real-time clock from the GPS;
+- **Zones** opens the exclusion zones (below).
+
+## Exclusion zones
+
+A zone is a centre, a radius and a name ("Home", "Office"), kept on the device across restarts (up to
+4). Inside any zone the tools that record a position leave it out, for privacy around places like home:
+[Wardrive](wardrive.md) logs no access point there, and the [LoRa Logger](lora.md#logger) writes its rows
+without a position.
+
+The **Zones** panel says whether you are inside a zone (*Inside: Home*) and lists them by name, each
+with its radius and its distance from you (never the coordinates, so a screenshot does not show where
+they are). A tap on a zone selects it (a second tap lets it go). Its buttons:
+
+| Button | What it does |
+|--------|--------------|
+| **Add here** | Asks a name on the on-screen keyboard, then adds a zone of 100 m around the position where the button was tapped (a fix lost while typing does not matter) |
+| **Delete** | Deletes the selected zone, or, with none selected, the zone you are in |
+| **Rename** | Gives the selected zone (or the one you are in) a new name |
+| **Delete all** | Deletes every zone; asks for a second tap within 3 seconds |
+
+A new zone is centred where you are, so **Add here** needs a GPS fix: without one it is off, and a tap
+on it says so. Renaming and deleting do not need a fix, so a fix that comes and goes never leaves a zone
+stuck. A zone without a name (one set before names existed, or left empty) is shown as *Zone 1*,
+*Zone 2*.
+
+The same panel opens from the Wardrive screen (**Zones**) and from the Logger screen (the **Exclusion
+zones** row). On the console: `gps zone`. The zones are stored in the `wardrive` NVS namespace, where
+the Wardrive tool kept them before they moved here, so zones set earlier are kept (the names in a key
+of their own).
 
 ## Power save
 

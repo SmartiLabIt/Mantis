@@ -15,6 +15,7 @@
 #include "core/log.h"
 #include "core/tool.h"
 #include "hal/hal.h"
+#include "zones.h"
 
 namespace mantis {
 
@@ -148,9 +149,85 @@ int rawSample(uint8_t* buf, int cap, uint32_t ms) {
 
 namespace {
 
+// `gps zone [here [m] [name] | name <n> <name> | del <n> | clear]`: list the exclusion zones, add one
+// centred here, name one, remove one, remove all. As on the screen, adding needs a GPS fix (a zone is
+// centred where you are); the rest does not.
+void cmdZone(int argc, const char* const argv[], Output& out) {
+    const nmea::Fix& f = gps::fix();
+    const bool fixed = gps::receiving() && f.valid;
+    const char* sub = argc >= 3 ? argv[2] : "";
+    char nm[zones::kNameMax + 1];
+    if (equalsIgnoreCase(sub, "here")) {
+        if (!fixed) {
+            out.println("  no GPS fix: a zone is added only with a fix");
+            return;
+        }
+        // An optional radius, then an optional name: "here", "here 150", "here Home", "here 150 Home".
+        int k = 3;
+        float r = zones::kDefaultRadius;
+        if (argc > k && argv[k][0] >= '0' && argv[k][0] <= '9') r = static_cast<float>(atof(argv[k++]));
+        if (r < 10.0f || r > 5000.0f) {
+            out.println("  radius: 10-5000 m");
+            return;
+        }
+        if (!zones::add(f.lat, f.lon, r, argc > k ? argv[k] : "")) {
+            out.printf("  the zone list is full (%d)\r\n", zones::kMax);
+            return;
+        }
+        zones::name(zones::count() - 1, nm, sizeof(nm));
+        out.printf("  zone %s added here, %d m\r\n", nm, static_cast<int>(r));
+        return;
+    }
+    const int sel = argc >= 4 ? atoi(argv[3]) : 0;
+    if ((equalsIgnoreCase(sub, "del") || equalsIgnoreCase(sub, "name")) && (sel < 1 || sel > zones::count())) {
+        out.println("  no such zone (see gps zone)");
+        return;
+    }
+    if (equalsIgnoreCase(sub, "name")) {
+        if (argc < 5) {
+            out.println("  usage: gps zone name <n> <name>");
+            return;
+        }
+        zones::rename(sel - 1, argv[4]);
+        zones::name(sel - 1, nm, sizeof(nm));
+        out.printf("  zone %d is now %s\r\n", sel, nm);
+        return;
+    }
+    if (equalsIgnoreCase(sub, "del")) {
+        zones::name(sel - 1, nm, sizeof(nm));
+        zones::remove(sel - 1);
+        out.printf("  zone %s removed\r\n", nm);
+        return;
+    }
+    if (equalsIgnoreCase(sub, "clear")) {
+        zones::clear();
+        out.println("  all zones removed");
+        return;
+    }
+    const int n = zones::count();
+    out.printf("  %d exclusion zone(s), up to %d\r\n", n, zones::kMax);
+    const int here = fixed ? zones::inside(f.lat, f.lon) : -1;
+    for (int i = 0; i < n; ++i) {
+        double la = 0, lo = 0;
+        float r = 0;
+        zones::at(i, la, lo, r);
+        zones::name(i, nm, sizeof(nm));
+        out.printf("   %d: %-15s %.6f, %.6f  r=%d m", i + 1, nm, la, lo, static_cast<int>(r));
+        if (fixed)
+            out.printf("  %d m away%s", static_cast<int>(zones::distanceTo(i, f.lat, f.lon)),
+                       i == here ? "  (you are here)" : "");
+        out.println("");
+    }
+    out.println("  gps zone here [m] [name] (needs a GPS fix) | name <n> <name> | del <n> | clear");
+}
+
 void cmdGps(int argc, const char* const argv[], Output& out, void*) {
     if (!gps::begun()) {
         out.println("  GPS pins are not assigned on this board");
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "zone")) {
+        cmdZone(argc, argv, out);
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "time")) {
@@ -227,9 +304,10 @@ public:
 
     void begin(CommandTable& commands) override {
         gps::begin();
-        commands.add({"gps", "[time|sleep|wake|raw|baud <n>]",
+        commands.add({"gps", "[time|sleep|wake|raw|baud <n>|zone [here [m] [name]|name <n> <name>|del <n>|clear]]",
                       "Show the GPS fix; 'time' sets the clock; 'sleep'/'wake' power-save; 'raw' dumps "
-                      "incoming bytes; 'baud <n>' re-opens the UART at <n>",
+                      "incoming bytes; 'baud <n>' re-opens the UART at <n>; 'zone' lists or changes the "
+                      "exclusion zones",
                       cmdGps, this});
     }
     void loop() override { gps::poll(); }

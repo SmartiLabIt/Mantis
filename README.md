@@ -210,7 +210,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | Sub-GHz (CC1101, 433 MHz, on the C5): capture, scan and replay your own fixed-code remotes | [Read/Replay, Frequency scan, Saved signals](docs/tools/subghz.md) |
 | LoRa (SX1262, 868 MHz, on the C5): a Monitor that shows the activity and finds which spreading factor a transmission uses, a Sniffer that reads the packets and records them to the SD card, and a Logger that records the activity with the GPS position to a CSV; messaging and mesh interop (Meshtastic, MeshCore, Reticulum) planned | [Monitor, Sniffer, Logger](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
-| GPS (NEO-6M): position and UTC time; wardriving to a WiGLE CSV, with exclusion zones and points of interest; the position of the LoRa Logger's rows | Available |
+| GPS (NEO-6M): position and UTC time; exclusion zones where the tools log no position; wardriving to a WiGLE CSV, with points of interest; the position of the LoRa Logger's rows | Available |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |
 
 </details>

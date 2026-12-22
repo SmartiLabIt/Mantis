@@ -1,7 +1,7 @@
-// Mantis - small geo helpers for wardriving: distance between two positions and circular zones.
+// Mantis - small geo helpers: distance between two positions and circular zones.
 //
-// Pure C++, no hardware. Used by the wardriving tool for exclusion zones (a centre and a radius):
-// inside one, access points are not logged (privacy, e.g. around your home). The distance is an
+// Pure C++, no hardware. Used by the GPS exclusion zones (a centre and a radius, tools/gps/zones):
+// inside one, the tools that log a position leave it out (privacy, e.g. around your home). The distance is an
 // equirectangular approximation, accurate to a fraction of a percent over the few-kilometre ranges a
 // zone uses. Host tests: test/test_geo.
 //

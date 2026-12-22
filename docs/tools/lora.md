@@ -138,9 +138,12 @@ The wardriving model applied to the 868 MHz band: walk or drive with it, then pu
 see where a network is heard and how strongly. While the screen is open the receive runs, so the levels
 show before logging starts. The screen shows the frequency, **REC** with the time logged (or *ready*), a
 small level bar, the settings line, the RSSI / floor / busy line, what the receive finds (in Auto, the SFs
-in use and the readable ones; on a fixed SF, the packet count and the last RSSI), the GPS state, and while
-logging the row counts and the name of the file, with its folder, to find it on the card afterwards. Stop
-shows the saved name for a few seconds.
+in use and the readable ones; on a fixed SF, the packet count and the last RSSI), the GPS state (fix, or
+why the rows get no position: no GPS, no fix, inside an exclusion zone), an **Exclusion zones** row with
+the number set, and while logging the row counts and the name of the file, with its folder, to find it on
+the card afterwards. Stop shows the saved name for a few seconds. A tap on the **Exclusion zones** row
+opens the GPS [exclusion zones](gps.md#exclusion-zones) panel (also while logging: a change counts from
+the next row); Back returns to the Logger.
 
 | Button | What it does |
 |--------|--------------|
@@ -168,8 +171,8 @@ utc,latitude,longitude,altitude_m,satellites,type,freq_mhz,sf,sync,rssi_dbm,floo
 - **Time**: UTC, from the GPS when it has the date and time, else from the device clock (set its time
   zone and its time from the GPS once, on the Clock and GPS screens, so the two agree).
 - **Position**: latitude, longitude, altitude and satellites with a GPS fix; empty without one - the
-  radio record is kept anyway, so the Logger also works indoors. Inside a
-  [Wardrive exclusion zone](wardrive.md) the position is left out (only the satellite count stays).
+  radio record is kept anyway, so the Logger also works indoors. Inside a GPS
+  [exclusion zone](gps.md#exclusion-zones) the position is left out (only the satellite count stays).
 
 ## Planned tools
 

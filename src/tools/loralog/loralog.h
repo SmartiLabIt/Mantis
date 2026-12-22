@@ -7,8 +7,8 @@
 //  - an "activity" row every 2 s: RSSI now / floor / peak, busy %, and in Auto mode the SFs in use and
 //    the readable ones;
 //  - a "packet" row for every packet received on a fixed SF, with its whole payload.
-// Each row carries the UTC time and the position (empty with no GPS fix, and left out inside the
-// Wardrive exclusion zones). While it logs, the device does not stand by. Receive only.
+// Each row carries the UTC time and the position (empty with no GPS fix, and left out inside the GPS
+// exclusion zones, tools/gps/zones.h). While it logs, the device does not stand by. Receive only.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -31,6 +31,6 @@ uint32_t activityRows();
 uint32_t packetRows();
 uint32_t elapsedS();   // seconds since start
 bool positioned();     // the last row carried a position (a GPS fix outside the exclusion zones)
-bool inExclusion();    // the last fix was inside a Wardrive exclusion zone: the position is left out
+bool inExclusion();    // the last fix was inside a GPS exclusion zone: the position is left out
 
 }  // namespace mantis::loralog
