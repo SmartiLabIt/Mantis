@@ -79,7 +79,9 @@ bool equalsIgnoreCase(const char* a, const char* b) {
 }
 
 bool CommandTable::add(const Command& cmd) {
-    if (count_ >= kMaxCommands || cmd.name == nullptr || cmd.name[0] == '\0' || cmd.fn == nullptr) {
+    if (cmd.name == nullptr || cmd.name[0] == '\0' || cmd.fn == nullptr) return false;
+    if (count_ >= kMaxCommands) {
+        ++dropped_;
         return false;
     }
     if (find(cmd.name) != nullptr) return false;

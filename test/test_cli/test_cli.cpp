@@ -127,6 +127,7 @@ void test_table_add_stops_when_full() {
         TEST_ASSERT_EQUAL(i < CommandTable::kMaxCommands, ok);
     }
     TEST_ASSERT_EQUAL_INT(CommandTable::kMaxCommands, t.count());
+    TEST_ASSERT_EQUAL_INT(1, t.dropped());  // the one that did not fit is counted, not lost silently
 }
 
 void test_dispatch_runs_command_case_insensitive() {

@@ -44,13 +44,16 @@ enum class DispatchResult : uint8_t { Ok, Empty, Unknown, BadQuotes, TooManyWord
 
 class CommandTable {
 public:
-    static constexpr int kMaxCommands = 64;
+    // Every command of every tool must fit: one that does not is not added. The S3 registers about 70,
+    // so 64 dropped the last ones (the display commands) without a word; dropped() reports it.
+    static constexpr int kMaxCommands = 96;
     static constexpr int kMaxWords = 12;
 
     // False if the table is full, the name is empty or already taken.
     bool add(const Command& cmd);
     const Command* find(const char* name) const;
     int count() const { return count_; }
+    int dropped() const { return dropped_; }  // commands refused because the table was full
     const Command& at(int i) const { return cmds_[i]; }
 
     // Runs one line; the line is modified in place.
@@ -62,6 +65,7 @@ public:
 private:
     Command cmds_[kMaxCommands] {};
     int count_ = 0;
+    int dropped_ = 0;
 };
 
 // Collects typed characters into a line. Accepts CR, LF or CRLF as the end of a line,

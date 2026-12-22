@@ -18,15 +18,28 @@ Screen** table(int** countOut) {
     return entries;
 }
 
+// Screens refused because the table was full. add() runs from static constructors, before the log
+// works, so the UI reports this count at start.
+int& droppedCount() {
+    static int d = 0;
+    return d;
+}
+
 }  // namespace
 
 bool add(Screen* screen) {
     int* n;
     Screen** e = table(&n);
-    if (*n >= kMaxScreens || screen == nullptr) return false;
+    if (screen == nullptr) return false;
+    if (*n >= kMaxScreens) {
+        ++droppedCount();
+        return false;
+    }
     e[(*n)++] = screen;
     return true;
 }
+
+int dropped() { return droppedCount(); }
 
 int count() {
     int* n;

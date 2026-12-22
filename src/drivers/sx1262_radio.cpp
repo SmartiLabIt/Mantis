@@ -209,6 +209,16 @@ void setRx(uint32_t timeout24) {
     command(kCmdSetRx, params, 3);
 }
 
+void setCadParams(uint8_t symbols, uint8_t detPeak, uint8_t detMin, uint8_t exitMode, uint32_t timeout24) {
+    const uint8_t p[7] = {symbols, detPeak, detMin, exitMode,
+                          static_cast<uint8_t>((timeout24 >> 16) & 0xFF),
+                          static_cast<uint8_t>((timeout24 >> 8) & 0xFF),
+                          static_cast<uint8_t>(timeout24 & 0xFF)};
+    command(kCmdSetCadParams, p, 7);
+}
+
+void setCad() { command(kCmdSetCad, nullptr, 0); }
+
 int rssiInstDbm() {
     if (!g_busUp || g_spi == nullptr) return 0;
     waitBusy(20);

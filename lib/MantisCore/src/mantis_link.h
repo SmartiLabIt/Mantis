@@ -143,7 +143,7 @@ struct SubghzStatus {
 // ordered uint32 -> int8 -> uint8 so the layout has no padding and matches on both boards (same toolchain).
 struct LoraStatus {
     uint32_t freqHz;      // the frequency being received
-    int8_t rssiNow;       // current instantaneous RSSI, dBm
+    int8_t rssiNow;       // current instantaneous RSSI, dBm; 0 = no reading yet (just started; a real one is < 0)
     int8_t rssiFloor;     // rolling minimum over the window (the noise floor), dBm
     int8_t rssiPeak;      // rolling maximum over the window (peak activity), dBm
     int8_t sfRssi[6];     // Auto: RSSI last seen at SF 7..12 (0 = never seen on this frequency)

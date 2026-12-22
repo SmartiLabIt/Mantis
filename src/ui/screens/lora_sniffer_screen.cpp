@@ -134,7 +134,7 @@ public:
         const bool haveStatus = c5::loraStatusMs() != 0;
         int16_t y = static_cast<int16_t>(a.y + 26);
         g.drawRoundRect(rrx - 90, y, 90, 7, 2, theme::kSeparator);
-        if (haveStatus && s.present) {
+        if (haveStatus && s.present && s.rssiNow < 0) {  // 0 = receive just started, no reading yet
             int pct = s.rssiNow + 130;
             if (pct < 0) pct = 0;
             if (pct > 100) pct = 100;
@@ -148,14 +148,19 @@ public:
         g.drawFastHLine(x, y, bw, theme::kSeparator);
         y = static_cast<int16_t>(y + 5);
         g.setTextDatum(lgfx::textdatum_t::top_left);
+        // One line that must fit the width (it used to run off the edge): drawn with fitted(), which cuts it
+        // with "..." if needed - a long capture label in the message included. The footer already shows SF
+        // and sync, so once packets are listed the line becomes the hint.
         if (message_[0] != '\0') {
             g.setTextColor(theme::kAccent);
-            g.drawString(message_, x, y);
+            draw::fitted(g, message_, x, y, bw);
         } else {
             g.setTextColor(theme::kTextDim);
-            snprintf(buf, sizeof(buf), "SF%u  BW125  sync %s  -  tap a packet", kSfs[sfIdx_],
-                     kSyncOpts[syncIdx_].name);
-            g.drawString(buf, x, y);
+            if (c5::loraRecentCount() > 0)
+                snprintf(buf, sizeof(buf), "Tap a packet to open it");
+            else
+                snprintf(buf, sizeof(buf), "SF%u  BW125  sync %s", kSfs[sfIdx_], kSyncOpts[syncIdx_].name);
+            draw::fitted(g, buf, x, y, bw);
         }
         listY_ = static_cast<int16_t>(y + 17);
 
@@ -237,6 +242,7 @@ public:
         if (detail_) { detail_ = false; return true; }
         return false;
     }
+    bool subView() const override { return naming_ || detail_; }  // Back returns to the list here
 
 private:
     void start() {
@@ -307,14 +313,17 @@ private:
         g.drawFastHLine(x, y, bw, theme::kSeparator);
         y = static_cast<int16_t>(y + 8);
         g.setTextColor(theme::kText);
-        // Full payload as hex, 16 bytes a line (the master keeps up to sizeof(data); the SD log has it all).
+        // Payload as hex, 8 bytes a line (the master keeps up to sizeof(data); the SD log has it all). 8 is
+        // what fits the 240 px width; 16 a line overran both the screen and the line buffer (48 chars in 40:
+        // past the 13th byte snprintf was handed a wrapped size and wrote beyond the buffer, on the stack).
         uint8_t shown = frozen_.len;
         if (shown > sizeof(frozen_.data)) shown = sizeof(frozen_.data);
-        char line[40];
-        for (uint8_t off = 0; off < shown; off += 16) {
-            int k = 0;
-            for (uint8_t b = off; b < off + 16 && b < shown; ++b)
-                k += snprintf(line + k, sizeof(line) - static_cast<size_t>(k), "%02X ", frozen_.data[b]);
+        constexpr uint8_t kPerLine = 8;
+        char line[kPerLine * 3 + 1];  // "XX " per byte + the terminator
+        for (uint8_t off = 0; off < shown; off += kPerLine) {
+            size_t k = 0;
+            for (uint8_t b = off; b < off + kPerLine && b < shown; ++b)
+                k += static_cast<size_t>(snprintf(line + k, sizeof(line) - k, "%02X ", frozen_.data[b]));
             g.drawString(line, x, y);
             y = static_cast<int16_t>(y + 16);
         }

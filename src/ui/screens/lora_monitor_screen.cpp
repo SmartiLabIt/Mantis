@@ -64,7 +64,7 @@ public:
         if (ms != shownMs_) {
             shownMs_ = ms;
             const link::LoraStatus& s = c5::loraStatus();
-            if (s.running) {
+            if (s.running && s.rssiNow < 0) {  // 0 = no reading yet: plotting it drew a false full-height spike
                 hist_[histHead_] = s.rssiNow;
                 histHead_ = (histHead_ + 1) % kHist;
                 if (histN_ < kHist) ++histN_;
@@ -85,6 +85,7 @@ public:
         const int16_t bw = static_cast<int16_t>(a.w - 2 * (x - a.x));
         const link::LoraStatus& s = c5::loraStatus();
         const bool haveData = c5::loraStatusMs() != 0;
+        const bool haveRssi = haveData && s.present && s.rssiNow < 0;  // 0 = receive just started, no reading
         char buf[56];
 
         // Band label + big frequency.
@@ -108,7 +109,7 @@ public:
         } else if (!s.present) {
             g.setTextColor(theme::kError);
             g.drawString("no SX1262", rrx, static_cast<int16_t>(a.y + 24));
-        } else {
+        } else if (haveRssi) {
             g.setTextColor(theme::kText);
             snprintf(buf, sizeof(buf), "%d dBm", s.rssiNow);
             g.drawString(buf, rrx, static_cast<int16_t>(a.y + 24));
@@ -117,7 +118,7 @@ public:
         // Live RSSI bar (-130..-30 dBm), with the current level filled.
         int16_t y = static_cast<int16_t>(a.y + 48);
         g.drawRoundRect(x, y, bw, 10, 3, theme::kSeparator);
-        if (haveData && s.present) {
+        if (haveRssi) {
             int pct = s.rssiNow + 130;  // -130..-30 dBm -> 0..100
             if (pct < 0) pct = 0;
             if (pct > 100) pct = 100;
@@ -132,11 +133,11 @@ public:
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::top_left);
         g.setTextColor(theme::kTextDim);
-        if (haveData && s.present) {
+        if (haveRssi) {
             snprintf(buf, sizeof(buf), "floor %d peak %d busy %u%%", s.rssiFloor, s.rssiPeak, s.busyPct);
             g.drawString(buf, x, y);
         } else {
-            g.drawString(haveData ? "radio not answering" : "starting...", x, y);
+            g.drawString(haveData && !s.present ? "radio not answering" : "starting...", x, y);
         }
 
         // Activity sparkline: the recent RSSI history scaled so a quiet channel stays flat.

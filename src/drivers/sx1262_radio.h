@@ -42,12 +42,24 @@ constexpr uint8_t kCmdSetPacketParams     = 0x8C;
 constexpr uint8_t kCmdSetBufferBaseAddress = 0x8F;
 constexpr uint8_t kCmdGetRxBufferStatus   = 0x13;
 constexpr uint8_t kCmdReadBuffer          = 0x1E;
+constexpr uint8_t kCmdSetCadParams        = 0x88;
+constexpr uint8_t kCmdSetCad              = 0xC5;
 
 constexpr uint16_t kIrqRxDone           = 0x0002;  // a packet was demodulated
 constexpr uint16_t kIrqPreambleDetected = 0x0004;  // a LoRa preamble was seen (independent of the sync word)
 constexpr uint16_t kIrqHeaderValid      = 0x0010;  // a LoRa explicit header decoded
 constexpr uint16_t kIrqHeaderErr        = 0x0020;  // LoRa header could not be decoded
 constexpr uint16_t kIrqCrcErr           = 0x0040;  // the received packet failed its CRC
+constexpr uint16_t kIrqCadDone          = 0x0080;  // a channel-activity detection finished
+constexpr uint16_t kIrqCadDetected      = 0x0100;  // ...and found LoRa symbols at the configured SF
+constexpr uint16_t kIrqTimeout          = 0x0200;  // an RX with a timeout ended without a packet
+
+// SetCadParams: how many symbols the detector correlates, and where the chip goes after it. CAD looks
+// for LoRa chirps at one SF (preamble or payload, whatever the sync word), so it tells which SF is in use.
+constexpr uint8_t kCadSymbols2 = 0x01;
+constexpr uint8_t kCadSymbols4 = 0x02;
+constexpr uint8_t kCadSymbols8 = 0x03;
+constexpr uint8_t kCadExitStandby = 0x00;  // CAD_ONLY: back to STDBY_RC when done
 
 constexpr uint8_t kPacketTypeLora = 0x01;  // SetPacketType: GFSK 0x00, LoRa 0x01
 
@@ -128,6 +140,12 @@ void setPacketParamsLora(uint16_t preamble, uint8_t explicitHeader, uint8_t payl
                          uint8_t invertIq);
 void setSyncWordLora(uint8_t sw);
 uint8_t readRxPacket(uint8_t* buf, uint8_t maxLen);  // reads the last received LoRa payload; returns len
+
+// Channel-activity detection at the SF set by setModulationParamsLora: setCadParams once, then setCad()
+// starts one detection; CadDone (and CadDetected if LoRa symbols were found) come back in the IRQ status.
+// detPeak/detMin are the correlation thresholds (Semtech AN1200.48); timeout24 is used only by CAD_RX.
+void setCadParams(uint8_t symbols, uint8_t detPeak, uint8_t detMin, uint8_t exitMode, uint32_t timeout24);
+void setCad();
 
 uint8_t lastStatus();                // the status byte read during the last present() probe
 void lastReadback(uint8_t out[2]);   // the two bytes read back during the last present() probe

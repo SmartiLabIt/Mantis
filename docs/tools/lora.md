@@ -26,12 +26,18 @@ RSSI measures **energy**, so it reacts to any transmitter in the receiver's band
 modulation. Reading LoRa packets needs more: the receiver has to match the transmitter's **spreading
 factor** (SF) and **sync word**, not only its frequency. The two screens split that work:
 
-- **SF sweep** (Monitor). The receiver steps through SF7 to SF12, staying longer on the slow factors
-  (about 120 ms for SF7-SF9, up to about 520 ms for SF12, because their preambles last longer). A LoRa
-  preamble can be detected without knowing the sync word, so at each SF the sweep notes whether a
-  preamble was heard with the RSSI at least 10 dB above the floor (a signal is there), and whether a
-  whole packet also decoded with the sync word 0x12 (readable). A mark clears after about 4 seconds
-  with nothing heard at that SF.
+- **SF sweep** (Monitor). The receiver listens at SF7 to SF12 in turn, with the sync word 0x12,
+  staying longer on the slow factors (about 120 ms for SF7-SF9, up to about 520 ms for SF12, because
+  their preambles last longer). What it hears at an SF decides the mark:
+  - a **header**: a packet of this SF and sync word is coming in. The sweep waits for its end instead
+    of moving on, and marks the SF **readable** if the CRC checks out (in use, if it does not);
+  - a **preamble and no header** within about 24 symbols: a packet of another network (another sync
+    word) - or a false trigger, since a strong signal at one SF can set the preamble detector at
+    another. A channel-activity detection (CAD) at this SF tells which: it correlates the chirps of
+    that SF only, whatever the sync word. The SF is marked **in use** only if the CAD confirms.
+
+  After activity at an SF the sweep stays on it for 2 seconds, to catch the packets that follow. A
+  mark clears after about 4 seconds with nothing heard at that SF.
 - **Fixed SF** (Sniffer). The receiver stays on one SF and one sync word and captures every packet:
   RSSI, SNR, length, payload and whether the CRC checks out.
 
@@ -52,7 +58,7 @@ the plain `lora` on the C5's own console.
 | `lora osc [mV]` | Brings the oscillator up through the TCXO at the given voltage and reports whether the crystal oscillator locks (default 1800 mV) |
 | `lora rssi [MHz]` | Receives at a frequency (default 868) and reports the RSSI and whether the PLL locked - the receive-path bench test |
 | `lora rx [MHz] [SF]` | Runs the receive mode for about 5 seconds at a frequency and SF (default 868.3 MHz, SF7) and prints the energy figures and the packets counted |
-| `lora scan [MHz] [secs]` | Runs the Monitor's SF sweep (default 868.3 MHz, 20 s, at most 40) and lists each SF where a signal was heard, and whether it decoded with sync 0x12 |
+| `lora scan [MHz] [secs]` | Runs the Monitor's SF sweep (default 868.3 MHz, 20 s, at most 40) and lists, per SF, the preambles heard, those confirmed by a CAD, the headers and the packets decoded with sync 0x12 |
 | `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF 5-12, BW 62.5 / 125 / 250 / 500 kHz, sync 0x12) for up to 20 s and prints each one - the bench form of the Sniffer, and the way to try another bandwidth |
 | `lora pins` | Checks for solder/wire bridges between the LoRa and shared-bus pins (IO1/8/9/27/28) |
 
@@ -62,7 +68,20 @@ mantis> lora probe
   -> SX1262 responds: SPI and power are solid
 mantis> lora rx 868.3 7
   868.300 MHz SF7: RSSI now -110, floor -112, peak -110 dBm, busy 0%, packets 0
+mantis> lora scan 869.525 40
+  scanning 869.525 MHz for 40 s (listen per SF; decode tries sync 0x12; CAD checks)...
+  SF7 : preamble  75  CAD-ok  69  header   4  decoded   4   DECODED (sync 0x12)
+  SF8 : preamble   0  CAD-ok   0  header   0  decoded   0   -
+  SF9 : preamble   3  CAD-ok   0  header   0  decoded   0   -
+  SF10: preamble   2  CAD-ok   0  header   0  decoded   0   -
+  SF11: preamble   3  CAD-ok   0  header   0  decoded   0   -
+  SF12: preamble   0  CAD-ok   0  header   0  decoded   0   -
+  1 SF(s) with a signal at 869.525 MHz
 ```
+
+In that run one network was on the air at SF7: most of its packets use another sync word (preambles
+confirmed by the CAD), a few use 0x12 and decode. The preambles at SF9-SF11 were false triggers from
+that strong SF7 signal, and the CAD rejected them.
 
 ## Screen
 
@@ -80,7 +99,7 @@ bar (-130 to -30 dBm), the floor / peak / busy line, a recent-activity sparkline
 | Cell | Meaning |
 |------|---------|
 | Green | Packets at this SF decode with sync 0x12: open the Sniffer on this SF |
-| Amber | A LoRa signal is there, but it does not decode with sync 0x12 (another network code) |
+| Amber | LoRa is in use at this SF, but it does not decode with sync 0x12 (another network code, or a damaged packet) |
 | Outline only | Nothing heard at this SF in the last few seconds |
 
 The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525 (a

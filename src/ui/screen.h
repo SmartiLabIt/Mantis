@@ -64,6 +64,9 @@ public:
     // the screen. Return false to let the UI leave the screen to the menu. Default: leave. Lets a
     // screen with internal levels unwind one at a time instead of jumping straight to the menu.
     virtual bool back() { return false; }
+    // True while the screen shows one of its internal levels (a detail view, a keyboard), where back()
+    // unwinds inside the screen: the footer then says "back", not "return to menu".
+    virtual bool subView() const { return false; }
 
     // True to go back to the menu (a screen that does one thing and ends).
     virtual bool finished() const { return false; }
@@ -73,6 +76,7 @@ namespace screens {
 bool add(Screen* screen);
 int count();
 Screen* at(int index);
+int dropped();  // screens refused because the registry was full (kMaxScreens)
 }  // namespace screens
 
 }  // namespace mantis::ui

@@ -58,17 +58,39 @@ int g_pktRssi = 0, g_pktSnr = 0;
 bool g_pktCrcOk = true;
 uint32_t g_pktCount = 0, g_pktSeq = 0;
 
-// SF discovery (Auto): park on g_freqHz and sweep the SFs, flagging each where a LoRa signal is present
-// (preamble, independent of the sync word) and whether it also decodes with the chosen sync word.
-int g_scanSfIdx = 0;          // which SF (index into kScanSfs) we are listening on now
-bool g_scanArmed = false;
-uint32_t g_scanStepMs = 0;
-uint32_t g_scanSfSeenMs[kScanNSf];  // millis of the last signal (preamble, above the floor) at kScanSfs[i]
+// SF discovery (Auto): park on g_freqHz and listen at each SF in turn, with the sync word.
+//  - A header decodes: a packet of this SF and sync word is coming - wait for its end, it is not cut in
+//    half (the sweep used to move on after a fixed dwell, so a 92 ms SF7 packet almost never completed).
+//    A good CRC = readable (green); a header or CRC error = in use here (amber).
+//  - A preamble and no header within ~24 symbols: another network's packet (another sync word) - or a
+//    false trigger, as PreambleDetected also fires at the wrong SF under a strong signal (that lit SF9, 11
+//    and 12 while only SF7 was on the air). A channel-activity detection (CAD) at this SF tells which: it
+//    correlates LoRa chirps of this SF only, whatever the sync word. Amber only if it confirms.
+//  - Activity found at an SF: stay on it for kFocusMs to catch the next packets, then go on.
+enum class Step : uint8_t { Listen, WaitHeader, Hold, Cad };
+int g_scanSfIdx = 0;          // which SF (index into kScanSfs) we are on now
+bool g_scanArmed = false;     // the radio is set up for the current SF
+Step g_step = Step::Listen;
+uint32_t g_scanStepMs = 0;    // when listening at this SF began
+uint32_t g_phaseMs = 0;       // when the current WaitHeader / Hold / Cad phase began
+int g_focusIdx = -1;          // the SF the sweep stays on after finding activity there, until g_focusUntil
+uint32_t g_focusUntil = 0;
+uint32_t g_scanSfSeenMs[kScanNSf];  // millis of the last signal at kScanSfs[i] (a header, or a CAD)
 uint32_t g_scanSfDecMs[kScanNSf];   // millis of the last decode with the sync word at kScanSfs[i]
 int8_t g_scanSfRssi[kScanNSf];      // RSSI last seen there
+uint32_t g_scanSfPreN[kScanNSf];    // since start, per SF (console `lora scan`): preambles heard ...
+uint32_t g_scanSfCadN[kScanNSf];    // ... of those, confirmed by a CAD (another network) ...
+uint32_t g_scanSfHdrN[kScanNSf];    // ... headers with the sync word ...
+uint32_t g_scanSfDecN[kScanNSf];    // ... and packets decoded with a good CRC
 uint8_t g_curSf = 0;
+bool g_rxOn = false;          // the radio is receiving: RSSI reads are valid only then, not during a CAD
 constexpr uint32_t kScanDecayMs = 4000;  // a cell clears if nothing is seen there for this long, so the
                                          // grid shows the current state and stray detections do not linger
+constexpr uint32_t kFocusMs = 2000;      // after activity at an SF, stay on it this long
+constexpr uint32_t kCadMaxMs = 600;      // an 8-symbol CAD lasts 8 ms (SF7) to 262 ms (SF12)
+
+uint32_t symbolsMs(uint8_t sf, uint32_t n) { return (n << sf) / 125u; }  // n LoRa symbols at 125 kHz, ms
+uint32_t dwellMs(uint8_t sf) { return sf <= 9 ? 120u : (sf == 10 ? 220u : (sf == 11 ? 340u : 520u)); }
 
 // Image-calibration band bytes (datasheet), by frequency; default the 863-870 MHz band.
 void imageBytes(uint32_t hz, uint8_t& f1, uint8_t& f2) {
@@ -108,6 +130,7 @@ void resetEnergy() {
 }
 
 void sampleEnergy() {
+    if (!g_rxOn) return;  // during a CAD the chip is not receiving: its RSSI is not a reading
     const uint32_t now = millis();
     if (now - g_lastSampleMs < 120) return;  // ~8 samples a second; non-blocking
     g_lastSampleMs = now;
@@ -139,7 +162,62 @@ void stopRadio() {
     const uint8_t rc = sx::kStandbyRc;
     sx::command(sx::kCmdSetStandby, &rc, 1);  // low-power standby
     sx::release(&onYield);                    // free the shared bus
+    g_rxOn = false;
     g_mode = Mode::Off;
+}
+
+// ---- Auto sweep steps (see the state above) ----
+
+void listenAt(uint8_t sf) {  // continuous receive at this SF, with the sync word
+    const uint8_t rc = sx::kStandbyRc;
+    sx::command(sx::kCmdSetStandby, &rc, 1);
+    sx::setModulationParamsLora(sf, g_bw, sx::kLoraCr45, sf >= 11 ? 1 : 0);
+    sx::setPacketParamsLora(8, 1, 255, 1, 0);
+    sx::setSyncWordLora(g_sync);
+    sx::setDioIrqParams(sx::kIrqPreambleDetected | sx::kIrqHeaderValid | sx::kIrqHeaderErr | sx::kIrqRxDone |
+                            sx::kIrqCrcErr,
+                        0, 0, 0);
+    sx::clearIrqStatus(0xFFFF);
+    sx::setRx(0xFFFFFF);
+    g_rxOn = true;
+}
+
+void cadAt(uint8_t sf) {  // one channel-activity detection at this SF (the modulation is already set)
+    g_rxOn = false;
+    const uint8_t rc = sx::kStandbyRc;
+    sx::command(sx::kCmdSetStandby, &rc, 1);
+    sx::setDioIrqParams(sx::kIrqCadDone | sx::kIrqCadDetected, 0, 0, 0);
+    // 8 symbols, detPeak SF+13, detMin 10: the settings RadioLib uses, from Semtech AN1200.48.
+    sx::setCadParams(sx::kCadSymbols8, static_cast<uint8_t>(sf + 13), 10, sx::kCadExitStandby, 0);
+    sx::clearIrqStatus(0xFFFF);
+    sx::setCad();
+}
+
+void markSeen(int i, uint32_t now, int rssi) {  // LoRa in use at SF i: light the cell, stay on it a while
+    g_scanSfSeenMs[i] = now;
+    if (rssi < 0) g_scanSfRssi[i] = static_cast<int8_t>(rssi);
+    g_focusIdx = i;
+    g_focusUntil = now + kFocusMs;
+}
+
+void finishPacket(int i, uint16_t irq, uint32_t now) {  // a header with our sync word, then its end
+    ++g_scanSfHdrN[i];
+    int rssi = 0, snr = 0;
+    sx::getPacketStatusLora(rssi, snr);
+    if ((irq & sx::kIrqRxDone) && !(irq & sx::kIrqCrcErr)) {
+        g_scanSfDecMs[i] = now;
+        ++g_scanSfDecN[i];
+    }
+    markSeen(i, now, rssi);
+}
+
+void nextStep(uint32_t now) {  // stay on the focused SF until its time is up, else go to the next SF
+    sx::clearIrqStatus(0xFFFF);
+    if (!(g_focusIdx == g_scanSfIdx && static_cast<int32_t>(g_focusUntil - now) > 0)) {
+        g_focusIdx = -1;
+        g_scanSfIdx = (g_scanSfIdx + 1) % kScanNSf;
+    }
+    g_scanArmed = false;
 }
 
 }  // namespace
@@ -178,9 +256,22 @@ void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
     g_pktSeq = 0;
     g_scanSfIdx = 0;
     g_scanArmed = false;
+    g_step = Step::Listen;
     g_scanStepMs = 0;
+    g_phaseMs = 0;
+    g_focusIdx = -1;
+    g_focusUntil = 0;
     g_curSf = 0;
-    for (int i = 0; i < kScanNSf; ++i) { g_scanSfSeenMs[i] = 0; g_scanSfDecMs[i] = 0; g_scanSfRssi[i] = 0; }
+    g_rxOn = false;
+    for (int i = 0; i < kScanNSf; ++i) {
+        g_scanSfSeenMs[i] = 0;
+        g_scanSfDecMs[i] = 0;
+        g_scanSfRssi[i] = 0;
+        g_scanSfPreN[i] = 0;
+        g_scanSfCadN[i] = 0;
+        g_scanSfHdrN[i] = 0;
+        g_scanSfDecN[i] = 0;
+    }
 
     if (sf != 0) {  // fixed SF: park and decode (energy + packets)
         const uint8_t ldro = (sf >= 11) ? 1 : 0;
@@ -193,7 +284,8 @@ void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
         sx::clearIrqStatus(0xFFFF);
         sx::setRxen(true);
         sx::setRx(0xFFFFFF);
-    } else {  // Auto: sweep the SFs (the poll arms each one in turn)
+        g_rxOn = true;
+    } else {  // Auto: sweep the SFs (the poll arms each one in turn; CAD needs the RX path too)
         sx::setRxen(true);
     }
     g_mode = Mode::Run;
@@ -220,44 +312,73 @@ void poll() {
         return;
     }
 
-    // Auto: sweep the SFs on g_freqHz. A LoRa preamble is detected independently of the sync word, so
-    // this finds an unknown signal's SF even without its network code; decode also tries the sync word.
-    const uint8_t sweepSf = kScanSfs[g_scanSfIdx];
+    // Auto: listen at each SF in turn (see the state above).
+    const int i = g_scanSfIdx;
+    const uint8_t sf = kScanSfs[i];
+    const uint32_t now = millis();
     if (!g_scanArmed) {
-        const uint8_t rc = sx::kStandbyRc;
-        sx::command(sx::kCmdSetStandby, &rc, 1);
-        sx::setModulationParamsLora(sweepSf, g_bw, sx::kLoraCr45, sweepSf >= 11 ? 1 : 0);
-        sx::setPacketParamsLora(8, 1, 255, 1, 0);
-        sx::setSyncWordLora(g_sync);
-        sx::setDioIrqParams(sx::kIrqPreambleDetected | sx::kIrqHeaderValid | sx::kIrqRxDone |
-                                sx::kIrqCrcErr,
-                            0, 0, 0);
-        sx::clearIrqStatus(0xFFFF);
-        sx::setRx(0xFFFFFF);
-        g_curSf = sweepSf;
-        g_scanStepMs = millis();
+        listenAt(sf);
+        g_curSf = sf;
+        g_step = Step::Listen;
+        g_scanStepMs = now;
         g_scanArmed = true;
-    } else {
-        // Higher SF = longer symbols = longer preamble, so dwell longer on the slow ones.
-        const uint32_t dwell = sweepSf <= 9 ? 120u : (sweepSf == 10 ? 220u : (sweepSf == 11 ? 340u : 520u));
-        if (millis() - g_scanStepMs >= dwell) {
-            const uint16_t irq = sx::getIrqStatus();
-            const bool signal = irq & (sx::kIrqPreambleDetected | sx::kIrqHeaderValid | sx::kIrqRxDone);
-            const bool decoded = (irq & sx::kIrqRxDone) && !(irq & sx::kIrqCrcErr);
-            const int rssi = sx::rssiInstDbm();
-            const uint32_t now = millis();
-            if (decoded) {  // a real packet that matched the sync word: unambiguous, no RSSI gate needed
-                g_scanSfDecMs[g_scanSfIdx] = now;
-                g_scanSfSeenMs[g_scanSfIdx] = now;
-                g_scanSfRssi[g_scanSfIdx] = static_cast<int8_t>(rssi);
-            } else if (signal && rssi > g_rssiFloor + 10) {  // preamble only: gate on RSSI over the noise
-                g_scanSfSeenMs[g_scanSfIdx] = now;            // floor so a stray detection does not latch
-                g_scanSfRssi[g_scanSfIdx] = static_cast<int8_t>(rssi);
-            }
-            sx::clearIrqStatus(0xFFFF);
-            g_scanSfIdx = (g_scanSfIdx + 1) % kScanNSf;
-            g_scanArmed = false;
+        return;
+    }
+    switch (g_step) {
+    case Step::Listen:
+    case Step::WaitHeader: {
+        const uint16_t irq = sx::getIrqStatus();
+        if (irq & (sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr)) {  // a packet ended
+            finishPacket(i, irq, now);
+            nextStep(now);
+            return;
         }
+        if (irq & sx::kIrqHeaderValid) {  // ours (this SF and sync word): wait for its end, do not cut it
+            g_step = Step::Hold;
+            g_phaseMs = now;
+            return;
+        }
+        if (g_step == Step::Listen) {
+            if (irq & sx::kIrqPreambleDetected) {
+                ++g_scanSfPreN[i];
+                g_step = Step::WaitHeader;
+                g_phaseMs = now;
+                return;
+            }
+            const bool focused = g_focusIdx == i && static_cast<int32_t>(g_focusUntil - now) > 0;
+            if (!focused && now - g_scanStepMs >= dwellMs(sf)) nextStep(now);
+            return;
+        }
+        // WaitHeader: our header comes within ~20 symbols of the preamble. None: another network or a
+        // false trigger - a CAD at this SF tells which.
+        if (now - g_phaseMs >= symbolsMs(sf, 24)) {
+            cadAt(sf);
+            g_step = Step::Cad;
+            g_phaseMs = now;
+        }
+        return;
+    }
+    case Step::Hold: {
+        const uint16_t irq = sx::getIrqStatus();
+        if (irq & (sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr)) {
+            finishPacket(i, irq, now);
+            nextStep(now);
+        } else if (now - g_phaseMs >= symbolsMs(sf, 300)) {  // longer than a 255-byte packet: give up on it
+            finishPacket(i, 0, now);                          // (the header was ours: the SF is in use)
+            nextStep(now);
+        }
+        return;
+    }
+    case Step::Cad: {
+        const uint16_t irq = sx::getIrqStatus();
+        if (!(irq & sx::kIrqCadDone) && now - g_phaseMs < kCadMaxMs) return;
+        if ((irq & sx::kIrqCadDone) && (irq & sx::kIrqCadDetected)) {  // LoRa chirps at this SF: in use
+            ++g_scanSfCadN[i];
+            markSeen(i, now, 0);
+        }
+        nextStep(now);
+        return;
+    }
     }
 }
 
@@ -293,6 +414,10 @@ uint16_t scanDecodedMask() {
     return m;
 }
 int8_t scanSfRssi(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfRssi[i] : 0; }
+uint32_t scanSfPreambles(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfPreN[i] : 0; }
+uint32_t scanSfCadHits(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfCadN[i] : 0; }
+uint32_t scanSfHeaders(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfHdrN[i] : 0; }
+uint32_t scanSfDecodes(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfDecN[i] : 0; }
 
 }  // namespace loratool
 
@@ -527,25 +652,27 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "scan")) {
-        // Auto sweep the SFs on a frequency and report where a LoRa signal is present (preamble), and
-        // whether it decodes with sync 0x12. Finds an unknown signal's SF without its network code.
+        // Run the Monitor's SF sweep on a frequency and report, per SF, what it found over the whole run:
+        // preambles heard, of those confirmed by a channel-activity detection (LoRa at this SF, another
+        // network), headers and whole packets decoded with sync 0x12. A preamble that the CAD does not
+        // confirm was a false trigger (a strong signal at another SF). Finds an SF without its network code.
         const double mhz = (argc >= 3) ? strtod(argv[2], nullptr) : 868.3;
         uint32_t secs = (argc >= 4) ? static_cast<uint32_t>(strtol(argv[3], nullptr, 10)) : 20;
         if (secs > 40) secs = 40;
         loratool::start(static_cast<uint32_t>(mhz * 1000000.0), 0 /*Auto*/, sx::kLoraBw125, 0x12);
-        out.printf("  scanning %.3f MHz for %lu s (preamble detect; decode tries sync 0x12)...\r\n", mhz,
-                   static_cast<unsigned long>(secs));
+        out.printf("  scanning %.3f MHz for %lu s (listen per SF; decode tries sync 0x12; CAD checks)...\r\n",
+                   mhz, static_cast<unsigned long>(secs));
         const uint32_t until = millis() + secs * 1000;
-        while (static_cast<int32_t>(until - millis()) > 0) { loratool::poll(); delay(5); }
+        while (static_cast<int32_t>(until - millis()) > 0) { loratool::poll(); delay(2); }
         int found = 0;
-        const uint16_t seen = loratool::scanSeenMask();
-        const uint16_t dec = loratool::scanDecodedMask();
         for (int i = 0; i < loratool::scanSfCount(); ++i) {
-            if (seen & (1u << i)) {
-                out.printf("  SF%u : %d dBm  %s\r\n", loratool::scanSfAt(i), loratool::scanSfRssi(i),
-                           (dec & (1u << i)) ? "DECODED (sync 0x12)" : "signal (unknown code)");
-                ++found;
-            }
+            const uint32_t pre = loratool::scanSfPreambles(i), cad = loratool::scanSfCadHits(i),
+                           hdr = loratool::scanSfHeaders(i), dec = loratool::scanSfDecodes(i);
+            const char* verdict = dec ? "DECODED (sync 0x12)" : (hdr || cad) ? "signal (unknown code)" : "-";
+            out.printf("  SF%-2u: preamble %3lu  CAD-ok %3lu  header %3lu  decoded %3lu   %s\r\n",
+                       loratool::scanSfAt(i), static_cast<unsigned long>(pre), static_cast<unsigned long>(cad),
+                       static_cast<unsigned long>(hdr), static_cast<unsigned long>(dec), verdict);
+            if (dec || hdr || cad) ++found;
         }
         loratool::stop();
         out.printf("  %d SF(s) with a signal at %.3f MHz\r\n", found, mhz);

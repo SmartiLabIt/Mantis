@@ -54,15 +54,21 @@ int pktSnr();
 bool pktCrcOk();
 
 // Scan readings (valid while sf() == 0 / Auto). The sweep covers a fixed set of SFs on the current
-// frequency; curSf() is the SF being listened on right now. seenMask()/decodedMask() have bit i set
-// for the i-th SF in the set (SF 7 + i): "seen" = a signal's preamble was detected there; "decoded" =
-// it also decoded with the standard sync word. sfCount() is the set size; sfAt(i) its SF; sfRssi(i)
-// the RSSI last seen there (0 = never).
+// frequency; curSf() is the SF being visited right now. seenMask()/decodedMask() have bit i set for the
+// i-th SF in the set (SF 7 + i), for a few seconds after it happened: "seen" = LoRa is in use there (a
+// header with the sync word, or a preamble confirmed by a channel-activity detection); "decoded" = a
+// whole packet decoded with the sync word and a good CRC. sfCount() is the set size; sfAt(i) its SF;
+// sfRssi(i) the RSSI last seen there (0 = never). The counts since start() are for the console: preambles
+// heard, of those confirmed by a CAD (another network), headers with the sync word, packets decoded.
 int scanSfCount();
 uint8_t scanSfAt(int i);
 uint8_t scanCurSf();
 uint16_t scanSeenMask();
 uint16_t scanDecodedMask();
 int8_t scanSfRssi(int i);
+uint32_t scanSfPreambles(int i);
+uint32_t scanSfCadHits(int i);
+uint32_t scanSfHeaders(int i);
+uint32_t scanSfDecodes(int i);
 
 }  // namespace mantis::loratool

@@ -157,10 +157,17 @@ int sectionRank(const char* n) {
 
 void buildMenu() {
     g_itemCount = 0;
-    for (int i = 0; i < screens::count() && g_itemCount < kMaxItems; ++i) {
+    int over = 0;
+    for (int i = 0; i < screens::count(); ++i) {
         Screen* s = screens::at(i);
-        if (hal::has(s->requiredCaps()) && s->listed()) g_items[g_itemCount++] = s;
+        if (!hal::has(s->requiredCaps()) || !s->listed()) continue;
+        if (g_itemCount < kMaxItems) g_items[g_itemCount++] = s;
+        else ++over;
     }
+    // Either limit hides a tool without a word: say so in the log.
+    if (screens::dropped() > 0)
+        MLOGE("ui", "%d screen(s) did not register (kMaxScreens is full): raise it", screens::dropped());
+    if (over > 0) MLOGE("ui", "%d screen(s) left out of the menu (kMaxItems = %d): raise it", over, kMaxItems);
     // Sort by interface, then by function, then by order() (insertion sort, stable).
     for (int i = 1; i < g_itemCount; ++i) {
         Screen* s = g_items[i];
@@ -389,13 +396,21 @@ void drawStatusBar(Gfx& g) {
     const bool inMenuBack = g_mode == Mode::Menu && g_level > 0;
     if (inScreen || inMenuBack) {
         g.fillTriangle(5, 11, 12, 4, 12, 18, theme::kAccent);
-        g.setFont(&assets::kHeadingFont);
         g.setTextColor(theme::kText);
         g.setTextDatum(lgfx::textdatum_t::middle_left);
         const char* title = inScreen                      ? g_screen->shortTitle()
                             : (g_level == 2 && g_hadSections) ? currentSection().name
                                                             : g_ifaces[g_iface].name;
-        draw::fitted(g, title, 19, 11, static_cast<int16_t>(leftOfIcons - 22));
+        // The icons on the right come and go (GPS fix and satellites, LAN, the AP, the running tool), so
+        // the room for the title changes. A title that does not fit in the heading font is drawn in a
+        // smaller one before anything is cut; only one too long even then ends in "...".
+        const int16_t room = static_cast<int16_t>(leftOfIcons - 22);
+        const lgfx::IFont* const fonts[] = {&assets::kHeadingFont, theme::kFontBold, theme::kFontSmall};
+        for (const lgfx::IFont* f : fonts) {
+            g.setFont(f);
+            if (g.textWidth(title) <= room) break;
+        }
+        draw::fitted(g, title, 19, 11, room);
     } else {
         draw::alphaMap(g, 4, 3, assets::kLogoSmallWidth, assets::kLogoSmallHeight, assets::kLogoSmall,
                        theme::kAccent24, kBar24);
@@ -555,7 +570,9 @@ void render() {
                                     static_cast<int16_t>(7 + t), theme::kText);
                 }
             }
-            drawFooterHint(g, n > 0 ? "Up/Down move  Left back  Right/OK use" : "Left/Back  return to menu");
+            drawFooterHint(g, n > 0                  ? "Up/Down move  Left back  Right/OK use"
+                              : g_screen->subView() ? "Left/Back  back"
+                                                    : "Left/Back  return to menu");
             break;
         }
     }

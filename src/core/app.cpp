@@ -67,6 +67,9 @@ void begin() {
 #if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
     ui::addCommands(console::commands());
 #endif
+    if (console::commands().dropped() > 0)  // a full table drops commands silently: say so
+        MLOGE("app", "%d console command(s) did not fit (kMaxCommands = %d): raise it",
+              console::commands().dropped(), CommandTable::kMaxCommands);
     MLOGI("app", "ready - type 'help'");
     console::prompt();
 }

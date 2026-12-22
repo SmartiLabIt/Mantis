@@ -348,3 +348,18 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   settings (a full-image reflash): with no calibration stored the device runs it before the menu, so
   the screen is usable at once instead of landing taps nowhere and looking dead. It is still saved and
   asked only once; redo it from Modules → Display or the console `touchcal`.
+- Fixed: on the S3 the console commands `screen`, `bright`, `freeze`, `touchcal` and `lcd` were missing.
+  The command table held 64 and the S3 registers about 70, so the last ones were dropped without a
+  word. The table now holds 96, and a command or a screen that does not fit is reported in the log at
+  start instead of disappearing.
+- LoRa Monitor: the search for the spreading factor gives the right answer. It used to move to the next
+  SF after a fixed time, cutting packets in half, so an SF in use rarely showed as readable; and it
+  trusted the preamble detector, which a strong signal at one SF also sets at others, so SFs nobody
+  used lit up. Now it waits for the end of a packet whose header decodes, and asks a channel-activity
+  detection (CAD) to confirm a preamble without a header. `lora scan` lists the counts per SF.
+- LoRa screens: no false peak in the Monitor's trace when it starts or changes frequency; in the
+  Sniffer, the line under the frequency fits the screen, the packet view shows 8 bytes a line (16 ran
+  off the screen and past the end of a buffer), and the bottom line says "back" in the packet view and
+  the keyboard.
+- Status bar: a tool name too long for the room the icons leave is drawn in a smaller font before it is
+  cut, and never runs under the icons.

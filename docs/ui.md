@@ -42,6 +42,7 @@ access point and a web file browser, to download or manage the card from a phone
 - **Back**: the green arrow at the top left goes up one level. In a screen with its own sub-views (a
   submenu, the on-screen keyboard, a picker) it steps back through those first, one at a time, and
   leaves the screen only from the top — so Back always means "one step back", never a jump to the menu.
+  The bottom line says which: "back" inside a sub-view, "return to menu" at the top of a screen.
 - **More than fits**: the bottom line shows the page and two arrows when a level has more entries
   than one screen.
 - The **splash screen** lasts 2.5 seconds; a tap skips it.
@@ -55,7 +56,7 @@ with "..." only if it is too long.
 
 | Where | What |
 |-------|------|
-| Left | In the menu: logo and name. In a tool: back arrow and the name of the tool |
+| Left | In the menu: logo and name. In a tool: back arrow and the name of the tool. The icons on the right come and go, so a name that does not fit the room they leave is drawn in a smaller font, and cut with "..." only if it still does not fit — it never runs under the icons |
 | Right | Time ([clock](tools/clock.md)); a blue **SD-card** icon when a card is mounted; a **GPS** ring (grey = no data, orange = searching, green = fix, with the satellite count); an **S3↔C5 link** arrow (green = up, red = down); the **active tool** (a Wi-Fi icon while a Wi-Fi tool's screen is open, a monitor icon while the nRF24 scan runs or a Sub-GHz tool is open); a **Web Browser** access-point icon while the SD-over-Wi-Fi share is up; a **wired-LAN** icon while the W5500 Ethernet link is up; the **battery** level, coloured by charge ([power](tools/power.md)) |
 
 The bar is refreshed once a second.
@@ -120,7 +121,8 @@ MANTIS_SCREEN(WifiScreen)
 ```
 
 `shortTitle()` can give a shorter name for the status bar, where the clock and the icons take
-room ("System" for *System info*). The real screen is
+room ("System" for *System info*). A screen with sub-views returns `true` from `subView()` while one
+is open, so the bottom line says "back" there. The real screen is
 [`src/ui/screens/wifi_screen.cpp`](../src/ui/screens/wifi_screen.cpp).
 
 The code of the interface is built only for the environments that define
