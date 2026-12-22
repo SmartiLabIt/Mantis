@@ -37,9 +37,6 @@ public:
         havePeak_ = false;
     }
 
-    // The sweep keeps the shared SPI bus from the W5500; bring the wired Ethernet back up on the way out.
-    void leave() override { c5::ethUp(); }
-
     bool update() override {
         const uint32_t now = millis();
         if (now - lastReq_ >= 600) {  // keep sweeping for a live view

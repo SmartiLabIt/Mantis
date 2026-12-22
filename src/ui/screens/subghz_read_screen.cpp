@@ -50,10 +50,6 @@ public:
         c5::subghzRequest();  // ask the C5 for its current status (present, frequency, RSSI)
     }
 
-    // The CC1101 and the W5500 share the one SPI bus on the C5. Using Sub-GHz takes it from the wired
-    // Ethernet, so bring the Ethernet back up on the way out - the LAN icon returns if a cable is in.
-    void leave() override { c5::ethUp(); }
-
     bool update() override {
         const uint32_t now = millis();
         if (naming_) return false;  // the keyboard drives itself; nothing to poll

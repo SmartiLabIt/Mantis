@@ -385,3 +385,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   points of interest `poi.csv`), as the other tools do, instead of the `/mantis` root.
 - On-screen keyboard: the text field sits a little lower and no longer touches the red cancel **X**;
   the keys move down with it.
+- The W5500 Ethernet controller on the C5 is held in reset whenever the wired link is down, and the link
+  is no longer brought up at start nor when leaving the LoRa and Sub-GHz screens: its 25 MHz clock has a
+  harmonic at 1575.000 MHz, 420 kHz from the GPS frequency. Measured outdoors with the GPS module's
+  jamming indicator: 120-134 with the W5500 running, 12-16 in reset. A wired tool brings the link up when
+  it needs it, and leaving a tool of the Ethernet interface takes it down again, unless a wired job keeps
+  running (ARP guard, neighbour watch, ARP MITM). The status-bar LAN icon shows only while the link is up.

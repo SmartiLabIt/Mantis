@@ -228,8 +228,9 @@ used, so it comes first; MeshCore and Reticulum follow by demand.
 On the C5 the SX1262 shares the one SPI host with the W5500 Ethernet controller, the nRF24 and the
 CC1101, and only one driver can own it. So the LoRa tools and the [wired Ethernet](ethernet.md) (and the
 2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor, the Sniffer or the Logger takes
-the bus (the wired link goes down, its status-bar icon disappears), and leaving the screen brings the
-Ethernet back.
+the bus (the wired link goes down, its status-bar icon disappears). Leaving the screen does not bring
+the Ethernet back: it stays down, with the W5500 in reset (its clock disturbs the GPS), until a wired
+tool needs it (see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)).
 Each takes the bus cleanly from the other; they just do not run at the same instant. If the receive
 does not answer - the C5 was still starting, or another tool had the bus - the screen starts it again
 after about 2.5 seconds.

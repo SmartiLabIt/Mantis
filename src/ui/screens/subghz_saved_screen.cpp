@@ -41,8 +41,6 @@ public:
         rescan();
     }
 
-    void leave() override { c5::ethUp(); }  // hand the shared SPI bus back to the Ethernet
-
     bool update() override {
         if (message_[0] != '\0' && millis() - messageAt_ > 2500) {
             message_[0] = '\0';

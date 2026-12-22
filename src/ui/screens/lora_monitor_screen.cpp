@@ -50,12 +50,9 @@ public:
         lastStartMs_ = millis();
     }
 
-    // The SX1262 and the W5500 share the one SPI bus on the C5. The survey takes it from the wired
-    // Ethernet, so stop it and bring the Ethernet back up on the way out (the LAN icon returns).
-    void leave() override {
-        c5::loraStop();
-        c5::ethUp();
-    }
+    // The SX1262 and the W5500 share the one SPI bus on the C5: stop the survey on the way out. The
+    // wired Ethernet stays down (its W5500 disturbs the GPS); a wired tool brings it up when needed.
+    void leave() override { c5::loraStop(); }
 
     bool update() override {
         const uint32_t now = millis();

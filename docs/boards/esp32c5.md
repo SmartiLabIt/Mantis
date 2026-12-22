@@ -79,7 +79,9 @@ across VCC/GND next to the module.
 
 **Sharing the bus with the W5500.** Only one driver can own the single SPI host, so the wired Ethernet
 and the 2.4 GHz tools are mutually exclusive: starting an nRF24 tool brings the W5500 down and takes
-the bus; bringing the wired link up stops the nRF24 tool and takes it back. Two details make this
+the bus; bringing the wired link up stops the nRF24 tool and takes it back. While the wired link is
+down the C5 holds the W5500 in reset (RST, GPIO 5, driven low): its 25 MHz clock has a harmonic in the
+GPS band (see [Ethernet](../tools/ethernet.md#only-while-a-wired-tool-is-in-use)). Two details make this
 reliable: while the nRF24 holds the bus it drives the W5500's chip-select high (the W5500 would
 otherwise float it and drive the shared MISO line, corrupting a read-back); and the radio is re-probed
 each time a tool starts, not only once at boot (with the 100 µF cap the nRF24's supply ramps slowly, so

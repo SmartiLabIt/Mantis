@@ -70,10 +70,24 @@ SPI bus: check the chip-select, the bus lines and the 3V3 supply (see the board 
 the link speed, MAC and the IP info (address, gateway, subnet, DNS) then show. **Refresh** re-reads
 the state (a cable plugged in, a DHCP address arriving); **Down** stops the interface.
 
+## Only while a wired tool is in use
+
+The W5500 is held in reset whenever the wired link is down, and the link is not brought up at start:
+the W5500's 25 MHz clock has a harmonic at 1575.000 MHz, 420 kHz from the GPS frequency, and it runs
+whenever the chip is out of reset, driver or not. Measured outdoors on the prototype, with the GPS
+module's jamming indicator (0-255): 120-134 with the W5500 running, 12-16 with it in reset.
+
+So a wired tool brings the link up when it needs it (Connect here, or the sweep of the discovery and
+scan tools), and leaving a tool of the **Ethernet** interface takes it down again and puts the W5500
+back in reset - unless a wired job keeps running behind the menu (the ARP guard, the neighbour watch,
+the ARP MITM); then it goes down when you leave that tool after stopping the job. The status-bar LAN
+icon therefore shows only while a wired tool has the link up. Wired networking is mostly used indoors,
+where the GPS has no fix anyway.
+
 ## Notes
 
 The W5500 is on the C5 (its own SPI bus, no SD card to share it with), driven from the S3 over the
-link. The interface is for a network you own or are authorized to use. The other wired tools — host
+link; its reset line (C5 GPIO 5) is what keeps it stopped. The interface is for a network you own or are authorized to use. The other wired tools — host
 discovery and port scan over the wire, service discovery, LLDP/CDP, ARP-watch and the targeted ARP
 man-in-the-middle — run on the C5 too and build on this one. See
 [responsible use](../responsible-use.md).

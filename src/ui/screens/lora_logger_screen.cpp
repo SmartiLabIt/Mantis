@@ -68,11 +68,11 @@ public:
     bool subView() const override { return zones_.isOpen(); }
     bool buttons(uint8_t fired) override { return zones_.buttons(fired); }
 
-    // Leaving saves the log, then hands the shared SPI bus back to the wired Ethernet on the C5.
+    // Leaving saves the log and stops the receive. The wired Ethernet stays down (its W5500 disturbs
+    // the GPS): a wired tool brings it up when it needs it.
     void leave() override {
         loralog::stop();
         c5::loraStop();
-        c5::ethUp();
     }
 
     bool update() override {

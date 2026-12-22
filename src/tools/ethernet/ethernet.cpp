@@ -90,6 +90,18 @@ spi_host_device_t spiHostOf(hal::SpiHost host) {
 #endif
 }
 
+// The W5500's 25 MHz clock has a harmonic at 1575.000 MHz, 420 kHz from the GPS frequency, and the
+// clock runs whenever the chip is out of reset, driver or not. So where the W5500 is on this board, it
+// is held in reset whenever the wired link is not up: at start, after down() and after a failed up();
+// up() lets it go (ETH.begin pulses the reset line itself). Measured with the GPS on the prototype: its
+// jamming indicator read 72-95 with the W5500 running, 13-26 with it in reset.
+void holdInReset() {
+    const hal::EthernetDef& e = hal::board().ethernet;
+    if (c5::available() || e.phy != hal::EthPhy::W5500 || e.rst == hal::kNoPin) return;  // not on this board
+    pinMode(e.rst, OUTPUT);
+    digitalWrite(e.rst, LOW);
+}
+
 }  // namespace
 
 bool started() { return g_link.started; }
@@ -175,6 +187,7 @@ bool up(char* status, size_t statusSize) {
         ETH.end();
         ethl2::reset();
         spi_bus_free(spiHostOf(e.bus.host));
+        holdInReset();
         say(status, statusSize, "W5500 not found (check wiring)");
         MLOGW("eth", "ETH.begin failed: cs=%d irq=%d rst=%d", e.cs, e.irq, e.rst);
         return false;
@@ -218,6 +231,7 @@ void down() {
         // again (it re-initialises the host when it is mounted next).
         spi_bus_free(spiHostOf(hal::board().ethernet.bus.host));
     }
+    holdInReset();  // its clock disturbs the GPS: keep it stopped until the next up()
     g_link = Link{};
 }
 
@@ -545,23 +559,17 @@ public:
     uint32_t requiredCaps() const override { return hal::CapEthernet; }
 
     void begin(CommandTable& commands) override {
+        ethernet::holdInReset();  // where the W5500 is on this board: stopped until a wired tool needs it
         commands.add({"eth", "[up | down | probe [hz] [count]]",
                       "Wired network (W5500): bring the link up and show the IP info", cmdEth, this});
     }
 
-    // Keep the C5's wired-link status fresh for the status-bar LAN icon, even when this tool was not
-    // the one that brought the link up (the C5 can bring it up itself). Throttled; ethRefresh is
-    // non-blocking (it sends the request; the reply is cached in c5::ethStatus()).
+    // Keep the C5's wired-link status fresh for the status-bar LAN icon, whichever tool brought the link
+    // up. The link is not brought up at start: the W5500 stays in reset (it disturbs the GPS) until a
+    // wired tool needs it. Throttled; ethRefresh is non-blocking (the reply is cached in c5::ethStatus()).
     void loop() override {
         if (!c5::available()) return;
         const uint32_t now = millis();
-        // Once, shortly after boot (when the inter-board link is up), ask the C5 to bring its wired
-        // link up, so a connected LAN cable lights the status-bar icon without opening the Ethernet
-        // tool. Fire-and-forget: the C5 replies with its status, kept fresh by the poll below.
-        if (!bootUpDone_ && now > 2000 && c5::linkUp()) {
-            bootUpDone_ = true;
-            c5::ethUp();
-        }
         if (now - lastPoll_ < 2500) return;
         lastPoll_ = now;
         c5::ethRefresh();
@@ -569,7 +577,6 @@ public:
 
 private:
     uint32_t lastPoll_ = 0;
-    bool bootUpDone_ = false;
 };
 
 }  // namespace

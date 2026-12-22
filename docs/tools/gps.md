@@ -99,6 +99,12 @@ way as part of putting the whole system to sleep. Without the TX pin wired, `gps
 
 ## Notes
 
+**Interference.** The GPS signal is weak, and a clock harmonic close to its frequency disturbs it. On
+Mantis the W5500 Ethernet controller on the C5 has a 25 MHz clock whose 63rd harmonic, 1575.000 MHz,
+falls 420 kHz from the GPS frequency, so the firmware keeps the W5500 in reset unless a wired tool is in
+use (see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)). A fix with only 4 or 5 satellites
+is at the margin: covering part of the sky over the antenna (a hand, a body) can make it drop.
+
 The screen appears only when the board profile has the GPS pins. With `log debug` the tool logs a
 diagnostic line every five seconds (sentences, in view, best SNR, used, quality). Used for wardriving
 ([wardrive](wardrive.md)), by the [LoRa Logger](lora.md#logger) and as a time source. See

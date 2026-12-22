@@ -21,9 +21,12 @@
 #include "hal/hal.h"
 #include "mantis_buttons.h"
 #include "mantis_version.h"
+#include "tools/arpguard/arpguard.h"
+#include "tools/arpmitm/arpmitm.h"
 #include "tools/ethernet/ethernet.h"
 #include "tools/gps/gps.h"
 #include "tools/link/link.h"
+#include "tools/neighbor/neighbor.h"
 #include "tools/nrf24/nrf24.h"
 #include "tools/webshare/webshare.h"
 #include "ui/assets/font_heading.h"
@@ -582,8 +585,20 @@ void render() {
 
 // ---- navigation -------------------------------------------------------------------------------
 
+// The wired tools bring the Ethernet up when they need it. Leaving one takes it down again, which puts
+// the W5500 back in reset (its clock disturbs the GPS), unless a wired job keeps running behind the menu
+// (the ARP guard, the neighbour watch, the ARP MITM).
+void releaseWired() {
+    if (!hal::has(hal::CapEthernet) || !ethernet::started()) return;
+    if (arpguard::running() || neighbor::running() || arpmitm::running()) return;
+    ethernet::down();
+}
+
 void showMenu() {
-    if (g_mode == Mode::Screen && g_screen != nullptr) g_screen->leave();
+    if (g_mode == Mode::Screen && g_screen != nullptr) {
+        g_screen->leave();
+        if (strcmp(g_screen->group(), "Ethernet") == 0) releaseWired();
+    }
     g_mode = Mode::Menu;
     g_screen = nullptr;
     g_dirty = true;

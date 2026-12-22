@@ -364,7 +364,7 @@ Power: 3.3V to **3V3-C5**; the 5V pin stays free.
 |-----|------|---------|-------|
 | NC | — | free | |
 | INT | `radio ctrl` | **C5 IO0** · P1-5 | |
-| RST | `radio ctrl` | **C5 IO5** · P2-9 | |
+| RST | `radio ctrl` | **C5 IO5** · P2-9 | needed: the firmware holds the W5500 in reset while the wired link is down (its clock disturbs the GPS) |
 | GND | `GND` | backbone GND | |
 | 5V | — | free | do not connect it |
 | SCLK | `C5 SPI` | backbone SCK | |

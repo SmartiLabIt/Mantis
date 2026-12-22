@@ -19,8 +19,9 @@ remote is captured, decoded as EV1527 and replayed.
 
 ## Screens
 
-**Modules → Sub-GHz** holds three tools. The first two steer the same radio, so leaving either one
-hands the SPI bus back to the Ethernet link.
+**Modules → Sub-GHz** holds three tools. The CC1101 shares the C5's SPI bus with the W5500: using it
+takes the bus from the wired link, which stays down after (a wired tool brings it up when it needs it,
+see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)).
 
 ### Read / Replay
 

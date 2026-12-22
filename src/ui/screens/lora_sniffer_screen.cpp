@@ -73,7 +73,6 @@ public:
     void leave() override {
         c5::loraLogStop();
         c5::loraStop();
-        c5::ethUp();
     }
 
     bool update() override {
