@@ -43,7 +43,8 @@ constexpr uint8_t kStatusMaxRt = 0x10; // STATUS bit: max retransmits reached
 
 bool begin();                   // sets up SPI + CE/CSN from the board profile; false if no nRF24 pins
 bool available();               // begin() set the bus up
-bool present();                 // a register read-back matched (the radio answered on SPI)
+bool present();                 // a register read-back matched (the radio answered on SPI); when
+                                // the bus is not ours, the result of the last probe
 
 uint8_t readReg(uint8_t reg);
 void writeReg(uint8_t reg, uint8_t value);

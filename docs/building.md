@@ -58,7 +58,7 @@ pio run -e esp32s3_nano -t upload --upload-port <S3 port>   # the brain / link m
 ```
 
 Link wiring: S3 TX GPIO 4 → C5 RX GPIO 23, S3 RX GPIO 2 ← C5 TX GPIO 24, S3 GPIO 9 → C5 EN (reset
-and wake), each through 1 kΩ, and a common ground (115200 baud, S3 master). See
+and wake), with 1 kΩ in series on TX and RX and 330 Ω on EN, and a common ground (115200 baud, S3 master). See
 [the dual-radio architecture](architecture-dual-radio.md) and the [wiring map](hardware/wiring.md).
 Each board also runs on its own: a standalone S3 uses its own 2.4 GHz radio.
 

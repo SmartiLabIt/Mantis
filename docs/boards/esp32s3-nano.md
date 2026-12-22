@@ -40,7 +40,7 @@ on the back `47`. The position of every pin on the two header rows, and its use,
 | 1 | Battery voltage, through a divider of two 100 kΩ resistors from the cells, before the switch, with a 100 nF filter ([battery](../hardware/battery.md)) |
 | 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, 1 kΩ in series on each line, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is now on the C5 |
 | 8 | GPS **TX** → module RX (UART1): lets the S3 send power-save commands to the GPS (ex-W5500 RST) |
-| 9 | **C5 reset/wake** → C5 `EN` through 1 kΩ: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
+| 9 | **C5 reset/wake** → C5 `EN` through 330 Ω: the S3 restarts the C5 (C5 first) and wakes it from deep sleep |
 | 3 | **Infrared RX**: a 3-pin 38 kHz IR receiver OUT (idle high, pulses low). Strapping pin, input only after boot. See [ir](../tools/ir.md) |
 | 47 | **Infrared TX**: 940 nm LED via a 2N2222 transistor off 5 V (GPIO → 1 kΩ base, 10 kΩ pull-down; 5 V → 47 Ω → LED → collector), 38 kHz carrier. Plain output, not strapping |
 | 45 | PN532 **NFC RST** (RSTPDN): pulsed at boot to hard-reset the reader, so emulation never leaves it stuck. Strapping pin, driven only after boot. See [nfc](../tools/nfc.md) |
@@ -91,6 +91,22 @@ Boards of the same kind may route the radio differently, with a 0 Ω resistor th
 antenna or the other: if removing the external antenna changes nothing at all on every network,
 the connector is not used. Giving the whole signal to the external antenna means removing a part
 of the antenna network with a soldering iron: not needed for Mantis.
+
+### Transmit power
+
+On this board the firmware caps the Wi-Fi transmit power at 17 dBm (`wifi.maxTxPower = 68` in the
+profile). At the chip default of 20 dBm the wired unit received normally but put almost nothing on
+the air: the access point of the Web Browser reported "up" and no phone or PC saw it. Measured on
+2026-12-22 with a bare access-point sketch, the ESP32-C5 next to it as the receiver:
+
+| Transmit power | Access point on the air |
+|----------------|-------------------------|
+| 19.5 dBm | about 30 % of the time, in short bursts |
+| 17 dBm and below | 100 %, also with the backlight, the PN532 and the buses on |
+
+Why the top step fails on this unit (the 3.3 V rail sagging on the transmit peaks, or the antenna
+detuned by the parts around it) has not been measured. The cap costs 3 dB of range and applies to
+every Wi-Fi tool of the S3; the ESP32-C5 keeps its full power.
 
 ## Build and flash
 

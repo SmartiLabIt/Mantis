@@ -76,6 +76,12 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first
     // restart) and wakes it from deep sleep when the S3 leaves stand-by. Wire GPIO 9 -> C5 RST. Provisional.
     {4, 2, 115200, true, 2, 9},
+    // Wi-Fi transmit power capped at 17 dBm (68 x 0.25). Measured on the wired unit (2026-12-22) with a
+    // bare access-point sketch and the C5 as the receiver: at 19.5 dBm the access point was on the air
+    // about 30 % of the time, and with the whole firmware running never; at 17 dBm and below 100 %, also
+    // with the backlight, the PN532 and the buses on. Reception was fine all along. Why the top step
+    // fails here (3V3 sag on the transmit peaks, or the antenna) is not measured yet.
+    {68},
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

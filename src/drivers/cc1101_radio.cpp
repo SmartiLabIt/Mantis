@@ -66,6 +66,12 @@ void busAcquire() {
         pinMode(b.nrf24.csn, OUTPUT);
         digitalWrite(b.nrf24.csn, HIGH);
     }
+    // The SX1262 too: at boot this driver starts before the LoRa one, so nothing drives the LoRa NSS
+    // yet and the module can answer on the shared MISO, failing the CC1101 boot probe.
+    if (b.lora.nss != hal::kNoPin) {
+        pinMode(b.lora.nss, OUTPUT);
+        digitalWrite(b.lora.nss, HIGH);
+    }
     if (g_spi == nullptr) g_spi = new SPIClass(arduinoBus(g_bus.host));
     g_spi->begin(g_bus.sck, g_bus.miso, g_bus.mosi, g_csn);
     digitalWrite(g_csn, HIGH);

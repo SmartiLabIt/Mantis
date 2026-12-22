@@ -61,6 +61,7 @@ inline constexpr BoardDef kEsp32c5 = {
     // link to the S3 on UART1 (free here, no GPS): TX 24 -> S3 RX, RX 23 <- S3 TX. Slave: resetPeer
     // is kNoPin (the master, not the slave, drives the EN line; the S3's GPIO 9 goes to this board's EN).
     {24, 23, 115200, false, 1, kNoPin},
+    {0},  // Wi-Fi: full transmit power (the chip default)
     nullptr,
     0,
 };

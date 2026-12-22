@@ -59,6 +59,13 @@ void busAcquire() {
             digitalWrite(ecs, HIGH);
         }
     }
+    // The SX1262 too. At boot this probe runs before the LoRa driver starts, so nothing drives its NSS
+    // yet: left to itself the module answers on the shared MISO and the read-back fails ("no radio on
+    // SPI" in the boot log, although the radio is fine). (A no-op when there is no LoRa on this board.)
+    if (hal::board().lora.nss != hal::kNoPin) {
+        pinMode(hal::board().lora.nss, OUTPUT);
+        digitalWrite(hal::board().lora.nss, HIGH);
+    }
     if (g_spi == nullptr) g_spi = new SPIClass(arduinoBus(d.bus.host));
     g_spi->begin(d.bus.sck, d.bus.miso, d.bus.mosi, d.csn);
     g_busUp = true;
@@ -139,10 +146,14 @@ void ce(bool on) {
 }
 
 bool present() {
+    // Without the bus a read-back cannot work (xfer() returns at once), so answer with the last probe.
+    // The tools ask right after begin(), which has already handed the bus back: probing again there
+    // logged "no radio on SPI" at every boot, with the radio in place and answering.
+    if (!g_busUp) return g_present;
     writeReg(kRfCh, 0x4C);
-    const bool ok = readReg(kRfCh) == 0x4C;
+    g_present = readReg(kRfCh) == 0x4C;
     writeReg(kRfCh, 0x00);
-    return ok;
+    return g_present;
 }
 
 void claim(StopFn stop) {

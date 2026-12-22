@@ -52,7 +52,8 @@ are made for them. The same module is sold under many names, so check the chip, 
 
 | Qty | Part | Where it goes |
 |----:|------|---------------|
-| 4 | 1 kΩ resistor | 3 on the link between the boards, 1 on the IR transmitter |
+| 3 | 1 kΩ resistor | 2 on the link between the boards (TX and RX), 1 on the IR transmitter |
+| 1 | 330 Ω resistor | reset wire of the link (S3 GPIO 9 → C5 EN) |
 | 2 | 10 kΩ resistor | 1 on the CC1101 chip-select, 1 on the IR transmitter |
 | 2 | 100 kΩ resistor | battery level |
 | 1 | 47 Ω resistor | IR transmitter |

@@ -4,7 +4,7 @@ The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a 
 ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
 for each module, every pin with its wire colour and the board pin it goes to.
 
-Final diagram, version 2026-12-21. The complete shopping list and the order of the work are in
+Final diagram, version 2026-12-22. The complete shopping list and the order of the work are in
 [Build your own](../build-your-own.md).
 
 [Full diagram](#full-diagram) · [Power](#power) · [Modules on the S3](#modules-on-the-s3) ·
@@ -111,8 +111,8 @@ It does not carry the current of the boards.
 ON and OFF are the state of the 5 V output, set with the button.
 
 Never two supplies against each other: flash the S3 and the C5 with the cells fitted and the shield
-on. The 1 kΩ resistors on the link protect a board that is off. Battery level and divider:
-[battery](battery.md).
+on. The resistors on the link protect a board that is off. With the S3 off, the C5 may stay in
+reset through the EN wire (see the link, below). Battery level and divider: [battery](battery.md).
 
 ## Modules on the S3
 
@@ -315,11 +315,19 @@ Common GND from the shield; no power wire between the boards.
 |-----|------|---------|-------|
 | S3 GPIO 4 (TX) | `link` | **C5 IO23** · P2-5 | 1 kΩ in series |
 | C5 IO24 (TX) | `link` | **S3 GPIO 2** · top 19 | 1 kΩ in series · P2-4 |
-| S3 GPIO 9 | `link` | **C5 EN** · P1-2 | 1 kΩ in series · reset / wake of the C5 |
+| S3 GPIO 9 | `link` | **C5 EN** · P1-2 | **330 Ω** in series · reset / wake of the C5 |
 
-Parts: 3 × 1 kΩ.
+Parts: 2 × 1 kΩ · 1 × 330 Ω.
 
-- The 1 kΩ resistors protect a board that is off while the other is on.
+- The resistors protect a board that is off while the other is on.
+- The EN wire takes 330 Ω, not 1 kΩ. The LoRa RESET sits on the same pin and adds its pull-up, so the
+  S3 has to pull harder to bring EN under the reset threshold (about 0.8 V). Measured on 2026-12-22 on
+  a unit that had several kΩ on this wire: EN only came down to about 2.2 V and `link wake` did
+  nothing. The 330 Ω value is worked out from that measurement (pull-up on EN estimated at 3–4 kΩ);
+  it has not been tried on the hardware yet.
+- With the S3 unpowered and the C5 powered, EN is held down through the pin of the S3, so the C5 may
+  stay in reset. Power the two boards together, as the shield does, or take the EN wire off to run
+  the C5 alone.
 - The S3 sends PING, the C5 replies PONG. The S3 drives EN low for a moment to reset or wake the C5,
   otherwise leaves it high-impedance so the C5's own pull-up runs it.
 
@@ -563,7 +571,7 @@ The small parts, by place. The complete list, with the modules, the antennas and
 | Where | Parts |
 |-------|-------|
 | Power | 2 × SS34 · momentary 8 × 8 mm push button |
-| Link | 3 × 1 kΩ |
+| Link | 2 × 1 kΩ · 1 × 330 Ω |
 | CC1101 | 10 kΩ from CSN to 3V3 |
 | Battery sense | 2 × 100 kΩ + 100 nF |
 | nRF24 | 100 nF + 100 µF |

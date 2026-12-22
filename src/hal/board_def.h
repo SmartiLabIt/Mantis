@@ -209,6 +209,14 @@ struct LinkDef {
                        // in deep sleep). The slave leaves this kNoPin.
 };
 
+// Limits of the Wi-Fi radio on this board. `maxTxPower` caps the transmit power, in the 0.25 dBm
+// steps esp_wifi_set_max_tx_power() takes (68 = 17 dBm); 0 leaves the chip default (20 dBm). A board
+// whose supply or antenna cannot carry the top power step sends nothing at all up there (an access
+// point that reports "up" but nobody sees), while it still receives - so the cap is per board.
+struct WifiDef {
+    int8_t maxTxPower;
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
@@ -229,6 +237,7 @@ struct BoardDef {
     NfcDef nfc;
     IrDef ir;
     LinkDef link;
+    WifiDef wifi;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };

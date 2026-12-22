@@ -33,7 +33,7 @@ neither the RAM nor the 115200-baud link.
 |-------------|-----|
 | 24 | Inter-board link **TX** → S3 RX (UART1, 115200, slave), 1 kΩ in series |
 | 23 | Inter-board link **RX** ← S3 TX, 1 kΩ in series |
-| EN | Reset / wake ← S3 GPIO 9 through 1 kΩ (also the LoRa RESET) |
+| EN | Reset / wake ← S3 GPIO 9 through 330 Ω (also the LoRa RESET) |
 | 9 | **SCK** — SPI backbone (W5500, nRF24, CC1101, LoRa) |
 | 8 | **MOSI** — SPI backbone |
 | 1 | **MISO** — SPI backbone |

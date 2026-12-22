@@ -331,3 +331,13 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - New page [Case 3D](docs/hardware/case.md): the 3D-printed Mantide enclosure, with its parts,
   the place and the fixing of every module, screws, openings, assembly order and print settings. The
   3D files of the case are under CC BY-NC-SA 4.0; the firmware stays under GPL-3.0.
+- Wi-Fi transmit power is now a per-board limit (`wifi.maxTxPower` in the profile). The ESP32-S3 Nano
+  is capped at 17 dBm: at the chip default of 20 dBm the wired unit received normally but put almost
+  nothing on the air, so the Web Browser access point was "up" and invisible. Measurements in
+  [ESP32-S3 Nano](docs/boards/esp32s3-nano.md#transmit-power).
+- Fixed on the C5: the boot log said "no radio on SPI" for the nRF24 and Mousejack with the radio in
+  place (the check ran again after the bus had been handed back), and the nRF24 and CC1101 boot probes
+  ran with the LoRa chip-select not yet driven, so the SX1262 could answer on the shared MISO.
+- Wiring: the reset wire of the link (S3 GPIO 9 → C5 EN) takes 330 Ω instead of 1 kΩ, because the LoRa
+  RESET shares that pin and a higher value leaves EN above the reset threshold (`link wake` then does
+  nothing). Diagrams, shared-pins sheets and documents updated; the value is calculated, not yet tried.

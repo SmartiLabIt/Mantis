@@ -27,6 +27,7 @@ A board profile is a constant `BoardDef` in `src/hal/boards/<id>.h`:
 | `nfc` | PN532 NFC reader on the I2C bus: IRQ and RST (RSTPDN) pins |
 | `ir` | Infrared: receiver (RX) and LED (TX) pins |
 | `link` | Inter-board UART link to the other board: TX, RX, baud, `master`, UART number. This is how the S3 drives the C5's radio (`CapLink`) |
+| `wifi` | Limits of the Wi-Fi radio: `maxTxPower` caps the transmit power, in steps of 0.25 dBm (68 = 17 dBm); 0 keeps the chip default of 20 dBm |
 | `reserved` | Pins that must never be wired: flash, PSRAM, USB |
 
 An SPI bus names its controller: `Primary` or `Secondary`. The ESP32-S3 has two general-purpose
