@@ -110,10 +110,8 @@ constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GH
 constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
 constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
-constexpr uint8_t kCmdLoraMon = 0x38;      // Cmd: [1..4]=freq Hz LE: "run the LoRa activity monitor, stream snapshots"
-constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa activity monitor, free the radio"
-constexpr uint8_t kCmdLoraSniff = 0x3A;    // Cmd: [1..4]=freq Hz LE,[5]=SF,[6]=BW code,[7]=sync: "sniff LoRa packets, stream them"
-constexpr uint8_t kCmdLoraSniffStop = 0x3B; // Cmd payload[0]: "stop the LoRa sniffer, free the radio"
+constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync: "receive LoRa, stream it"
+constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -140,13 +138,13 @@ uint32_t g_subghzScanMs = 0;           // when it last arrived (0 = never)
 uint16_t g_subghzCapBuf[512];          // the C5's capture edges (master side), from SubghzCapData, to save to SD
 int g_subghzCapN = 0;                  // edges received so far / total after SubghzCapEnd
 uint32_t g_subghzCapMs = 0;            // when the capture transfer last completed (0 = never)
-link::LoraStatus g_loraStatus {};      // the C5's LoRa monitor snapshot (master side), from a LoraSnap frame
+link::LoraStatus g_loraStatus {};      // the C5's LoRa receive snapshot (master side), from a LoraSnap frame
 uint32_t g_loraStatusMs = 0;           // when it last arrived (0 = never)
-c5::LoraSniffPkt g_loraPkts[8] {};     // the last few sniffed LoRa packets (master side), from LoraPkt frames
+c5::LoraPktInfo g_loraPkts[8] {};      // the last few captured LoRa packets (master side), from LoraPkt frames
 int g_loraPktN = 0, g_loraPktHead = 0; // ring fill / next write slot
-uint32_t g_loraPktCount = 0;           // total sniffed packets received (master side)
+uint32_t g_loraPktCount = 0;           // total captured packets received (master side)
 uint32_t g_loraPktMs = 0;              // when the last one arrived (0 = never)
-uint32_t g_lastSniffSeq = 0;           // slave: the sniff sequence last streamed
+uint32_t g_lastPktSeq = 0;             // slave: the packet sequence last streamed
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
 uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
@@ -258,6 +256,47 @@ bool openNrfCaptureFile() {
     g_nrfCapOpen = true;
     g_nrfCapCount = 0;
     g_nrfCapFile.print("Mantis nRF24 capture\r\nch   len  address       payload (hex, 32 bytes raw)\r\n");
+    return true;
+}
+
+// The LoRa sniffer's capture file: each demodulated packet logged with its RSSI, SNR, length and the
+// full payload in hex, into /mantis/lora on the S3's SD card, for later analysis.
+File g_loraCapFile;
+bool g_loraCapOpen = false;
+char g_loraCapPath[64] = "";
+uint32_t g_loraCapCount = 0;
+
+bool openLoraCaptureFile(const char* path) {
+    if (g_loraCapOpen) {
+        g_loraCapFile.flush();
+        g_loraCapFile.close();
+        g_loraCapOpen = false;
+    }
+    if (!sdcard::mount()) return false;
+    SD.mkdir("/mantis");
+    SD.mkdir("/mantis/lora");
+    strlcpy(g_loraCapPath, path, sizeof(g_loraCapPath));
+    SD.remove(g_loraCapPath);  // overwrite cleanly if the label already exists
+    g_loraCapFile = SD.open(g_loraCapPath, FILE_WRITE);
+    if (!g_loraCapFile) return false;
+    g_loraCapOpen = true;
+    g_loraCapCount = 0;
+    g_loraCapFile.print("Mantis LoRa sniffer capture\r\nrssi  snr  crc  len  payload (hex)\r\n");
+    // Also write the packets already on screen (the recent ring), oldest first, so Rec captures what the
+    // user is looking at - not only packets that arrive after it is pressed (traffic is often bursty).
+    // These use the on-screen payload (up to 48 bytes); packets arriving later are logged full.
+    for (int k = 0; k < g_loraPktN; ++k) {
+        const int idx = (g_loraPktHead - g_loraPktN + k + 16) % 8;  // oldest first
+        const c5::LoraPktInfo& pk = g_loraPkts[idx];
+        char line[160];
+        int n = snprintf(line, sizeof(line), "%d %d %u %u ", pk.rssi, pk.snr, pk.crcOk, pk.len);
+        uint8_t shown = pk.len < sizeof(pk.data) ? pk.len : static_cast<uint8_t>(sizeof(pk.data));
+        for (uint8_t b = 0; b < shown && n + 3 < static_cast<int>(sizeof(line)); ++b)
+            n += snprintf(line + n, sizeof(line) - static_cast<size_t>(n), "%02X", pk.data[b]);
+        if (n + 2 < static_cast<int>(sizeof(line))) { line[n++] = '\r'; line[n++] = '\n'; }
+        g_loraCapFile.write(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(n));
+        ++g_loraCapCount;
+    }
     return true;
 }
 
@@ -611,33 +650,37 @@ void streamMouse() {
     sendFrame(link::MouseSnap, p, k);
 }
 
-// While the LoRa 868 activity monitor runs on the slave, linkPoll pushes this snapshot ~4x a second;
-// the master caches it for the LoRa screen on the S3 (c5::loraStatus()).
+// While the LoRa receive mode runs on the slave, linkPoll pushes this snapshot ~4x a second; the master
+// caches it for the Monitor and Sniffer screens on the S3 (c5::loraStatus()). It carries the energy
+// figures and, when sweeping (sf == 0 / Auto), the per-SF scan result on this frequency.
 void streamLora() {
     link::LoraStatus s{};
     s.freqHz = loratool::freqHz();
-    s.packets = loratool::packets();
     s.rssiNow = static_cast<int8_t>(loratool::rssiNow());
     s.rssiFloor = static_cast<int8_t>(loratool::rssiFloor());
     s.rssiPeak = static_cast<int8_t>(loratool::rssiPeak());
-    s.lastPktRssi = static_cast<int8_t>(loratool::lastPktRssi());
-    s.lastPktSnr = static_cast<int8_t>(loratool::lastPktSnr());
+    for (int i = 0; i < 6 && i < loratool::scanSfCount(); ++i) s.sfRssi[i] = loratool::scanSfRssi(i);
     s.busyPct = static_cast<uint8_t>(loratool::busyPct());
+    s.sf = loratool::sf();
+    s.curSf = loratool::scanCurSf();
+    s.syncWord = loratool::sync();
+    s.seenMask = static_cast<uint8_t>(loratool::scanSeenMask());
+    s.decodedMask = static_cast<uint8_t>(loratool::scanDecodedMask());
     s.present = loratool::present() ? 1 : 0;
-    s.running = loratool::monRunning() ? 1 : 0;
+    s.running = loratool::running() ? 1 : 0;
     sendFrame(link::LoraSnap, reinterpret_cast<const uint8_t*>(&s), sizeof(s));
 }
 
-// Stream one sniffed LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len].
+// Stream one captured LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len].
 void streamLoraPkt() {
-    uint8_t len = loratool::sniffPktLen();
+    uint8_t len = loratool::pktLen();
     if (len > 251) len = 251;  // keep rssi/snr/crc/len + payload within one 255-byte frame payload
     uint8_t p[4 + 251];
-    p[0] = static_cast<uint8_t>(loratool::sniffPktRssi());
-    p[1] = static_cast<uint8_t>(loratool::sniffPktSnr());
-    p[2] = loratool::sniffPktCrcOk() ? 1 : 0;
+    p[0] = static_cast<uint8_t>(loratool::pktRssi());
+    p[1] = static_cast<uint8_t>(loratool::pktSnr());
+    p[2] = loratool::pktCrcOk() ? 1 : 0;
     p[3] = len;
-    memcpy(p + 4, loratool::sniffPkt(), len);
+    memcpy(p + 4, loratool::pkt(), len);
     sendFrame(link::LoraPkt, p, static_cast<uint8_t>(4 + len));
 }
 
@@ -954,25 +997,16 @@ void handleCmd(uint8_t cmd) {
                 edges[i] = static_cast<uint16_t>(p[3 + i * 2] | (p[3 + i * 2 + 1] << 8));
             subghztool::loadCapture(offset, edges, nedges);
         }
-    } else if (cmd == kCmdLoraMon) {
-        const uint8_t* p = g_parser.payload();
-        uint32_t hz = loratool::freqHz();
-        if (g_parser.length() >= 5)
-            hz = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
-                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
-        loratool::monStart(hz);  // takes the shared SPI host (brings the W5500 down); streamed by linkPoll
-    } else if (cmd == kCmdLoraStop) {
-        loratool::monStop();
-    } else if (cmd == kCmdLoraSniff) {
+    } else if (cmd == kCmdLoraStart) {
         const uint8_t* p = g_parser.payload();
         if (g_parser.length() >= 8) {
             const uint32_t hz = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
                                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
-            g_lastSniffSeq = 0;
-            loratool::sniffStart(hz, p[5], p[6], p[7]);  // sf, bw code, sync word
+            g_lastPktSeq = 0;
+            loratool::start(hz, p[5], p[6], p[7]);  // sf (0=Auto), bw code, sync; takes the shared SPI host
         }
-    } else if (cmd == kCmdLoraSniffStop) {
-        loratool::sniffStop();
+    } else if (cmd == kCmdLoraStop) {
+        loratool::stop();
     }
 }
 
@@ -1069,12 +1103,12 @@ void linkPoll() {
             g_lastMouseSend = now;
             streamMouse();
         }
-        if (loratool::monRunning() && now - g_lastLoraSend >= 250) {  // the LoRa monitor snapshot ~4x a second
+        if (loratool::running() && now - g_lastLoraSend >= 250) {  // the LoRa receive snapshot ~4x a second
             g_lastLoraSend = now;
             streamLora();
         }
-        if (loratool::sniffRunning() && loratool::sniffSeq() != g_lastSniffSeq) {  // a new sniffed packet
-            g_lastSniffSeq = loratool::sniffSeq();
+        if (loratool::running() && loratool::pktSeq() != g_lastPktSeq) {  // a new captured packet (fixed SF)
+            g_lastPktSeq = loratool::pktSeq();
             streamLoraPkt();
         }
         if (g_pendingServices && !services::scanBusy()) {  // the async service discovery finished: stream it
@@ -1158,10 +1192,10 @@ void linkPoll() {
                     memcpy(&g_loraStatus, g_parser.payload(), sizeof(g_loraStatus));
                     g_loraStatusMs = now;
                 }
-            } else if (t == link::LoraPkt && l.master) {  // one sniffed LoRa packet from the C5
+            } else if (t == link::LoraPkt && l.master) {  // one captured LoRa packet from the C5
                 const uint8_t* p = g_parser.payload();
                 if (g_parser.length() >= 4) {
-                    c5::LoraSniffPkt pk{};
+                    c5::LoraPktInfo pk{};
                     pk.rssi = static_cast<int8_t>(p[0]);
                     pk.snr = static_cast<int8_t>(p[1]);
                     pk.crcOk = p[2];
@@ -1175,6 +1209,16 @@ void linkPoll() {
                     if (g_loraPktN < 8) ++g_loraPktN;
                     ++g_loraPktCount;
                     g_loraPktMs = now;
+                    if (g_loraCapOpen) {  // log the full packet to the SD file
+                        char line[560];
+                        int k = snprintf(line, sizeof(line), "%d %d %u %u ", pk.rssi, pk.snr, pk.crcOk, pk.len);
+                        for (uint8_t b = 0; b < avail && k + 3 < static_cast<int>(sizeof(line)); ++b)
+                            k += snprintf(line + k, sizeof(line) - static_cast<size_t>(k), "%02X", p[4 + b]);
+                        if (k + 2 < static_cast<int>(sizeof(line))) { line[k++] = '\r'; line[k++] = '\n'; }
+                        g_loraCapFile.write(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(k));
+                        ++g_loraCapCount;
+                        if ((g_loraCapCount & 0x0F) == 0) g_loraCapFile.flush();
+                    }
                 }
             } else if (t == link::EthHost && l.master) {  // one host from the C5's ARP sweep
                 if (g_parser.length() >= 10) ethhosts::ingest(g_parser.payload(), g_parser.payload() + 4);
@@ -1889,28 +1933,33 @@ void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, 
 const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
 uint32_t subghzStatusMs() { return g_subghzStatusMs; }
 
-void loraMonStart(uint32_t hz) {
-    const uint8_t p[5] = {kCmdLoraMon, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
-                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24)};
-    sendFrame(link::Cmd, p, sizeof(p));
-}
-void loraMonStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }
-const link::LoraStatus& loraStatus() { return g_loraStatus; }
-uint32_t loraStatusMs() { return g_loraStatusMs; }
-
-void loraSniffStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
     g_loraPktN = 0;
     g_loraPktHead = 0;
     g_loraPktCount = 0;
-    const uint8_t p[8] = {kCmdLoraSniff, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+    const uint8_t p[8] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
                           static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync};
     sendFrame(link::Cmd, p, sizeof(p));
 }
-void loraSniffStop() { const uint8_t c = kCmdLoraSniffStop; sendFrame(link::Cmd, &c, 1); }
-uint32_t loraSniffCount() { return g_loraPktCount; }
-uint32_t loraSniffMs() { return g_loraPktMs; }
-int loraSniffRecentCount() { return g_loraPktN; }
-const LoraSniffPkt& loraSniffRecent(int i) {
+void loraStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }
+const link::LoraStatus& loraStatus() { return g_loraStatus; }
+uint32_t loraStatusMs() { return g_loraStatusMs; }
+
+bool loraLogStart(const char* path) { return openLoraCaptureFile(path); }
+void loraLogStop() {
+    if (g_loraCapOpen) {
+        g_loraCapFile.flush();
+        g_loraCapFile.close();
+        g_loraCapOpen = false;
+    }
+}
+bool loraLogging() { return g_loraCapOpen; }
+uint32_t loraLogCount() { return g_loraCapCount; }
+const char* loraLogFile() { return g_loraCapPath; }
+uint32_t loraPktCount() { return g_loraPktCount; }
+uint32_t loraPktMs() { return g_loraPktMs; }
+int loraRecentCount() { return g_loraPktN; }
+const LoraPktInfo& loraRecent(int i) {
     if (i < 0) i = 0;
     if (i >= g_loraPktN) i = g_loraPktN > 0 ? g_loraPktN - 1 : 0;
     const int idx = (g_loraPktHead - 1 - i + 16) % 8;  // i = 0 is the newest

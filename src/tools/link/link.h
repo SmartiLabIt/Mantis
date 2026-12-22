@@ -187,32 +187,37 @@ void subghzRequest();  // ask for the current status without changing anything
 const link::SubghzStatus& subghzStatus();
 uint32_t subghzStatusMs();
 
-// Drive the C5's LoRa radio (SX1262) over the link, for the LoRa screen on the S3: the SX1262 is on the
-// C5. loraMonStart runs the 868 activity monitor at `hz` (call it again to retune); the C5 streams a
-// LoraSnap ~4x a second, cached here as loraStatus(). loraStatusMs() is when the last snapshot arrived
-// (0 = never). loraMonStop ends the monitor and frees the C5's radio.
-void loraMonStart(uint32_t hz);
-void loraMonStop();
+// Drive the C5's LoRa radio (SX1262) over the link, for the Monitor and Sniffer screens on the S3: the
+// SX1262 is on the C5. loraStart brings the one receive mode up on (hz, spreading factor, SX126x
+// bandwidth code, sync word); sf == 0 means Auto - sweep the SFs on that frequency to discover a signal.
+// Call it again to retune. The C5 streams a LoraSnap ~4x a second (energy + SF-scan result), cached as
+// loraStatus(); loraStatusMs() is when the last one arrived (0 = never). On a fixed SF it also streams
+// each captured packet as a LoraPkt, kept in a small recent-packets ring here. loraStop frees the radio.
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
+void loraStop();
 const link::LoraStatus& loraStatus();
 uint32_t loraStatusMs();
 
-// Sniff raw LoRa packets on the C5 and stream each one to the S3 (for the Sniffer screen).
-// loraSniffStart tunes the radio to (hz, spreading factor, SX126x bandwidth code, sync word) and
-// captures; the C5 streams a LoraPkt per packet, kept in a small recent-packets ring here.
-// loraSniffStop frees the radio. loraSniffRecent(0) is the newest packet.
-struct LoraSniffPkt {
+// One captured LoRa packet held in the master's recent ring. loraRecent(0) is the newest.
+struct LoraPktInfo {
     int8_t rssi;
     int8_t snr;
     uint8_t crcOk;     // 1 = CRC valid, 0 = CRC failed
     uint8_t len;       // the packet's payload length
-    uint8_t data[24];  // the first bytes of the payload (truncated for display)
+    uint8_t data[48];  // the first bytes of the payload (for the on-screen detail; SD logs the full payload)
 };
-void loraSniffStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
-void loraSniffStop();
-uint32_t loraSniffCount();                   // total packets sniffed since the last start
-uint32_t loraSniffMs();                      // when the last packet arrived (0 = never)
-int loraSniffRecentCount();                  // packets held in the recent ring (<= 8)
-const LoraSniffPkt& loraSniffRecent(int i);  // i = 0 is the newest
+uint32_t loraPktCount();                  // total packets captured since the last start
+uint32_t loraPktMs();                     // when the last packet arrived (0 = never)
+int loraRecentCount();                    // packets held in the recent ring (<= 8)
+const LoraPktInfo& loraRecent(int i);     // i = 0 is the newest
+
+// Record every captured packet (full payload) to `path` (e.g. /mantis/lora/<label>.txt) on the S3's SD
+// card, for later analysis. loraLogStart opens the file (false if no SD); loraLogStop closes it.
+bool loraLogStart(const char* path);
+void loraLogStop();
+bool loraLogging();
+uint32_t loraLogCount();
+const char* loraLogFile();
 
 // Frequency sweep from the C5's Sub-GHz analyzer: one RSSI per common band. requestSubghzScan() sends
 // the command; the C5 reads RSSI at each frequency (a few tens of ms) and replies; the result is cached

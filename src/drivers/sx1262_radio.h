@@ -43,9 +43,11 @@ constexpr uint8_t kCmdSetBufferBaseAddress = 0x8F;
 constexpr uint8_t kCmdGetRxBufferStatus   = 0x13;
 constexpr uint8_t kCmdReadBuffer          = 0x1E;
 
-constexpr uint16_t kIrqRxDone    = 0x0002;  // a packet was demodulated
-constexpr uint16_t kIrqHeaderErr = 0x0020;  // LoRa header could not be decoded
-constexpr uint16_t kIrqCrcErr    = 0x0040;  // the received packet failed its CRC
+constexpr uint16_t kIrqRxDone           = 0x0002;  // a packet was demodulated
+constexpr uint16_t kIrqPreambleDetected = 0x0004;  // a LoRa preamble was seen (independent of the sync word)
+constexpr uint16_t kIrqHeaderValid      = 0x0010;  // a LoRa explicit header decoded
+constexpr uint16_t kIrqHeaderErr        = 0x0020;  // LoRa header could not be decoded
+constexpr uint16_t kIrqCrcErr           = 0x0040;  // the received packet failed its CRC
 
 constexpr uint8_t kPacketTypeLora = 0x01;  // SetPacketType: GFSK 0x00, LoRa 0x01
 

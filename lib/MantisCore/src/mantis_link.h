@@ -69,8 +69,8 @@ enum Type : uint8_t {
     SubghzScan = 0x5D,   // slave -> master, a Sub-GHz frequency sweep: count(1) then [freqHz(4) rssi(int8)]*count
     SubghzCapData = 0x5E,  // slave -> master, a chunk of the last capture's edges: offset(2) then edges(uint16)*
     SubghzCapEnd = 0x5F,   // slave -> master, the capture transfer is complete: total edge count(2)
-    LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) activity-monitor snapshot (LoraStatus)
-    LoraPkt = 0x61,        // slave -> master, one sniffed LoRa packet: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]
+    LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) receive snapshot (LoraStatus): energy + SF scan
+    LoraPkt = 0x61,        // slave -> master, one captured LoRa packet: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -134,22 +134,27 @@ struct SubghzStatus {
     uint8_t pad;        // reserved; keeps the size the same on both boards
 };
 
-// The slave's LoRa (SX1262) activity-monitor snapshot, pushed as a LoraSnap frame ~4x a second while the
-// 868 monitor runs on the C5. The master caches it for the LoRa screen on the S3. RSSI figures are the
-// current level and the rolling floor/peak of the receive band; `packets` counts LoRa frames actually
-// demodulated at the monitor's SF/BW (a bonus - the full sniffer is a separate tool). Fields are ordered
-// uint32 -> int8/uint8 so the layout has no padding and matches on both boards (same toolchain).
+// The slave's LoRa (SX1262) receive snapshot, pushed as a LoraSnap frame ~4x a second while the receive
+// mode runs on the C5. The master caches it for the Monitor and Sniffer screens on the S3. RSSI figures
+// are the current level and the rolling floor/peak of the receive band (energy, independent of the modem
+// config). When sf == 0 the C5 is sweeping the SFs on this frequency (Auto discovery): seenMask/decodedMask
+// have bit i set for SF (7 + i) where a preamble was detected / a packet decoded, sfRssi[i] its RSSI, and
+// curSf is the SF being listened on right now. Actual packets stream separately as LoraPkt. Fields are
+// ordered uint32 -> int8 -> uint8 so the layout has no padding and matches on both boards (same toolchain).
 struct LoraStatus {
-    uint32_t freqHz;      // the frequency being monitored
-    uint32_t packets;     // LoRa frames demodulated since the monitor started (SF7/BW125)
+    uint32_t freqHz;      // the frequency being received
     int8_t rssiNow;       // current instantaneous RSSI, dBm
     int8_t rssiFloor;     // rolling minimum over the window (the noise floor), dBm
     int8_t rssiPeak;      // rolling maximum over the window (peak activity), dBm
-    int8_t lastPktRssi;   // RSSI of the last demodulated packet, dBm (0 = none yet)
-    int8_t lastPktSnr;    // SNR of the last demodulated packet, dB (0 = none yet)
+    int8_t sfRssi[6];     // Auto: RSSI last seen at SF 7..12 (0 = never seen on this frequency)
     uint8_t busyPct;      // share of recent samples above the noise floor, 0-100 (channel activity)
+    uint8_t sf;           // the spreading factor 7-12, or 0 = Auto (sweeping the SFs)
+    uint8_t curSf;        // Auto: the SF being listened on right now (sweep progress)
+    uint8_t syncWord;     // the LoRa sync word used to decode
+    uint8_t seenMask;     // Auto: bit i = a signal's preamble was seen at SF (7 + i)
+    uint8_t decodedMask;  // Auto: bit i = it also decoded with the sync word at SF (7 + i)
     uint8_t present;      // 1 = the SX1262 answered on SPI
-    uint8_t running;      // 1 = the monitor is active
+    uint8_t running;      // 1 = the receive mode is active
 };
 
 // CRC-8/SMBUS (poly 0x07, init 0x00) over `data`.

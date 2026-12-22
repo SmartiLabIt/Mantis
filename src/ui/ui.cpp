@@ -678,9 +678,17 @@ void onTap(int16_t x, int16_t y) {
                 break;
             }
             const Rect area = contentArea();
-            if (area.contains(x, y) && g_screen->tap(x, y, area)) {
-                g_dirty = true;
-                break;
+            if (area.contains(x, y)) {
+                // Focus follows the finger: a tap on one of the controls the screen registered while
+                // drawing moves the joystick focus ring onto it, so the ring is never left on a button
+                // other than the one just tapped.
+                const uint8_t nc = draw::controlCount();
+                for (uint8_t i = 0; i < nc; ++i)
+                    if (draw::controlAt(i).contains(x, y)) { g_focus = i; break; }
+                if (g_screen->tap(x, y, area)) {
+                    g_dirty = true;
+                    break;
+                }
             }
             // The back arrow is a small physical target. A near-miss just below the status bar, on
             // the left, where the screen handled nothing, still goes back. This never steals a tap

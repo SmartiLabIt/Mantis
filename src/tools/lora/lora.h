@@ -1,10 +1,13 @@
 // Mantis - tool "lora": Semtech SX1262 long-range radio (Core1262-868M), on the ESP32-C5.
 //
 // This is the local implementation that runs on the C5 (where the radio is) and is driven from its
-// console; the S3 drives it over the link with a screen. The first field tool is the 868 activity
-// monitor: a passive continuous receive that samples the RSSI (and counts any LoRa frames demodulated
-// at its SF/BW), so the user can see which band/channel is busy. Responsible use: licensed/ISM use,
-// own mesh and passive detection only - no jamming, flooding or spoofing; respect the 868 duty cycle.
+// console; the S3 drives it over the link with one screen (the LoRa "Analyzer"). There is a single
+// receive mode that does everything at once: it samples the RSSI of the chosen frequency (energy /
+// activity), and - on a fixed spreading factor - decodes the LoRa packets there (sniffer). With the
+// spreading factor set to 0 (Auto) it instead sweeps the SFs on that frequency and reports where a
+// signal is present (preamble detect, independent of the sync word) and whether it decodes - the way
+// to find an unknown signal's SF. Responsible use: licensed/ISM use, own mesh and passive detection
+// only - no jamming, flooding or spoofing; respect the 868 duty cycle.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -16,44 +19,50 @@ namespace mantis::loratool {
 
 void begin();
 bool detected();  // the SX1262 answered the startup self-probe
+bool present();   // the SX1262 answered on SPI at the last start
 
-uint32_t freqHz();             // the current monitor frequency (default 868.3 MHz)
-void setFreqHz(uint32_t hz);   // 150-960 MHz; retunes a running monitor
-
-// The radio runs in one mode at a time (one SPI owner). monStart/sniffStart take the shared bus and
-// bring the radio up for receive (calling the same one again retunes); monStop/sniffStop free the bus.
-// poll() services whichever is running and must be called often (non-blocking, self-throttled). The
-// *Running() flags reflect the state, including when the bus arbiter stopped it for another radio.
-void monStart(uint32_t hz);
-void monStop();
-void sniffStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);  // bw is an SX126x LoRa BW code
-void sniffStop();
+// The radio runs one receive mode at a time (it is one SPI owner). start() takes the shared bus and
+// brings the radio up on (hz, spreading factor, SX126x bandwidth code, sync word); calling it again
+// retunes in place. A spreading factor of 0 means Auto: sweep the SFs on this frequency to discover a
+// signal (no packet decode). stop() frees the bus. poll() services the mode and must be called often
+// (non-blocking, self-throttled). running() is the state, including when the bus arbiter stopped it.
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
+void stop();
 void poll();
-bool monRunning();
-bool sniffRunning();
+bool running();
 
-bool present();       // the SX1262 answered on SPI at the last start
+uint32_t freqHz();   // the frequency being received
+uint8_t sf();        // the spreading factor, 7-12, or 0 = Auto (sweeping)
+uint8_t bw();        // the SX126x LoRa bandwidth code
+uint8_t sync();      // the LoRa sync word used to decode
 
-// Monitor readings (valid while monRunning()).
-int rssiNow();        // current instantaneous RSSI, dBm
-int rssiFloor();      // rolling minimum (noise floor), dBm
-int rssiPeak();       // rolling maximum (peak activity), dBm
-int busyPct();        // share of recent samples above the floor, 0-100 (channel activity)
-uint32_t packets();   // LoRa frames demodulated since the start (SF7/BW125)
-int lastPktRssi();    // RSSI of the last demodulated packet, dBm
-int lastPktSnr();     // SNR of the last demodulated packet, dB
+// Energy readings (valid while running(), at any SF including Auto). RSSI is RF power, independent of
+// the modem config, so these show channel activity even when nothing decodes.
+int rssiNow();       // current instantaneous RSSI, dBm
+int rssiFloor();     // rolling minimum (noise floor), dBm
+int rssiPeak();      // rolling maximum (peak activity), dBm
+int busyPct();       // share of recent samples above the floor, 0-100 (channel activity)
 
-// Sniffer readings (valid while sniffRunning()). sniffSeq() increments on each captured packet, so the
-// link can stream a new one when it changes; sniffPkt()/sniffPktLen() are the last payload.
-uint8_t sniffSf();
-uint8_t sniffBw();
-uint8_t sniffSync();
-uint32_t sniffCount();
-uint32_t sniffSeq();
-const uint8_t* sniffPkt();
-uint8_t sniffPktLen();
-int sniffPktRssi();
-int sniffPktSnr();
-bool sniffPktCrcOk();
+// Packet readings (valid on a fixed SF). seq() increments on each captured packet, so the link can
+// stream a new one when it changes; pkt()/pktLen() are the last payload.
+uint32_t pktCount();  // total packets captured since the last start
+uint32_t pktSeq();    // increments on each new packet
+const uint8_t* pkt();
+uint8_t pktLen();
+int pktRssi();
+int pktSnr();
+bool pktCrcOk();
+
+// Scan readings (valid while sf() == 0 / Auto). The sweep covers a fixed set of SFs on the current
+// frequency; curSf() is the SF being listened on right now. seenMask()/decodedMask() have bit i set
+// for the i-th SF in the set (SF 7 + i): "seen" = a signal's preamble was detected there; "decoded" =
+// it also decoded with the standard sync word. sfCount() is the set size; sfAt(i) its SF; sfRssi(i)
+// the RSSI last seen there (0 = never).
+int scanSfCount();
+uint8_t scanSfAt(int i);
+uint8_t scanCurSf();
+uint16_t scanSeenMask();
+uint16_t scanDecodedMask();
+int8_t scanSfRssi(int i);
 
 }  // namespace mantis::loratool

@@ -1,5 +1,6 @@
-// Mantis - the planned LoRa tools, under Modules -> LoRa, each its own page. Only the Monitor
-// (lora_monitor_screen) is built; these list the rest of the LoRa roadmap (see docs/tools/lora.md) so
+// Mantis - the planned LoRa tools, under Modules -> LoRa, each its own page. The Monitor
+// (lora_monitor_screen) and Sniffer (lora_sniffer_screen) are built; these list the rest of the LoRa
+// roadmap (see docs/tools/lora.md) so
 // the menu shows the whole set and each becomes a real tool in turn. Receive-only tools come first, then
 // own-device two-way, then the mesh stacks. Responsible use: own mesh + passive detect; respect the
 // 868 duty cycle; no jamming, flooding or spoofing.
@@ -46,17 +47,8 @@ public:
     virtual const char* about() const { return ""; }
 };
 
-// Sniffer is a real tool now (lora_sniffer_screen), order 151 - no placeholder here.
-
-class LoraScan : public LoraPlanned {
-    const char* title() const override { return "Scan"; }
-    const char* subtitle() const override { return "Find the active channel"; }
-    uint16_t order() const override { return 152; }
-    const char* about() const override {
-        return "Sweep the EU868, 915 and 433 channels and the common presets, reading RSSI, to find "
-               "which band and preset is carrying traffic.";
-    }
-};
+// Sniffer is a real tool now (lora_sniffer_screen), order 151 - no placeholder here. The old Scan tool
+// is folded into the Monitor (its SF sweep runs there), so there is no separate Scan page.
 
 class LoraLogger : public LoraPlanned {
     const char* title() const override { return "Logger"; }
@@ -122,14 +114,12 @@ class LoraReticulum : public LoraPlanned {
 
 }  // namespace mantis::ui
 
-using mantis::ui::LoraScan;
 using mantis::ui::LoraLogger;
 using mantis::ui::LoraMessaging;
 using mantis::ui::LoraRange;
 using mantis::ui::LoraMeshtastic;
 using mantis::ui::LoraMeshCore;
 using mantis::ui::LoraReticulum;
-MANTIS_SCREEN(LoraScan)
 MANTIS_SCREEN(LoraLogger)
 MANTIS_SCREEN(LoraMessaging)
 MANTIS_SCREEN(LoraRange)

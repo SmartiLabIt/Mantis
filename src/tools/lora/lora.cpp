@@ -1,10 +1,12 @@
 // Mantis - tool "lora": Semtech SX1262 long-range radio (Core1262-868M), on the ESP32-C5. See lora.h.
 //
 // The SX1262 shares the C5's one FSPI bus with the W5500, the nRF24 and the CC1101 (one owner at a time);
-// it is driven from the S3 over the link. The console commands here are the bench bring-up (probe the
-// SPI, lock the oscillator, read RSSI) and run the 868 activity monitor locally; the S3 drives the same
-// monitor with a screen via `c5 lora …` / the link. Responsible use: licensed/ISM, own mesh + passive
-// detection only - no jamming, flooding or spoofing; respect the ~1% 868 duty cycle.
+// it is driven from the S3 over the link. There is a single receive mode (start/poll/stop): it samples
+// the RSSI (energy / channel activity) and, on a fixed spreading factor, decodes the LoRa packets there;
+// with the spreading factor set to 0 (Auto) it sweeps the SFs on the frequency to discover a signal.
+// The S3 drives it with two screens - Monitor (energy + discovery) and Sniffer (capture + SD save) - over
+// the link. Responsible use: licensed/ISM, own mesh + passive detection only - no jamming, flooding or
+// spoofing; respect the ~1% 868 duty cycle.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -22,7 +24,7 @@
 
 namespace mantis {
 
-// ---- LoRa activity monitor + packet sniffer (public API in lora.h) ----------------------------
+// ---- LoRa receive mode: energy + packets + SF discovery (public API in lora.h) ----------------
 namespace loratool {
 
 namespace {
@@ -31,26 +33,42 @@ namespace sx = ::mantis::sx1262radio;
 
 constexpr int kRing = 64;  // RSSI samples kept for the rolling floor/peak and the busy ratio
 
-enum class Mode { Off, Monitor, Sniff };
+// The spreading factors the Auto sweep covers on the current frequency.
+constexpr uint8_t kScanSfs[] = {7, 8, 9, 10, 11, 12};
+constexpr int kScanNSf = static_cast<int>(sizeof(kScanSfs) / sizeof(kScanSfs[0]));
+
+enum class Mode { Off, Run };
 Mode g_mode = Mode::Off;
 uint32_t g_freqHz = 868300000u;  // a common EU868 channel
+uint8_t g_sf = 7;                // 7-12, or 0 = Auto (sweep)
+uint8_t g_bw = sx::kLoraBw125;
+uint8_t g_sync = 0x12;
 bool g_present = false;
 
-// monitor
+// energy (valid at any SF)
 int8_t g_ring[kRing];
 int g_ringN = 0, g_ringHead = 0;
 int g_rssiNow = 0, g_rssiFloor = 0, g_rssiPeak = -128, g_busyPct = 0;
-uint32_t g_monPackets = 0;
-int g_monLastRssi = 0, g_monLastSnr = 0;
 uint32_t g_lastSampleMs = 0;
 
-// sniffer
-uint8_t g_sniffSf = 7, g_sniffBw = sx::kLoraBw125, g_sniffSync = 0x12;
-uint32_t g_sniffCount = 0, g_sniffSeq = 0;  // total captured / increments on each new packet
+// packets (fixed SF)
 uint8_t g_pkt[255];
 uint8_t g_pktLen = 0;
 int g_pktRssi = 0, g_pktSnr = 0;
 bool g_pktCrcOk = true;
+uint32_t g_pktCount = 0, g_pktSeq = 0;
+
+// SF discovery (Auto): park on g_freqHz and sweep the SFs, flagging each where a LoRa signal is present
+// (preamble, independent of the sync word) and whether it also decodes with the chosen sync word.
+int g_scanSfIdx = 0;          // which SF (index into kScanSfs) we are listening on now
+bool g_scanArmed = false;
+uint32_t g_scanStepMs = 0;
+uint32_t g_scanSfSeenMs[kScanNSf];  // millis of the last signal (preamble, above the floor) at kScanSfs[i]
+uint32_t g_scanSfDecMs[kScanNSf];   // millis of the last decode with the sync word at kScanSfs[i]
+int8_t g_scanSfRssi[kScanNSf];      // RSSI last seen there
+uint8_t g_curSf = 0;
+constexpr uint32_t kScanDecayMs = 4000;  // a cell clears if nothing is seen there for this long, so the
+                                         // grid shows the current state and stray detections do not linger
 
 // Image-calibration band bytes (datasheet), by frequency; default the 863-870 MHz band.
 void imageBytes(uint32_t hz, uint8_t& f1, uint8_t& f2) {
@@ -79,6 +97,42 @@ void setupRf(uint32_t hz) {
     sx::calibrateImage(f1, f2);
 }
 
+void resetEnergy() {
+    g_ringN = 0;
+    g_ringHead = 0;
+    g_rssiNow = 0;
+    g_rssiFloor = 0;
+    g_rssiPeak = -128;
+    g_busyPct = 0;
+    g_lastSampleMs = 0;
+}
+
+void sampleEnergy() {
+    const uint32_t now = millis();
+    if (now - g_lastSampleMs < 120) return;  // ~8 samples a second; non-blocking
+    g_lastSampleMs = now;
+    const int r = sx::rssiInstDbm();
+    // Skip invalid / not-yet-settled reads (~-127 dBm, bottom of scale) or they pin the floor low.
+    if (r <= -125) return;
+    g_rssiNow = r;
+    g_ring[g_ringHead] = static_cast<int8_t>(r);
+    g_ringHead = (g_ringHead + 1) % kRing;
+    if (g_ringN < kRing) ++g_ringN;
+    int mn = 127, mx = -128;
+    for (int i = 0; i < g_ringN; ++i) {
+        const int v = g_ring[i];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+    }
+    g_rssiFloor = mn;
+    g_rssiPeak = mx;
+    const int thr = mn + 8;  // 8 dB over the noise floor = "activity"
+    int busy = 0;
+    for (int i = 0; i < g_ringN; ++i)
+        if (g_ring[i] > thr) ++busy;
+    g_busyPct = g_ringN ? busy * 100 / g_ringN : 0;
+}
+
 void stopRadio() {
     if (g_mode == Mode::Off) return;
     sx::setRxen(false);
@@ -97,134 +151,148 @@ void begin() {
 }
 
 bool detected() { return sx::detected(); }
+bool present() { return g_present; }
 uint32_t freqHz() { return g_freqHz; }
+uint8_t sf() { return g_sf; }
+uint8_t bw() { return g_bw; }
+uint8_t sync() { return g_sync; }
 
-void monStart(uint32_t hz) {
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
+    if (hz < 150000000u) hz = 150000000u;
+    if (hz > 960000000u) hz = 960000000u;
+    if (sf != 0) {
+        if (sf < 5) sf = 5;
+        if (sf > 12) sf = 12;
+    }
     g_freqHz = hz;
+    g_sf = sf;
+    g_bw = bw;
+    g_sync = sync;
     setupRf(hz);
-    sx::setModulationParamsLora(sx::kLoraSf7, sx::kLoraBw125, sx::kLoraCr45, 0x00);
-    sx::setDioIrqParams(sx::kIrqRxDone, sx::kIrqRxDone, 0, 0);
-    sx::clearIrqStatus(0xFFFF);
-    sx::setRxen(true);        // antenna RF switch to RX
-    sx::setRx(0xFFFFFF);      // continuous RX
-    g_ringN = 0;
-    g_ringHead = 0;
-    g_rssiNow = 0;
-    g_rssiFloor = 0;
-    g_rssiPeak = -128;
-    g_busyPct = 0;
-    g_monPackets = 0;
-    g_monLastRssi = 0;
-    g_monLastSnr = 0;
-    g_lastSampleMs = 0;
-    g_mode = Mode::Monitor;
-}
-
-void sniffStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
-    if (sf < 5) sf = 5;
-    if (sf > 12) sf = 12;
-    g_freqHz = hz;
-    g_sniffSf = sf;
-    g_sniffBw = bw;
-    g_sniffSync = sync;
-    setupRf(hz);
-    const uint8_t ldro = (sf >= 11) ? 1 : 0;
-    sx::setModulationParamsLora(sf, bw, sx::kLoraCr45, ldro);
-    sx::setPacketParamsLora(8, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
-    sx::setSyncWordLora(sync);
-    sx::setBufferBaseAddress(0, 0);
-    sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
-                        sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
-    sx::clearIrqStatus(0xFFFF);
-    sx::setRxen(true);
-    sx::setRx(0xFFFFFF);
-    g_sniffCount = 0;
-    g_sniffSeq = 0;
+    resetEnergy();
     g_pktLen = 0;
     g_pktRssi = 0;
     g_pktSnr = 0;
     g_pktCrcOk = true;
-    g_mode = Mode::Sniff;
+    g_pktCount = 0;
+    g_pktSeq = 0;
+    g_scanSfIdx = 0;
+    g_scanArmed = false;
+    g_scanStepMs = 0;
+    g_curSf = 0;
+    for (int i = 0; i < kScanNSf; ++i) { g_scanSfSeenMs[i] = 0; g_scanSfDecMs[i] = 0; g_scanSfRssi[i] = 0; }
+
+    if (sf != 0) {  // fixed SF: park and decode (energy + packets)
+        const uint8_t ldro = (sf >= 11) ? 1 : 0;
+        sx::setModulationParamsLora(sf, bw, sx::kLoraCr45, ldro);
+        sx::setPacketParamsLora(8, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
+        sx::setSyncWordLora(sync);
+        sx::setBufferBaseAddress(0, 0);
+        sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
+                            sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
+        sx::clearIrqStatus(0xFFFF);
+        sx::setRxen(true);
+        sx::setRx(0xFFFFFF);
+    } else {  // Auto: sweep the SFs (the poll arms each one in turn)
+        sx::setRxen(true);
+    }
+    g_mode = Mode::Run;
 }
 
-void setFreqHz(uint32_t hz) {
-    if (hz < 150000000u) hz = 150000000u;
-    if (hz > 960000000u) hz = 960000000u;
-    if (g_mode == Mode::Monitor) monStart(hz);             // retune in place
-    else if (g_mode == Mode::Sniff) sniffStart(hz, g_sniffSf, g_sniffBw, g_sniffSync);
-    else g_freqHz = hz;
-}
-
-void monStop() { if (g_mode == Mode::Monitor) stopRadio(); }
-void sniffStop() { if (g_mode == Mode::Sniff) stopRadio(); }
+void stop() { stopRadio(); }
 
 void poll() {
-    if (g_mode == Mode::Monitor) {
-        const uint32_t now = millis();
-        if (now - g_lastSampleMs < 120) return;  // ~8 samples a second; non-blocking
-        g_lastSampleMs = now;
-        const int r = sx::rssiInstDbm();
-        // Skip invalid / not-yet-settled reads (~-127 dBm, bottom of scale) or they pin the floor low.
-        if (r > -125) {
-            g_rssiNow = r;
-            g_ring[g_ringHead] = static_cast<int8_t>(r);
-            g_ringHead = (g_ringHead + 1) % kRing;
-            if (g_ringN < kRing) ++g_ringN;
-            int mn = 127, mx = -128;
-            for (int i = 0; i < g_ringN; ++i) {
-                const int v = g_ring[i];
-                if (v < mn) mn = v;
-                if (v > mx) mx = v;
-            }
-            g_rssiFloor = mn;
-            g_rssiPeak = mx;
-            const int thr = mn + 8;  // 8 dB over the noise floor = "activity"
-            int busy = 0;
-            for (int i = 0; i < g_ringN; ++i)
-                if (g_ring[i] > thr) ++busy;
-            g_busyPct = g_ringN ? busy * 100 / g_ringN : 0;
-        }
-        if (sx::getIrqStatus() & sx::kIrqRxDone) {
-            ++g_monPackets;
-            sx::getPacketStatusLora(g_monLastRssi, g_monLastSnr);
-            sx::clearIrqStatus(0xFFFF);
-        }
-    } else if (g_mode == Mode::Sniff) {
+    if (g_mode != Mode::Run) return;
+    sampleEnergy();  // energy at any SF (RSSI is independent of the modem config)
+
+    if (g_sf != 0) {  // fixed SF: pull packets
         const uint16_t irq = sx::getIrqStatus();
         if (irq & (sx::kIrqRxDone | sx::kIrqCrcErr)) {
             g_pktLen = sx::readRxPacket(g_pkt, sizeof(g_pkt));
             sx::getPacketStatusLora(g_pktRssi, g_pktSnr);
             g_pktCrcOk = (irq & sx::kIrqCrcErr) == 0;
-            ++g_sniffCount;
-            ++g_sniffSeq;
+            ++g_pktCount;
+            ++g_pktSeq;
             sx::clearIrqStatus(0xFFFF);
         } else if (irq & sx::kIrqHeaderErr) {
             sx::clearIrqStatus(0xFFFF);
         }
+        return;
+    }
+
+    // Auto: sweep the SFs on g_freqHz. A LoRa preamble is detected independently of the sync word, so
+    // this finds an unknown signal's SF even without its network code; decode also tries the sync word.
+    const uint8_t sweepSf = kScanSfs[g_scanSfIdx];
+    if (!g_scanArmed) {
+        const uint8_t rc = sx::kStandbyRc;
+        sx::command(sx::kCmdSetStandby, &rc, 1);
+        sx::setModulationParamsLora(sweepSf, g_bw, sx::kLoraCr45, sweepSf >= 11 ? 1 : 0);
+        sx::setPacketParamsLora(8, 1, 255, 1, 0);
+        sx::setSyncWordLora(g_sync);
+        sx::setDioIrqParams(sx::kIrqPreambleDetected | sx::kIrqHeaderValid | sx::kIrqRxDone |
+                                sx::kIrqCrcErr,
+                            0, 0, 0);
+        sx::clearIrqStatus(0xFFFF);
+        sx::setRx(0xFFFFFF);
+        g_curSf = sweepSf;
+        g_scanStepMs = millis();
+        g_scanArmed = true;
+    } else {
+        // Higher SF = longer symbols = longer preamble, so dwell longer on the slow ones.
+        const uint32_t dwell = sweepSf <= 9 ? 120u : (sweepSf == 10 ? 220u : (sweepSf == 11 ? 340u : 520u));
+        if (millis() - g_scanStepMs >= dwell) {
+            const uint16_t irq = sx::getIrqStatus();
+            const bool signal = irq & (sx::kIrqPreambleDetected | sx::kIrqHeaderValid | sx::kIrqRxDone);
+            const bool decoded = (irq & sx::kIrqRxDone) && !(irq & sx::kIrqCrcErr);
+            const int rssi = sx::rssiInstDbm();
+            const uint32_t now = millis();
+            if (decoded) {  // a real packet that matched the sync word: unambiguous, no RSSI gate needed
+                g_scanSfDecMs[g_scanSfIdx] = now;
+                g_scanSfSeenMs[g_scanSfIdx] = now;
+                g_scanSfRssi[g_scanSfIdx] = static_cast<int8_t>(rssi);
+            } else if (signal && rssi > g_rssiFloor + 10) {  // preamble only: gate on RSSI over the noise
+                g_scanSfSeenMs[g_scanSfIdx] = now;            // floor so a stray detection does not latch
+                g_scanSfRssi[g_scanSfIdx] = static_cast<int8_t>(rssi);
+            }
+            sx::clearIrqStatus(0xFFFF);
+            g_scanSfIdx = (g_scanSfIdx + 1) % kScanNSf;
+            g_scanArmed = false;
+        }
     }
 }
 
-bool monRunning() { return g_mode == Mode::Monitor; }
-bool sniffRunning() { return g_mode == Mode::Sniff; }
-bool present() { return g_present; }
+bool running() { return g_mode == Mode::Run; }
 int rssiNow() { return g_rssiNow; }
 int rssiFloor() { return g_rssiFloor; }
 int rssiPeak() { return g_rssiPeak; }
 int busyPct() { return g_busyPct; }
-uint32_t packets() { return g_monPackets; }
-int lastPktRssi() { return g_monLastRssi; }
-int lastPktSnr() { return g_monLastSnr; }
 
-uint8_t sniffSf() { return g_sniffSf; }
-uint8_t sniffBw() { return g_sniffBw; }
-uint8_t sniffSync() { return g_sniffSync; }
-uint32_t sniffCount() { return g_sniffCount; }
-uint32_t sniffSeq() { return g_sniffSeq; }
-const uint8_t* sniffPkt() { return g_pkt; }
-uint8_t sniffPktLen() { return g_pktLen; }
-int sniffPktRssi() { return g_pktRssi; }
-int sniffPktSnr() { return g_pktSnr; }
-bool sniffPktCrcOk() { return g_pktCrcOk; }
+uint32_t pktCount() { return g_pktCount; }
+uint32_t pktSeq() { return g_pktSeq; }
+const uint8_t* pkt() { return g_pkt; }
+uint8_t pktLen() { return g_pktLen; }
+int pktRssi() { return g_pktRssi; }
+int pktSnr() { return g_pktSnr; }
+bool pktCrcOk() { return g_pktCrcOk; }
+
+int scanSfCount() { return kScanNSf; }
+uint8_t scanSfAt(int i) { return (i >= 0 && i < kScanNSf) ? kScanSfs[i] : 0; }
+uint8_t scanCurSf() { return g_curSf; }
+uint16_t scanSeenMask() {
+    uint16_t m = 0;
+    const uint32_t now = millis();
+    for (int i = 0; i < kScanNSf; ++i)
+        if (g_scanSfSeenMs[i] != 0 && now - g_scanSfSeenMs[i] < kScanDecayMs) m |= static_cast<uint16_t>(1u << i);
+    return m;
+}
+uint16_t scanDecodedMask() {
+    uint16_t m = 0;
+    const uint32_t now = millis();
+    for (int i = 0; i < kScanNSf; ++i)
+        if (g_scanSfDecMs[i] != 0 && now - g_scanSfDecMs[i] < kScanDecayMs) m |= static_cast<uint16_t>(1u << i);
+    return m;
+}
+int8_t scanSfRssi(int i) { return (i >= 0 && i < kScanNSf) ? g_scanSfRssi[i] : 0; }
 
 }  // namespace loratool
 
@@ -328,8 +396,8 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "rssi")) {
-        // Passive RX at a LoRa frequency and read the instantaneous RSSI - the core of the 868 activity
-        // monitor, and the HW test of the PLL lock + the antenna RF switch (RXEN). No transmit.
+        // Passive RX at a LoRa frequency and read the instantaneous RSSI - the HW test of the PLL lock
+        // and the antenna RF switch (RXEN). No transmit.
         const double mhz = (argc >= 3) ? strtod(argv[2], nullptr) : 868.0;
         if (mhz < 150.0 || mhz > 960.0) {
             out.println("  give a frequency in MHz, 150-960 (e.g. 868, 915, 433)");
@@ -377,8 +445,8 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "sniff")) {
-        // Capture LoRa packets at a chosen frequency and modem config and print them. This is the
-        // bench form of the planned Sniffer tool; it must match the target's SF/BW/sync word to decode.
+        // Capture LoRa packets at a chosen frequency and modem config and print them. This is the bench
+        // form of the Sniffer screen; it must match the target's SF/BW/sync word to decode.
         const double mhz = (argc >= 3) ? strtod(argv[2], nullptr) : 868.3;
         const int sf = (argc >= 4) ? static_cast<int>(strtol(argv[3], nullptr, 10)) : 7;
         const double bwk = (argc >= 5) ? strtod(argv[4], nullptr) : 125.0;
@@ -410,7 +478,7 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         sx::calibrateImage(f1, f2);
         sx::setModulationParamsLora(static_cast<uint8_t>(sf), bw, sx::kLoraCr45, ldro);
         sx::setPacketParamsLora(8, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
-        sx::setSyncWordLora(0x12);  // private network (0x34 public/LoRaWAN, 0x2B Meshtastic) - TODO: arg
+        sx::setSyncWordLora(0x12);  // private network (0x34 public/LoRaWAN, 0x2B Meshtastic)
         sx::setBufferBaseAddress(0, 0);
         sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
                             sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
@@ -445,16 +513,42 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         out.printf("  done: %d packet(s), %d CRC failures\r\n", got, bad);
         return;
     }
-    if (argc >= 2 && equalsIgnoreCase(argv[1], "mon")) {  // run the activity monitor locally for a moment
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "rx")) {  // run the receive mode locally for a moment
         const double mhz = (argc >= 3) ? strtod(argv[2], nullptr) : 868.3;
-        const uint32_t ms = (argc >= 4) ? static_cast<uint32_t>(strtol(argv[3], nullptr, 10)) : 3000;
-        loratool::monStart(static_cast<uint32_t>(mhz * 1000000.0));
-        const uint32_t until = millis() + (ms > 10000 ? 10000 : ms);
-        while (static_cast<int32_t>(until - millis()) > 0) { loratool::poll(); delay(20); }
-        out.printf("  %.3f MHz: RSSI now %d, floor %d, peak %d dBm, busy %d%%, packets %lu\r\n",
-                   loratool::freqHz() / 1000000.0, loratool::rssiNow(), loratool::rssiFloor(),
-                   loratool::rssiPeak(), loratool::busyPct(), static_cast<unsigned long>(loratool::packets()));
-        loratool::monStop();
+        const int sf = (argc >= 4) ? static_cast<int>(strtol(argv[3], nullptr, 10)) : 7;
+        loratool::start(static_cast<uint32_t>(mhz * 1000000.0), static_cast<uint8_t>(sf), sx::kLoraBw125, 0x12);
+        const uint32_t until = millis() + 5000;
+        while (static_cast<int32_t>(until - millis()) > 0) { loratool::poll(); delay(10); }
+        out.printf("  %.3f MHz SF%d: RSSI now %d, floor %d, peak %d dBm, busy %d%%, packets %lu\r\n",
+                   loratool::freqHz() / 1000000.0, sf, loratool::rssiNow(), loratool::rssiFloor(),
+                   loratool::rssiPeak(), loratool::busyPct(),
+                   static_cast<unsigned long>(loratool::pktCount()));
+        loratool::stop();
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "scan")) {
+        // Auto sweep the SFs on a frequency and report where a LoRa signal is present (preamble), and
+        // whether it decodes with sync 0x12. Finds an unknown signal's SF without its network code.
+        const double mhz = (argc >= 3) ? strtod(argv[2], nullptr) : 868.3;
+        uint32_t secs = (argc >= 4) ? static_cast<uint32_t>(strtol(argv[3], nullptr, 10)) : 20;
+        if (secs > 40) secs = 40;
+        loratool::start(static_cast<uint32_t>(mhz * 1000000.0), 0 /*Auto*/, sx::kLoraBw125, 0x12);
+        out.printf("  scanning %.3f MHz for %lu s (preamble detect; decode tries sync 0x12)...\r\n", mhz,
+                   static_cast<unsigned long>(secs));
+        const uint32_t until = millis() + secs * 1000;
+        while (static_cast<int32_t>(until - millis()) > 0) { loratool::poll(); delay(5); }
+        int found = 0;
+        const uint16_t seen = loratool::scanSeenMask();
+        const uint16_t dec = loratool::scanDecodedMask();
+        for (int i = 0; i < loratool::scanSfCount(); ++i) {
+            if (seen & (1u << i)) {
+                out.printf("  SF%u : %d dBm  %s\r\n", loratool::scanSfAt(i), loratool::scanSfRssi(i),
+                           (dec & (1u << i)) ? "DECODED (sync 0x12)" : "signal (unknown code)");
+                ++found;
+            }
+        }
+        loratool::stop();
+        out.printf("  %d SF(s) with a signal at %.3f MHz\r\n", found, mhz);
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "pins")) {
@@ -487,7 +581,7 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
     out.printf("  SX1262 %s; read-back 0x%02X%02X, status 0x%02X, device errors 0x%04X\r\n",
                ok ? "present" : "not responding", rb[0], rb[1], st, errs);
     if (busy != hal::kNoPin) out.printf("  BUSY (IO%d) now reads %s\r\n", busy, digitalRead(busy) ? "HIGH" : "LOW");
-    out.println("  lora [probe [N] | osc [mV] | rssi [MHz] | mon [MHz] [ms] | sniff [MHz] [SF] [BW] | pins]");
+    out.println("  lora [probe | osc | rssi | rx | sniff | scan | pins]");
 }
 
 class LoraTool : public Tool {
@@ -503,11 +597,11 @@ public:
             MLOGI("lora", "LoRa radio is on the C5 (driven over the link)");
         else
             MLOGI("lora", loratool::detected() ? "SX1262 present (LoRa ready)" : "no SX1262 on SPI (check wiring)");
-        commands.add({"lora", "[probe | osc | rssi | mon | sniff | pins]",
-                      "LoRa SX1262: probe the radio, run the activity monitor, sniff packets", cmdLora, this});
+        commands.add({"lora", "[probe | osc | rssi | rx | sniff | scan | pins]",
+                      "LoRa SX1262: probe, receive (energy+packets), sniff, scan SFs", cmdLora, this});
     }
 
-    void loop() override { loratool::poll(); }  // service the monitor / sniffer when running
+    void loop() override { loratool::poll(); }  // service the receive mode when running
 };
 
 }  // namespace
