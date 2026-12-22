@@ -4,12 +4,15 @@ A Semtech **SX1262** long-range radio (a Waveshare **Core1262-868M** module) for
 Mantis the radio is on the **ESP32-C5**, on the SPI backbone it shares with the W5500, the nRF24 and the
 CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core1262-868m)); the
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
-data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/); the low-level SX126x access is in
+data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the Logger that writes on the
+S3's SD card, [`src/tools/loralog/`](../../src/tools/loralog/); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/).
 
-Two tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and find
-which spreading factor a transmission uses, and the **Sniffer**, to read the packets once you know it and
-record them on the SD card. More LoRa tools are planned (see [Planned tools](#planned-tools)).
+Three tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
+and record them on the SD card; and the **Logger**, to record the activity with the GPS position as you
+move, for a map of where a network is heard. More LoRa tools are planned (see
+[Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -85,10 +88,10 @@ that strong SF7 signal, and the CAD rejected them.
 
 ## Screen
 
-**Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor** and the
-**Sniffer**, which work, and the planned **Logger**, **Messaging**, **Range test**, **Meshtastic**,
-**MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned" until it is
-built (see [Planned tools](#planned-tools)).
+**Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
+**Sniffer** and the **Logger**, which work, and the planned **Messaging**, **Range test**,
+**Meshtastic**, **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
+until it is built (see [Planned tools](#planned-tools)).
 
 ### Monitor
 
@@ -129,6 +132,45 @@ bytes kept for the screen), then adds every new packet with its full payload - o
 SNR, CRC, length and the payload in hex. The label names the file (letters, digits, `-` and `_`; a space
 becomes `_`); a label already used is overwritten. Leaving the screen closes the recording.
 
+### Logger
+
+The wardriving model applied to the 868 MHz band: walk or drive with it, then put the file on a map to
+see where a network is heard and how strongly. While the screen is open the receive runs, so the levels
+show before logging starts. The screen shows the frequency, **REC** with the time logged (or *ready*), a
+small level bar, the settings line, the RSSI / floor / busy line, what the receive finds (in Auto, the SFs
+in use and the readable ones; on a fixed SF, the packet count and the last RSSI), the GPS state, and while
+logging the row counts and the name of the file, with its folder, to find it on the card afterwards. Stop
+shows the saved name for a few seconds.
+
+| Button | What it does |
+|--------|--------------|
+| **Freq** | Cycles the same frequencies as the Monitor; starts on 869.525 MHz |
+| **SF** | **Auto** (the Monitor's sweep: logs which SFs are in use and which are readable), or SF7 to SF12 (decodes and logs every packet) |
+| **Sync** | Cycles the sync word: 0x12 (private), 0x34 (public, LoRaWAN), 0x2B (Meshtastic) |
+| **Start** | Opens a new file, `/mantis/lora/log-<date>-<time>.csv`, and starts writing; **Stop** saves it |
+
+While it logs, Freq, SF and Sync are locked, and the device does not stand by even with an auto power-off
+time set (a walk leaves the screen untouched). Stop, or leaving the screen, saves the file.
+
+The file is a CSV with one header and two kinds of row:
+
+- **activity**, every 2 seconds: the RSSI now, the floor, the peak and the busy percentage, and in Auto
+  the SFs in use and the readable ones (`7 9`);
+- **packet**, on a fixed SF, for every packet received: RSSI, SNR, length, CRC (1 = good) and the whole
+  payload in hex.
+
+```
+utc,latitude,longitude,altitude_m,satellites,type,freq_mhz,sf,sync,rssi_dbm,floor_dbm,peak_dbm,busy_pct,sf_in_use,sf_readable,snr_db,length,crc_ok,payload_hex
+2026-12-22T20:40:12Z,,,,,activity,869.525,auto,0x12,-82,-113,-80,34,7,7,,,,
+2026-12-22T20:40:42Z,,,,,packet,869.525,7,0x12,-82,,,,,,13,45,1,48656C6C6F2C...
+```
+
+- **Time**: UTC, from the GPS when it has the date and time, else from the device clock (set its time
+  zone and its time from the GPS once, on the Clock and GPS screens, so the two agree).
+- **Position**: latitude, longitude, altitude and satellites with a GPS fix; empty without one - the
+  radio record is kept anyway, so the Logger also works indoors. Inside a
+  [Wardrive exclusion zone](wardrive.md) the position is left out (only the satellite count stays).
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -151,8 +193,8 @@ spoofing other people's nodes are deliberately out of scope.
    Sub-GHz frequency scan works.
 5. **Coarse band waterfall** - step the frequency across 863-870 MHz reading RSSI, for a band-activity
    graph.
-6. **RSSI / packet logger with GPS tag** - log activity and frames with the GPS fix to an SD CSV, the
-   wardriving model applied to 868.
+6. **Logger** - log the activity and, on a fixed SF, every packet with the GPS position to a CSV on the
+   SD card, the wardriving model applied to 868. **Done.**
 
 **Two-way, own devices only (transmit, duty-cycle aware):**
 
@@ -182,8 +224,9 @@ used, so it comes first; MeshCore and Reticulum follow by demand.
 
 On the C5 the SX1262 shares the one SPI host with the W5500 Ethernet controller, the nRF24 and the
 CC1101, and only one driver can own it. So the LoRa tools and the [wired Ethernet](ethernet.md) (and the
-2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor or the Sniffer takes the bus (the
-wired link goes down, its status-bar icon disappears), and leaving the screen brings the Ethernet back.
+2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor, the Sniffer or the Logger takes
+the bus (the wired link goes down, its status-bar icon disappears), and leaving the screen brings the
+Ethernet back.
 Each takes the bus cleanly from the other; they just do not run at the same instant. If the receive
 does not answer - the C5 was still starting, or another tool had the bus - the screen starts it again
 after about 2.5 seconds.

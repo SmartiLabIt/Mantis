@@ -46,6 +46,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | Sub-GHz · Saved signals | Modules → Sub-GHz | CC1101 (SPI) + SD card | `subghz` | [subghz.md](subghz.md#saved-signals) |
 | `lora` · Monitor | Modules → LoRa | SX1262 LoRa (SPI) | `lora` | [lora.md](lora.md#monitor) |
 | `lora` · Sniffer | Modules → LoRa | SX1262 LoRa (SPI) + SD card | `lora` | [lora.md](lora.md#sniffer) |
+| `loralog` · Logger | Modules → LoRa | SX1262 LoRa (SPI) + SD card, GPS optional | — | [lora.md](lora.md#logger) |
 | `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |

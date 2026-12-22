@@ -363,3 +363,9 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   the keyboard.
 - Status bar: a tool name too long for the room the icons leave is drawn in a smaller font before it is
   cut, and never runs under the icons.
+- LoRa **Logger** (Modules → LoRa → Logger, tool `loralog`): the wardriving model applied to the 868 MHz
+  band. It writes a CSV to `/mantis/lora/log-<date>-<time>.csv` with an activity row every 2 seconds
+  (RSSI, floor, peak, busy, and in Auto the SFs in use and readable) and, on a fixed SF, a row for every
+  packet with its whole payload; each row has the UTC time and the GPS position (empty without a fix,
+  left out inside the Wardrive exclusion zones). While it logs the settings are locked and the device does
+  not stand by (new `core/keepawake`, which a tool holds while it must keep running unattended).

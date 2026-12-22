@@ -211,6 +211,12 @@ uint32_t loraPktMs();                     // when the last packet arrived (0 = n
 int loraRecentCount();                    // packets held in the recent ring (<= 8)
 const LoraPktInfo& loraRecent(int i);     // i = 0 is the newest
 
+// Every LoRa packet that arrives from the C5, with its whole payload (the ring above keeps only the
+// first 48 bytes, and only the last 8): for a consumer that records each one, like the Logger. One sink
+// at a time, called on the main loop as the packet is read; nullptr removes it.
+using LoraPacketSink = void (*)(const LoraPktInfo& pkt, const uint8_t* payload, uint8_t len);
+void setLoraPacketSink(LoraPacketSink sink);
+
 // Record every captured packet (full payload) to `path` (e.g. /mantis/lora/<label>.txt) on the S3's SD
 // card, for later analysis. loraLogStart opens the file (false if no SD); loraLogStop closes it.
 bool loraLogStart(const char* path);

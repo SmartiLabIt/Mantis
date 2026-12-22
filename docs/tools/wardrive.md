@@ -17,8 +17,9 @@ accuracy) into a timestamped file in `/mantis` on the card. Each BSSID is writte
 point is never written without a position.
 
 **Exclusion zones.** A zone is a centre and a radius, kept on the device. Inside any zone no access
-point is logged - for privacy around places like home. **Points of interest** mark the current
-position to a separate file.
+point is logged - for privacy around places like home. The [LoRa Logger](lora.md#logger) uses the same
+zones: inside one its rows carry no position. **Points of interest** mark the current position to a
+separate file.
 
 ## Command `wardrive`
 

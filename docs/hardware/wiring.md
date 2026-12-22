@@ -451,8 +451,8 @@ Parts: IPEX → SMA 868 pigtail.
   transmission and drives TXEN through the bridge; the C5 drives RXEN.
 - RXEN is on IO28 because IO28 is BOOT: a line driven by the C5 cannot hold it low at reset. BUSY
   is an output of the module, so it goes on IO2.
-- In the firmware profile and validated on the bench: the activity monitor and packet sniffer run on
-  it (driven from the S3's screen over the link).
+- In the firmware profile and validated on the bench: the activity monitor, the packet sniffer and the
+  GPS logger run on it (driven from the S3's screen over the link).
 
 ## Board headers
 

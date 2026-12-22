@@ -57,4 +57,5 @@ way as part of putting the whole system to sleep. Without the TX pin wired, `gps
 
 The screen appears only when the board profile has the GPS pins. With `log debug` the tool logs a
 diagnostic line every five seconds (sentences, in view, best SNR, used, quality). Used for wardriving
-([wardrive](wardrive.md)) and as a time source. See [responsible use](../responsible-use.md).
+([wardrive](wardrive.md)), by the [LoRa Logger](lora.md#logger) and as a time source. See
+[responsible use](../responsible-use.md).

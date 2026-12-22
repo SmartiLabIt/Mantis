@@ -10,7 +10,7 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
 > a CC1101 (433 MHz) is wired and working on the same bus (its tool [`subghz`](../tools/subghz.md) captures,
 > scans and replays a remote from the S3's screen), and a LoRa SX1262 (868 MHz) is wired and working
-> too (the [`lora`](../tools/lora.md) activity monitor and packet sniffer). Full wiring:
+> too (the [`lora`](../tools/lora.md) activity monitor, packet sniffer and GPS logger). Full wiring:
 > [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5
@@ -99,8 +99,8 @@ Core1262-868M: CS on IO27 (R3, the 0 Ω that ties it to the RGB LED, stays: at m
 RXEN on IO28 (the BOOT pin, driven by the C5), BUSY on IO2, DIO1 on IO25, RESET on EN (it restarts
 with the C5). On the module itself **TXEN and DIO2 are joined by a solder bridge** (neighbouring
 pads); neither goes to the C5. In the profile and validated on the bench: the SPI probe answers, the
-TCXO locks the oscillator at 1.8 V, and the activity Monitor and packet Sniffer tools run on it (driven
-from the S3's screen over the link) - see [lora](../tools/lora.md).
+TCXO locks the oscillator at 1.8 V, and the activity Monitor, packet Sniffer and GPS Logger tools run on
+it (driven from the S3's screen over the link) - see [lora](../tools/lora.md).
 
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.

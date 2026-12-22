@@ -193,7 +193,7 @@ S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on
 |---------|-------|--------------|---------|
 | `lora [probe [n] \| osc [mV] \| rssi [MHz] \| rx [MHz] [SF] \| scan [MHz] [secs] \| sniff [MHz] [SF] [BW] [secs] \| pins]` | C5 | Bring up and test the 868 MHz LoRa radio: probe SPI, lock the oscillator, read RSSI, run the receive mode, sweep the spreading factors, sniff packets; details in [lora](tools/lora.md) | `lora scan 869.525` |
 
-The screens (Modules → LoRa: Monitor, Sniffer) drive this from the S3; on the console run it on the C5,
+The screens (Modules → LoRa: Monitor, Sniffer, Logger) drive this from the S3; on the console run it on the C5,
 or from the S3 with `c5 lora …`.
 
 ## GPS

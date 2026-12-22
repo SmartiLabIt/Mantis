@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "core/clock.h"
+#include "core/keepawake.h"
 #include "core/log.h"
 #include "core/worker.h"
 #include "drivers/battery.h"
@@ -1136,14 +1137,16 @@ void loop() {
     // sitting idle on Monitor, Signal or any page sleeps just the same, not only on the menu. standby()
     // light-sleeps and wakes on a touch, safe on the breadboard (unlike a deep-sleep/RESET wake). The
     // idle timer g_activeAt is reset on any touch or button (NOT the touch-release timer g_lastContact -
-    // sharing them once froze every tool screen). Only a background worker job holds it off, so a finite
-    // job is never cut mid-run (those finish in seconds, so they never really block the auto-off).
-    if (busy) g_activeAt = now;
+    // sharing them once froze every tool screen). A background worker job holds it off, so a finite
+    // job is never cut mid-run (those finish in seconds, so they never really block the auto-off); so
+    // does a keep-awake hold from a tool that must keep running unattended (the LoRa Logger on a walk).
+    const bool awake = keepawake::held();
+    if (busy || awake) g_activeAt = now;
     const uint32_t sleepSecs = kSleepPresets[g_sleepPreset].seconds;
     // Signed difference: a touch handled earlier in THIS loop iteration (e.g. the Auto-off button,
     // whose cycleSleepPreset writes to NVS) sets g_activeAt to a millis() past the `now` captured at
     // the top, so an unsigned (now - g_activeAt) would underflow to a huge value and stand by at once.
-    if (kStandbyEnabled && sleepSecs > 0 && !busy &&
+    if (kStandbyEnabled && sleepSecs > 0 && !busy && !awake &&
         static_cast<int32_t>(now - g_activeAt) >= static_cast<int32_t>(sleepSecs * 1000)) {
         standby();
     }

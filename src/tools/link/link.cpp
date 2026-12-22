@@ -144,6 +144,7 @@ c5::LoraPktInfo g_loraPkts[8] {};      // the last few captured LoRa packets (ma
 int g_loraPktN = 0, g_loraPktHead = 0; // ring fill / next write slot
 uint32_t g_loraPktCount = 0;           // total captured packets received (master side)
 uint32_t g_loraPktMs = 0;              // when the last one arrived (0 = never)
+c5::LoraPacketSink g_loraSink = nullptr;  // master: gets every packet with its whole payload (the Logger)
 uint32_t g_lastPktSeq = 0;             // slave: the packet sequence last streamed
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
@@ -1209,6 +1210,8 @@ void linkPoll() {
                     if (g_loraPktN < 8) ++g_loraPktN;
                     ++g_loraPktCount;
                     g_loraPktMs = now;
+                    if (g_loraSink != nullptr)  // the whole payload, for a consumer that records each packet
+                        g_loraSink(pk, p + 4, pk.len < avail ? pk.len : avail);
                     if (g_loraCapOpen) {  // log the full packet to the SD file
                         char line[560];
                         int k = snprintf(line, sizeof(line), "%d %d %u %u ", pk.rssi, pk.snr, pk.crcOk, pk.len);
@@ -1946,6 +1949,7 @@ const link::LoraStatus& loraStatus() { return g_loraStatus; }
 uint32_t loraStatusMs() { return g_loraStatusMs; }
 
 bool loraLogStart(const char* path) { return openLoraCaptureFile(path); }
+void setLoraPacketSink(LoraPacketSink sink) { g_loraSink = sink; }
 void loraLogStop() {
     if (g_loraCapOpen) {
         g_loraCapFile.flush();
