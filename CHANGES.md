@@ -315,7 +315,7 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   of the shared pins (`docs/images/mantis-shared-pins-en.png`): power
   path from the 2 × 18650 shield, turned on and off by a momentary button on its K1 key, through one SS34
   diode per board, so a USB cable
-  on one board does not feed the others; 1 kΩ in series on the link; the C5 SPI backbone shared by
+  on one board does not feed the others; a resistor in series on each link wire; the C5 SPI backbone shared by
   W5500, nRF24, CC1101 and LoRa; every module pin by pin with its place on the headers; the parts to
   add and the checks after assembly. The LoRa (SX1262) is now in the profile and working.
 - New page [Build your own](docs/build-your-own.md): the complete list of the parts and every step, from
@@ -342,7 +342,8 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   ran with the LoRa chip-select not yet driven, so the SX1262 could answer on the shared MISO.
 - Wiring: the reset wire of the link (S3 GPIO 9 → C5 EN) takes 330 Ω instead of 1 kΩ, because the LoRa
   RESET shares that pin and a higher value leaves EN above the reset threshold (`link wake` then does
-  nothing). Diagrams, shared-pins sheets and documents updated; the value is calculated, not yet tried.
+  nothing). Diagrams, shared-pins sheets and documents updated; checked on the hardware: `link wake`
+  restarts the C5 from deep sleep and while it runs.
 - Touch calibration is now forced at the first start, and after anything that clears the saved
   settings (a full-image reflash): with no calibration stored the device runs it before the menu, so
   the screen is usable at once instead of landing taps nowhere and looking dead. It is still saved and

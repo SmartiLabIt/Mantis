@@ -323,8 +323,9 @@ Parts: 2 × 1 kΩ · 1 × 330 Ω.
 - The EN wire takes 330 Ω, not 1 kΩ. The LoRa RESET sits on the same pin and adds its pull-up, so the
   S3 has to pull harder to bring EN under the reset threshold (about 0.8 V). Measured on 2026-12-22 on
   a unit that had several kΩ on this wire: EN only came down to about 2.2 V and `link wake` did
-  nothing. The 330 Ω value is worked out from that measurement (pull-up on EN estimated at 3–4 kΩ);
-  it has not been tried on the hardware yet.
+  nothing. The 330 Ω value is worked out from that measurement (pull-up on EN estimated at 3–4 kΩ),
+  and checked on the same unit: with it, `link wake` restarts the C5 both from deep sleep and while
+  it runs.
 - With the S3 unpowered and the C5 powered, EN is held down through the pin of the S3, so the C5 may
   stay in reset. Power the two boards together, as the shield does, or take the EN wire off to run
   the C5 alone.

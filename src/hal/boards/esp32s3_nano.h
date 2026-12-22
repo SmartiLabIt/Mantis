@@ -74,7 +74,9 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // Inter-board link to the C5 on UART2: TX 4 -> C5 RX, RX 2 <- C5 TX, common GND. S3 is master.
     // UART2 because the GPS already holds UART1. Pins 2/4 are the ex-W5500 pins (43/44 are the U0 UART,
     // not on the Nano headers). resetPeer = GPIO 9 -> C5 EN/RST: the S3 resets the C5 (C5-first
-    // restart) and wakes it from deep sleep when the S3 leaves stand-by. Wire GPIO 9 -> C5 RST. Provisional.
+    // restart) and wakes it from deep sleep when the S3 leaves stand-by. Wire GPIO 9 -> C5 EN through 330 ohm
+    // (TX and RX take 1k): the LoRa RESET shares EN and adds its pull-up, and 1k left EN above the reset
+    // threshold. Checked on the bench 2026-12-22: `link wake` restarts the C5 from deep sleep and running.
     {4, 2, 115200, true, 2, 9},
     // Wi-Fi transmit power capped at 17 dBm (68 x 0.25). Measured on the wired unit (2026-12-22) with a
     // bare access-point sketch and the C5 as the receiver: at 19.5 dBm the access point was on the air
