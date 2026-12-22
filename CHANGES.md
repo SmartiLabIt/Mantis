@@ -341,3 +341,7 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Wiring: the reset wire of the link (S3 GPIO 9 → C5 EN) takes 330 Ω instead of 1 kΩ, because the LoRa
   RESET shares that pin and a higher value leaves EN above the reset threshold (`link wake` then does
   nothing). Diagrams, shared-pins sheets and documents updated; the value is calculated, not yet tried.
+- Touch calibration is now forced at the first start, and after anything that clears the saved
+  settings (a full-image reflash): with no calibration stored the device runs it before the menu, so
+  the screen is usable at once instead of landing taps nowhere and looking dead. It is still saved and
+  asked only once; redo it from Modules → Display or the console `touchcal`.

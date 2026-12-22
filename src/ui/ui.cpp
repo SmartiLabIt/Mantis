@@ -1073,6 +1073,9 @@ void cycleSleepPreset() {
 
 bool begin() {
     if (!display::begin()) return false;
+    // First boot, or after an NVS reset: no touch calibration is stored, so taps land nowhere and the
+    // device looks dead. Force the calibration before the UI comes up, so the screen is usable at once.
+    if (hal::has(hal::CapTouch) && !display::touchCalibrated()) display::calibrateTouch();
     loadSleep();
     buildMenu();
     g_activeAt = millis();

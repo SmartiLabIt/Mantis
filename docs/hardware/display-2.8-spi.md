@@ -89,10 +89,12 @@ The backlight takes about 50–80 mA at full brightness. Lower it with the conso
 ## First start
 
 1. Wire as above, with the board unplugged.
-2. Connect the USB cable: the splash screen appears, then the menu.
-3. Open **Touch calibration** and touch the tip of each arrow with the stylus. The result is
-   saved and kept across restarts and firmware updates. The console command `touchcal` does the
-   same.
+2. Connect the USB cable. On the **first start** — and after anything that clears the saved settings,
+   such as a full-image reflash — the device opens **Touch calibration** on its own, before the menu:
+   touch the tip of each arrow with the stylus. The result is saved and kept across restarts and
+   firmware updates, so it is asked only once. The splash screen and the menu follow.
+3. To calibrate again later, open **Touch calibration** from Modules → Display, or run the console
+   command `touchcal`.
 
 If the screen stays white, do not tap it to see whether it reacts: see the troubleshooting below.
 
