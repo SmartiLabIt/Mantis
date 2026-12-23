@@ -39,7 +39,8 @@ access point and a web file browser, to download or manage the card from a phone
 [webshare](tools/webshare.md).
 
 - **Open**: tap an interface, then a function, then a tool.
-- **Back**: the green arrow at the top left goes up one level. In a screen with its own sub-views (a
+- **Back**: the back button at the top left - the arrow and the name, in one outline like the other
+  buttons - goes up one level. In a screen with its own sub-views (a
   submenu, the on-screen keyboard, a picker) it steps back through those first, one at a time, and
   leaves the screen only from the top — so Back always means "one step back", never a jump to the menu.
   The bottom line says which: "back" inside a sub-view, "return to menu" at the top of a screen.
@@ -56,7 +57,7 @@ with "..." only if it is too long.
 
 | Where | What |
 |-------|------|
-| Left | In the menu: logo and name. In a tool: back arrow and the name of the tool. The icons on the right come and go, so a name that does not fit the room they leave is drawn in a smaller font, and cut with "..." only if it still does not fit — it never runs under the icons |
+| Left | At the top of the menu: logo and name. Below it and in a tool: the back button, the arrow and the name of the level or the tool in one outline, like the other buttons; a tap anywhere on it goes back. Every name is in the small font, the same on every page; the icons on the right come and go, so a name that does not fit the room they leave is cut with "..." — it never runs under the icons |
 | Right | Time ([clock](tools/clock.md)); a blue **SD-card** icon when a card is mounted; a **GPS** ring (grey = no data, orange = searching, green = fix, with the satellite count); an **S3↔C5 link** arrow (green = up, red = down); the **active tool** (a Wi-Fi icon while a Wi-Fi tool's screen is open, a monitor icon while the nRF24 scan runs or a Sub-GHz tool is open); a **Web Browser** access-point icon while the SD-over-Wi-Fi share is up; a **wired-LAN** icon while the W5500 Ethernet link is up; the **battery** level, coloured by charge ([power](tools/power.md)) |
 
 The bar is refreshed once a second.
@@ -152,7 +153,11 @@ A board can wire a navigation joystick (Up, Down, OK, Back) in its board profile
 turns on. In the menu, Up/Down move the highlight, OK opens, Back steps out. In a screen the keys go
 to the screen first, through `Screen::buttons(fired)`: a screen that implements it is driven without
 touch (the on-screen keyboard, the NFC write flow and the Sub-GHz capture screen do), and only if the screen does not use the
-press does Back fall through to leaving the screen. A screen shows a selection cursor (an accent
+press does Back fall through to leaving the screen. Otherwise Up/Down move a focus ring over the
+screen's buttons and OK presses the focused one; the back button of the status bar is part of the
+round, after the last button - Down past the last button lands on it, OK there is the same as tapping
+it (out of a sub-view first, then to the menu), Down again starts over at the first button - so the
+way back is reachable from the joystick on every page. A screen shows a selection cursor (an accent
 frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
 - so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
 

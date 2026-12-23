@@ -440,3 +440,8 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   whole group message from an independent implementation.
   Tested against a Heltec V3 running the official MeshCore companion firmware 1.19.0: advert, public,
   `#test` and touch-added `#mantis` channel messages read; a direct message listed with sender and receiver.
+- UI: the way back in the status bar is a button - the arrow and the name in one outline, like the other
+  buttons - with every name in the small font, the same on every page, so fewer names are cut where the
+  icons on the right take room; a tap anywhere on it goes back. With the joystick the back button is part
+  of the focus round of a screen's buttons: Down past the last button lands on it, OK goes back (out of a
+  sub-view first), Down again starts over.

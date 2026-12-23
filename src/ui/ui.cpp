@@ -50,7 +50,11 @@ constexpr uint32_t kTouchPollMs = 15;
 constexpr uint32_t kReleaseMs = 100;    // a resistive screen pressed lightly drops out for a moment:
                                         // the stylus is up only after this long without contact
 constexpr int16_t kTapSlop = 24;        // a finger moving less than this is a tap
-constexpr int16_t kBackZoneWidth = 120; // left part of the status bar: back
+constexpr int16_t kBackZoneWidth = 120; // left part of the status bar: back (at least)
+int16_t g_backRight = 0;                // right edge of the back button, as last drawn
+Rect g_backRect = {0, 0, 0, 0};         // the back button, as last drawn (for the joystick focus ring)
+// The tap zone of the back button: its whole width when it is wider than the usual zone.
+int16_t backZone() { return g_backRight > kBackZoneWidth ? g_backRight : kBackZoneWidth; }
 constexpr int kMaxItems = 72;  // headroom for every registered screen (and the planned modules)
 constexpr uint32_t kBar24 = 0x141414;   // theme::kBar in 24 bits
 
@@ -399,22 +403,25 @@ void drawStatusBar(Gfx& g) {
     const bool inScreen = g_mode == Mode::Screen && g_screen != nullptr;
     const bool inMenuBack = g_mode == Mode::Menu && g_level > 0;
     if (inScreen || inMenuBack) {
-        g.fillTriangle(5, 11, 12, 4, 12, 18, theme::kAccent);
-        g.setTextColor(theme::kText);
-        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        // The way back is a button: the arrow and the title inside one outline, in the buttons' colour.
+        // Every title in the small font, the same on every page, so as few as possible are cut: the
+        // icons on the right come and go (GPS fix and satellites, LAN, the AP, the running tool), and
+        // only a title too long for the room left ends in "...".
         const char* title = inScreen                      ? g_screen->shortTitle()
                             : (g_level == 2 && g_hadSections) ? currentSection().name
                                                             : g_ifaces[g_iface].name;
-        // The icons on the right come and go (GPS fix and satellites, LAN, the AP, the running tool), so
-        // the room for the title changes. A title that does not fit in the heading font is drawn in a
-        // smaller one before anything is cut; only one too long even then ends in "...".
-        const int16_t room = static_cast<int16_t>(leftOfIcons - 22);
-        const lgfx::IFont* const fonts[] = {&assets::kHeadingFont, theme::kFontBold, theme::kFontSmall};
-        for (const lgfx::IFont* f : fonts) {
-            g.setFont(f);
-            if (g.textWidth(title) <= room) break;
-        }
-        draw::fitted(g, title, 19, 11, room);
+        constexpr int16_t kBtnX = 1, kBtnY = 1, kBtnH = 20, kTextX = 13, kPadR = 4;
+        const int16_t room = static_cast<int16_t>(leftOfIcons - 2 - kTextX - kPadR);
+        g.setFont(theme::kFontSmall);
+        const int16_t tw = static_cast<int16_t>(g.textWidth(title) < room ? g.textWidth(title) : room);
+        const int16_t bw = static_cast<int16_t>(kTextX + tw + kPadR - kBtnX);
+        g.drawRoundRect(kBtnX, kBtnY, bw, kBtnH, 5, theme::kAccent);
+        g.fillTriangle(4, 11, 9, 6, 9, 16, theme::kAccent);
+        g.setTextColor(theme::kAccent);
+        g.setTextDatum(lgfx::textdatum_t::middle_left);
+        draw::fitted(g, title, kTextX, 11, room);
+        g_backRect = {kBtnX, kBtnY, bw, kBtnH};
+        g_backRight = static_cast<int16_t>(kBtnX + bw);
     } else {
         draw::alphaMap(g, 4, 3, assets::kLogoSmallWidth, assets::kLogoSmallHeight, assets::kLogoSmall,
                        theme::kAccent24, kBar24);
@@ -566,12 +573,21 @@ void render() {
             g_screen->draw(g, contentArea());
             const uint8_t n = draw::controlCount();
             if (n > 0) {  // draw the joystick focus ring over the focused control, bright and thick so it
-                if (g_focus >= n) g_focus = 0;  // stands out from the control's own accent outline
-                const Rect r = draw::controlAt(g_focus);
-                for (int8_t t = 0; t < 3; ++t) {
-                    g.drawRoundRect(static_cast<int16_t>(r.x - 2 - t), static_cast<int16_t>(r.y - 2 - t),
-                                    static_cast<int16_t>(r.w + 4 + 2 * t), static_cast<int16_t>(r.h + 4 + 2 * t),
-                                    static_cast<int16_t>(7 + t), theme::kText);
+                if (g_focus > n) g_focus = 0;  // stands out from the control's own accent outline
+                if (g_focus == n) {  // after the page's controls comes the back button, in the status bar
+                    const Rect& r = g_backRect;
+                    for (int8_t t = 1; t <= 2; ++t)  // thinner: the bar leaves no room for the full ring
+                        g.drawRoundRect(static_cast<int16_t>(r.x - t), static_cast<int16_t>(r.y - t),
+                                        static_cast<int16_t>(r.w + 2 * t), static_cast<int16_t>(r.h + 2 * t),
+                                        static_cast<int16_t>(5 + t), theme::kText);
+                } else {
+                    const Rect r = draw::controlAt(g_focus);
+                    for (int8_t t = 0; t < 3; ++t) {
+                        g.drawRoundRect(static_cast<int16_t>(r.x - 2 - t), static_cast<int16_t>(r.y - 2 - t),
+                                        static_cast<int16_t>(r.w + 4 + 2 * t),
+                                        static_cast<int16_t>(r.h + 4 + 2 * t), static_cast<int16_t>(7 + t),
+                                        theme::kText);
+                    }
                 }
             }
             drawFooterHint(g, n > 0                  ? "Up/Down move  Left back  Right/OK use"
@@ -696,7 +712,7 @@ void onTap(int16_t x, int16_t y) {
             showMenu();
             break;
         case Mode::Menu:
-            if (g_level > 0 && y < theme::kStatusBarHeight && x < kBackZoneWidth) {
+            if (g_level > 0 && y < theme::kStatusBarHeight && x < backZone()) {
                 menuBack();
             } else if (!menuFooterTap(x, y)) {
                 openEntry(itemAt(x, y));
@@ -705,7 +721,7 @@ void onTap(int16_t x, int16_t y) {
         case Mode::Screen: {
             // Back arrow: let the screen step back within itself first (close a keyboard, a submenu);
             // only leave to the menu when it has nothing of its own to unwind.
-            if (y < theme::kStatusBarHeight && x < kBackZoneWidth) {
+            if (y < theme::kStatusBarHeight && x < backZone()) {
                 if (!(g_screen != nullptr && g_screen->back())) showMenu();
                 else g_dirty = true;
                 break;
@@ -726,7 +742,7 @@ void onTap(int16_t x, int16_t y) {
             // The back arrow is a small physical target. A near-miss just below the status bar, on
             // the left, where the screen handled nothing, still goes back. This never steals a tap
             // the screen wanted: we only get here when the screen's own tap() returned false.
-            if (y < theme::kStatusBarHeight + 22 && x < kBackZoneWidth) {
+            if (y < theme::kStatusBarHeight + 22 && x < backZone()) {
                 if (!(g_screen != nullptr && g_screen->back())) showMenu();
                 else g_dirty = true;
             }
@@ -791,15 +807,26 @@ void onButtons(uint8_t fired) {
             }
             // Otherwise move the focus ring over the controls the screen auto-registered while drawing
             // (Up/Down), and OK activates the focused one by tapping its centre (reuses the screen's tap()).
+            // The back button of the status bar comes after the last control (index n), like a tab
+            // order: Down past the last control lands on it, Down again starts over at the first.
             const uint8_t n = draw::controlCount();
             if (n > 0 && (fired & (hal::BtnUp | hal::BtnDown | hal::BtnOk))) {
-                if (g_focus >= n) g_focus = 0;
-                if (fired & hal::BtnUp) g_focus = static_cast<uint8_t>((g_focus + n - 1) % n);
-                if (fired & hal::BtnDown) g_focus = static_cast<uint8_t>((g_focus + 1) % n);
+                if (g_focus > n) g_focus = 0;
+                const uint8_t stops = static_cast<uint8_t>(n + 1);
+                if (fired & hal::BtnUp) g_focus = static_cast<uint8_t>((g_focus + stops - 1) % stops);
+                if (fired & hal::BtnDown) g_focus = static_cast<uint8_t>((g_focus + 1) % stops);
                 if (fired & hal::BtnOk) {
-                    const Rect r = draw::controlAt(g_focus);
-                    g_screen->tap(static_cast<int16_t>(r.x + r.w / 2), static_cast<int16_t>(r.y + r.h / 2),
-                                  contentArea());
+                    if (g_focus == n) {  // the back button: the same as tapping it
+                        if (!g_screen->back()) {
+                            showMenu();
+                            break;
+                        }
+                        g_focus = 0;  // the screen stepped back within itself: start on its first control
+                    } else {
+                        const Rect r = draw::controlAt(g_focus);
+                        g_screen->tap(static_cast<int16_t>(r.x + r.w / 2), static_cast<int16_t>(r.y + r.h / 2),
+                                      contentArea());
+                    }
                 }
                 g_dirty = true;
             } else if (fired & hal::BtnBack) {
