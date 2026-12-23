@@ -195,8 +195,9 @@ S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on
 | `msg [start \| stop \| send <text> \| name <n> \| chan <name> [key] \| freq <MHz> \| selftest]` | S3 | LoRa Messaging: text on a private, encrypted channel between Mantis units; settings, history, encryption self-test; details in [lora](tools/lora.md#messaging) | `msg send hello` |
 | `range [start \| stop \| listen \| sf <7-12>]` | S3 | LoRa Range test: ping and echo between Mantis units on the Messaging channel, signal both ways; details in [lora](tools/lora.md#range-test) | `range sf 7` |
 | `mesh [start \| stop \| preset <name\|1-8> \| selftest]` | S3 | Meshtastic, passive: the nodes heard and the public channel; details in [lora](tools/lora.md#meshtastic) | `mesh preset MediumFast` |
+| `meshcore [start \| stop \| preset [name\|1-4] \| chan [add <#name \| name key> \| del <n>] \| log \| selftest]` | S3 | MeshCore, passive: the nodes heard, the public and added channels, the traffic; details in [lora](tools/lora.md#meshcore) | `meshcore chan add #test` |
 
-The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test, Meshtastic) drive this from the S3; on the console run it on the C5,
+The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test, Meshtastic, MeshCore) drive this from the S3; on the console run it on the C5,
 or from the S3 with `c5 lora …`.
 
 ## GPS

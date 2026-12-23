@@ -426,3 +426,17 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   Tested against a Heltec V3 running the official Meshtastic firmware 2.7.26: text, node info and device
   telemetry received, decrypted and shown; position reading covered by host tests on a Position serialized
   with the official protobuf definitions.
+- LoRa **MeshCore** reader (Modules → LoRa → MeshCore, tool `meshcore`, console `meshcore`): passive.
+  Listens with a MeshCore radio preset (EU/UK Narrow by default: 869.618 MHz, SF8, 62.5 kHz, sync 0x12,
+  16-symbol preamble; three more EU 868 community presets), reads every packet's framing (route, payload
+  type, transport codes, the path of repeater hashes) and counts each packet once however many repeaters
+  relay it. Adverts (in clear) fill the node list: name, type, position and distance with a GPS fix, the
+  repeaters they came through, the node's clock. Group messages are decrypted (2-byte HMAC-SHA256 check,
+  AES-128) on the public channel and on up to four added channels - `#hashtag` (key from the name) or
+  private (name and key) - kept on the device; direct messages, requests and logins are listed with their
+  source and destination. Three views - Nodes, Chat (with the channel Keys), Traffic. Packet reading in
+  `mantis_meshcore` (presets, framing, advert, group/addressed/trace/control payloads, text, keys), with
+  host tests; `meshcore selftest` checks AES-128, HMAC-SHA256, the public channel hash, a hashtag key and a
+  whole group message from an independent implementation.
+  Tested against a Heltec V3 running the official MeshCore companion firmware 1.19.0: advert, public,
+  `#test` and touch-added `#mantis` channel messages read; a direct message listed with sender and receiver.

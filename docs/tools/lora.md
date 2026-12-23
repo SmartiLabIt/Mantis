@@ -7,19 +7,21 @@ tool runs on the C5 and the S3 drives it over the board link, so the screen on t
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
 [`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
-(Range test) and [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic); the low-level SX126x
-access is in
+(Range test), [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic) and
+[`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
 [`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/), the Messaging frame in
-[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic packet reading in
-[`mantis_meshtastic`](../../lib/MantisCore/src/), all with host tests.
+[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic and MeshCore packet reading in
+[`mantis_meshtastic`](../../lib/MantisCore/src/) and [`mantis_meshcore`](../../lib/MantisCore/src/), all
+with host tests.
 
-Six tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Seven tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
 move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
 the first tool that transmits; the **Range test**, ping and echo between two units with the signal
-both ways against the distance; and **Meshtastic**, the nodes heard and the public channel's chat,
+both ways against the distance; **Meshtastic**, the nodes heard and the public channel's chat; and
+**MeshCore**, its nodes, the chat of the channels whose key is known and the traffic - the last two
 passively. More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
@@ -99,9 +101,9 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Logger**, **Messaging**, the **Range test** and **Meshtastic**, which work, and the
-planned **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
-until it is built (see [Planned tools](#planned-tools)).
+**Sniffer**, the **Logger**, **Messaging**, the **Range test**, **Meshtastic** and **MeshCore**, which
+work, and the planned **Reticulum**, a page that says what it will do, marked "planned" until it is
+built (see [Planned tools](#planned-tools)).
 
 ### Monitor
 
@@ -323,6 +325,69 @@ out with the precision field only, no coordinates, and the firmware's own positi
 during the test; reading positions is covered by host tests, on a Position serialized with the official
 Meshtastic protobuf definitions.
 
+### MeshCore
+
+The MeshCore nodes in range, the channels whose key is known and the traffic, passively (receive only).
+It listens with a MeshCore radio preset - **EU/UK Narrow** by default: 869.618 MHz, SF8, 62.5 kHz, sync
+word 0x12, a 16-symbol preamble. **Preset** cycles the community presets of the EU 868 band:
+
+| Preset | Radio | Used in |
+|---|---|---|
+| EU/UK Narrow | 869.618 MHz, SF8, 62.5 kHz | EU, UK, Switzerland (the current default) |
+| Narrow SF7 | 869.618 MHz, SF7, 62.5 kHz | Netherlands, Hungary, Slovakia, Portugal |
+| CZ Narrow | 869.432 MHz, SF7, 62.5 kHz | Czech Republic |
+| EU/UK Long | 869.525 MHz, SF11, 250 kHz | the former EU/UK default, now deprecated |
+
+A MeshCore packet is a header (route: flood or direct; payload type; version), optional transport codes,
+the path - a short hash of each repeater the packet went through - and the payload. What can be read
+without being part of the network:
+
+- **adverts** are sent in clear: a node announces its public key, its clock, its type (chat, repeater,
+  room server, sensor), an optional position and its name - they fill the node list. The advert's
+  signature is not checked;
+- **group messages** are encrypted with the channel key (AES-128 with a 2-byte HMAC-SHA256 tag): the
+  **public channel**'s key is published, so its messages are always read; a **#hashtag** channel's key is
+  derived from its name, and a private channel needs its key - both can be added under **Keys**;
+- **direct messages, requests, responses, returned paths and logins** stay encrypted between two nodes'
+  keys: only the one-byte hashes of the sender and the receiver are visible (shown with the node's name
+  when one known node matches), and for a login the sender's whole public key;
+- **acks, traces and discover requests / replies** are listed by kind (a discover reply carries the node's
+  type, its SNR and its key).
+
+A packet relayed by several repeaters is counted once (the payload is the same, only the path grows).
+
+The screen has three views:
+
+- **Nodes** - the nodes whose advert was heard, most recent first: name (or the start of the key), type,
+  signal, hops, how long ago and, when both have a position, the distance; a tap opens the node (type,
+  key, signal, hops or zero-hop, the repeaters its advert came through - named when known -, position,
+  distance, the node's own clock, adverts heard).
+- **Chat** - the group messages of the known channels, newest at the bottom, with the sender's name, the
+  channel (when not the public one), the time and the signal. **Keys** lists the channels with their
+  message count: **Add** takes `#name` for a hashtag channel, or a name and the key (16 or 32 bytes, in
+  hex or base64) for a private one - up to four besides the public channel, kept on the device; tap one
+  to select it for **Remove**.
+- **Traffic** - the count of each kind of packet (and of packets on the frequency that are not MeshCore),
+  then the latest packets with who sent them to whom.
+
+Adverts are not frequent. With the firmware's defaults a repeater or room server announces itself to its
+direct neighbours every one to four hours once configured (every 2 minutes on a fresh install) and
+floods an advert through the mesh every 47 hours; a chat node announces itself when its user asks. So
+the node list fills slowly, while group messages and traffic show at once.
+
+Console, on the S3: `meshcore` shows the state, the traffic counts, the nodes, the channels of unknown
+keys and the chat; `meshcore start` / `stop`, `meshcore preset [name|1-4]` (without a name it lists
+them), `meshcore chan` lists the channels - `chan add <#name | name key>`, `chan del <n>` -, `meshcore log`
+the latest packets; `meshcore selftest` checks AES-128 (FIPS-197), HMAC-SHA256 (RFC 4231), the public
+channel's hash (0x11), the key of `#test` against the value MeshCore publishes, and decrypts a whole group
+message built by an independent implementation.
+
+Tested against a Heltec WiFi LoRa 32 V3 running the official MeshCore companion firmware 1.19.0 (EU/UK
+Narrow) at a few metres: its flood advert filled the node list - name, type, key, position, its clock -
+at -47 dBm, SNR 11; its messages on the public channel, on `#test` and on a `#mantis` channel added from
+the touchscreen were decrypted and shown in the chat; a direct message it sent to another contact appeared
+in the traffic with the sender's name and the receiver's hash.
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -366,8 +431,10 @@ take part. Built detector-first, then messaging:
     send and receive text and read the node database. Feasible because we drive the radio directly (the
     reason an AT-command module was rejected); the heaviest piece is the Meshtastic stack itself - the
     exact LoRa PHY per region/preset, the AES-encrypted packet format, protobufs and the flood routing.
-11. **MeshCore** - detect its adverts/packets, then take part on your own MeshCore network (its own
-    routing and packet format; lighter than Meshtastic but still a full stack).
+11. **MeshCore** - detect its nodes and read the public and known channels: **done** (see
+    [MeshCore](#meshcore)). Still to build: take part on your own MeshCore network (its own routing and
+    packet format, Ed25519 identities and per-contact encryption; lighter than Meshtastic but still a
+    full stack).
 12. **Reticulum (RNode)** - act as an **RNode-compatible LoRa interface**: speak the RNode serial
     protocol so a host running Reticulum (RNS) uses Mantis as its radio, and/or detect Reticulum LoRa
     traffic. This turns Mantis into a Reticulum radio rather than a standalone node.
@@ -379,8 +446,8 @@ used, so it comes first; MeshCore and Reticulum follow by demand.
 
 On the C5 the SX1262 shares the one SPI host with the W5500 Ethernet controller, the nRF24 and the
 CC1101, and only one driver can own it. So the LoRa tools and the [wired Ethernet](ethernet.md) (and the
-2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor, the Sniffer, the Logger or Messaging takes
-the bus (the wired link goes down, its status-bar icon disappears). Leaving the screen does not bring
+2.4 GHz and Sub-GHz radios) are mutually exclusive: opening any LoRa tool takes the bus (the wired link
+goes down, its status-bar icon disappears). Leaving the screen does not bring
 the Ethernet back: it stays down, with the W5500 in reset (its clock disturbs the GPS), until a wired
 tool needs it (see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)).
 Each takes the bus cleanly from the other; they just do not run at the same instant. If the receive
