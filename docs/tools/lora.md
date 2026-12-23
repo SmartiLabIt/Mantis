@@ -9,7 +9,8 @@ data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the 
 [`src/tools/loraband/`](../../src/tools/loraband/) (the Waterfall),
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
 [`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
-(Range test), [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic),
+(Range test), [`src/tools/lorabeacon/`](../../src/tools/lorabeacon/) (Beacon),
+[`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic),
 [`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore) and
 [`src/tools/reticulum/`](../../src/tools/reticulum/) (Reticulum); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
@@ -22,19 +23,20 @@ Meshtastic, building them) in [`mantis_meshtastic`](../../lib/MantisCore/src/) a
 [`mantis_reticulum`](../../lib/MantisCore/src/), all with host tests. The chat screens share one look,
 [`src/ui/chat`](../../src/ui/chat.h).
 
-Ten tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Eleven tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Scanner**, to find which LoRa networks are on the air - it visits
 the frequencies of the known networks of a region in turn and tells which one it heard; the
 **Waterfall**, the activity across the whole band over time, to see where something transmits, known or
 not; the **Logger**, to record the activity with the GPS position as you move, for a map of where a
 network is heard; **Messaging**, short encrypted text between Mantis units - the first tool that
-transmits; the **Range test**, ping and echo between two units with the signal
-both ways against the distance; **Meshtastic** and **MeshCore**, a node of each mesh on the device -
-their nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic;
+transmits; the **Range test**, ping and echo between two units with the signal both ways against the
+distance; the **Beacon**, one way: a unit sends a test beacon at an interval, the others count the ones
+they hear and map where; **Meshtastic** and **MeshCore**, a node of each mesh on the device - their
+nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic;
 **Reticulum**, the destinations announced on a Reticulum network and its traffic, and an **RNode** - the
-Mantis as the LoRa radio of a computer that runs Reticulum. More LoRa tools are planned (see
-[Planned tools](#planned-tools)).
+Mantis as the LoRa radio of a computer that runs Reticulum. These are the tools of the plan, all built
+(see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -121,8 +123,8 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Scanner**, the **Waterfall**, the **Logger**, **Messaging**, the **Range test**,
-**Meshtastic**, **MeshCore** and **Reticulum**.
+**Sniffer**, the **Scanner**, the **Waterfall**, the **Logger**, **Messaging**, the **Range test**, the
+**Beacon**, **Meshtastic**, **MeshCore** and **Reticulum**.
 
 ### Monitor
 
@@ -386,9 +388,10 @@ How it works:
 - **Listen before talk**: the C5 does not transmit at once. It waits a random few slots (up to eight of
   2.5 symbols), and while a packet at its SF is being received - a preamble or a header heard - it waits
   for the end and a few slots more; after 4 seconds of a busy channel it sends anyway. The same holds for
-  every LoRa tool that transmits (Messaging, Range test, Meshtastic, MeshCore, Reticulum).
-- **Frame**: `'M' 'X'`, version, type (text or acknowledgement), a one-byte channel id, the sender's id
-  and a random nonce, all in clear and authenticated; then the body encrypted with **AES-128-GCM** and an
+  every LoRa tool that transmits (Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum).
+- **Frame**: `'M' 'X'`, version, type (text or acknowledgement; the Range test's ping and pong and the
+  Beacon use the same frame), a one-byte channel id, the sender's id and a random nonce, all in clear
+  and authenticated; then the body encrypted with **AES-128-GCM** and an
   8-byte tag. The key is the SHA-256 of the channel name and the key, cut to 128 bits. The sender's id is
   random, made once per unit and kept on the device - not derived from its MAC. A text body is the
   sender's name and the message (at most 187 bytes in all).
@@ -449,6 +452,55 @@ Tested against a second SX1262 radio (a test peer built on RadioLib): pings from
 3, about 425 ms each, -52 dBm / SNR 11 one way and -55 dBm / SNR 10 the other at a few metres; pings from
 the peer answered by the Mantis in turn. The distance between the units is covered by host tests; on the
 air it needs two units with a GPS fix.
+
+### Beacon
+
+A test beacon, one way: one unit sends, the others listen. Leave a unit sending at a fixed place - on a
+roof, a hill - and carry another: it shows how many beacons arrive of those sent and how strong, and
+records each one with where it was heard. Unlike the Range test nothing is answered, so the sending unit
+needs no reply and any number of units can listen.
+
+The beacon is a Messaging frame of its own type, encrypted with the channel key like the others: a
+sequence number, the interval, the power and SF it was sent with, the unit's name (the one set in
+Messaging) and, when **Send my position** is on and the unit has a GPS fix outside its exclusion zones,
+its position.
+
+The screen: the channel and SF, the frequency, what this unit is doing (sending every so many seconds and
+when the next one goes, or listening), how many it sent; then each unit heard, most recent first - its
+name, the signal of its last beacon, how many arrived of those it sent (the sequence numbers tell the
+missed ones, shown in amber), how long ago, and the distance when it sent its position and this unit has
+a fix. A tap on a unit opens its figures: its id, the beacons received and missed, the last signal, the
+lowest, average and strongest, the power, SF and interval it sends with, the distance, when it was last
+heard, and how many times it was restarted (its sequence went back to the start). The buttons:
+
+- **Setup**: the **spreading factor** (7-12, the same on every unit), the **power** (2, 8, 14 or 20 dBm;
+  the sub-band's limit applies, and the screen shows it: 14 dBm on 868.5 MHz), **every** (auto - as often
+  as the duty cycle allows -, 10 s, 30 s, 1 min or 5 min, never under the duty cycle's spacing: about 11 s
+  at SF7 and 37 s at SF9 on 868.5 MHz) and **Send my position**. Kept on the device; they cannot change
+  while sending.
+- **Rec** writes each beacon heard to `/mantis/lora/beacon-<date>-<time>.csv`: UTC time, this unit's
+  position (left out inside the GPS exclusion zones), the sender's id and name, sequence, missed since the
+  previous one, RSSI, SNR, distance, the sender's power, SF and frequency - ready for a coverage map.
+  **Stop** saves it, and so does leaving the screen.
+- **Send** starts the beacons, at once and then at the interval; **Stop TX** ends them.
+
+The channel, frequency and key are the Messaging ones. The device does not stand by while it sends or
+records. Console, on the S3: `lorabeacon` shows the settings, the beacons sent and the units heard;
+`lorabeacon start` / `stop`, `lorabeacon send` / `stop send`, `lorabeacon sf <7-12>`, `lorabeacon power`,
+`lorabeacon every`, `lorabeacon pos on|off`, `lorabeacon rec` / `stop rec`.
+
+Tested against a second SX1262 radio (the RadioLib test peer used for Messaging, a metre away):
+
+- the peer sending 15 beacons every 4 s at SF9 while the Mantis stopped listening for a while: 10 of 15
+  received, 5 missed, -59 dBm / SNR 11, the peer's name, power, SF and interval read;
+- the Mantis sending at SF7 every 11 s (auto): every beacon received by the peer, -56 dBm / SNR 12, sent
+  at 14 dBm with 20 dBm set (the limit of 868.0-868.6 MHz);
+- a recording while the peer sent: one row per beacon, `missed` 0; a peer restarted (its sequence back to
+  1) shown as such; a beacon carrying a position, with no fix on the Mantis indoors, shown as *no fix
+  here*.
+
+Host tests cover the beacon's body (with and without a position, a name of the longest length, a
+truncated or impossible one refused).
 
 ### Meshtastic
 
@@ -738,9 +790,9 @@ the parsing of packets and of an announce made by Reticulum 1.6.2.
 
 ## Planned tools
 
-The LoRa module is built up one tool at a time, passive first. Everything below stays within
-[responsible use](../responsible-use.md): passive monitoring and detection, two-way use with your own
-devices, and taking part in the public meshes as an ordinary node under its own name, respecting the
+The LoRa module was built up one tool at a time, passive first; every tool below is done. Everything
+stays within [responsible use](../responsible-use.md): passive monitoring and detection, two-way use with
+your own devices, and taking part in the public meshes as an ordinary node under its own name, respecting the
 duty cycle of the 868 MHz band. Jamming, flooding a mesh and spoofing other people's nodes are
 deliberately out of scope.
 
@@ -770,6 +822,8 @@ deliberately out of scope.
 8. **Range test** - ping/echo between two units showing RSSI/SNR against distance, a field tool.
    **Done** (see [Range test](#range-test)).
 9. **Test beacon** - send a known test frame periodically on a private channel for the range test.
+   **Done** (see [Beacon](#beacon)), with the listener's side: the beacons missed, the signal, the
+   distance and a CSV of where each was heard.
 
 **Mesh-network interoperability (the largest efforts, built last).** All three are LoRa mesh stacks;
 with raw access to the SX1262 Mantis can detect them passively and take part as a node. Built

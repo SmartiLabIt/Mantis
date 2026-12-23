@@ -457,8 +457,9 @@ Parts: IPEX → SMA 868 pigtail.
 - RXEN is on IO28 because IO28 is BOOT: a line driven by the C5 cannot hold it low at reset. BUSY
   is an output of the module, so it goes on IO2.
 - In the firmware profile and validated on the bench: the activity monitor, the packet sniffer, the
-  network scanner, the band waterfall, the GPS logger, messaging, the range test, the Meshtastic and
-  MeshCore nodes and the Reticulum reader and RNode run on it (driven from the S3's screen over the link).
+  network scanner, the band waterfall, the GPS logger, messaging, the range test, the test beacon, the
+  Meshtastic and MeshCore nodes and the Reticulum reader and RNode run on it (driven from the S3's screen
+  over the link).
 
 ## Board headers
 

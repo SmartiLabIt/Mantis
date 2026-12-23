@@ -512,3 +512,12 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - The Monitor opens on a frequency the Waterfall hands over; the hand-off between LoRa screens is one
   shared module. A screen can be opened by title within a section (two are called "Monitor"). The LoRa
   tools that transmit move one place down the menu, after the Waterfall.
+- LoRa **Beacon** (Modules → LoRa → Beacon, tool `lorabeacon`, console `lorabeacon`), the last tool of the
+  LoRa plan. One way: a unit sends a test beacon at an interval - a new Messaging frame type, encrypted
+  with the channel key: sequence, interval, power, SF, name and, when shared and with a fix outside the
+  exclusion zones, the position - and every unit with the screen open lists the units it hears: received
+  and missed (from the sequence), signal, distance, restarts. Rec writes each beacon heard with where it
+  was heard to a CSV in `/mantis/lora`. Setup: SF, power (the sub-band's limit applies), interval (never
+  under the duty cycle's spacing), position. Tested both ways against the RadioLib test peer.
+- The LoRa screens keep to orders 145-155 of the menu: the order of Modules runs across its sections, and
+  at 160 the last LoRa screen landed after the SD card.

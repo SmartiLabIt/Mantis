@@ -143,6 +143,51 @@ bool parsePong(const uint8_t* in, size_t len, PongInfo& p) {
     return true;
 }
 
+size_t packBeacon(const BeaconInfo& b, uint8_t* out) {
+    out[0] = static_cast<uint8_t>(b.seq);
+    out[1] = static_cast<uint8_t>(b.seq >> 8);
+    out[2] = static_cast<uint8_t>(b.intervalS);
+    out[3] = static_cast<uint8_t>(b.intervalS >> 8);
+    out[4] = static_cast<uint8_t>(b.dbm);
+    out[5] = b.sf;
+    out[6] = b.hasPos ? 1 : 0;
+    size_t k = 7;
+    if (b.hasPos) {
+        put32(out + k, static_cast<uint32_t>(b.latE7));
+        put32(out + k + 4, static_cast<uint32_t>(b.lonE7));
+        k += 8;
+    }
+    size_t n = strlen(b.name);
+    if (n > kMaxName) n = kMaxName;
+    out[k++] = static_cast<uint8_t>(n);
+    memcpy(out + k, b.name, n);
+    return k + n;
+}
+
+bool parseBeacon(const uint8_t* in, size_t len, BeaconInfo& b) {
+    b = BeaconInfo{};
+    if (in == nullptr || len < 8) return false;
+    b.seq = static_cast<uint16_t>(in[0] | (in[1] << 8));
+    b.intervalS = static_cast<uint16_t>(in[2] | (in[3] << 8));
+    b.dbm = static_cast<int8_t>(in[4]);
+    b.sf = in[5];
+    b.hasPos = (in[6] & 1) != 0;
+    size_t k = 7;
+    if (b.hasPos) {
+        if (len < k + 9) return false;
+        b.latE7 = static_cast<int32_t>(get32(in + k));
+        b.lonE7 = static_cast<int32_t>(get32(in + k + 4));
+        if (b.latE7 < -900000000 || b.latE7 > 900000000 || b.lonE7 < -1800000000 || b.lonE7 > 1800000000)
+            return false;  // not a position
+        k += 8;
+    }
+    const size_t n = in[k++];
+    if (n > kMaxName || k + n != len) return false;
+    memcpy(b.name, in + k, n);
+    b.name[n] = '\0';
+    return true;
+}
+
 bool Dedup::seen(uint32_t src, uint32_t nonce) {
     for (int i = 0; i < kSize; ++i)
         if (used_[i] && src_[i] == src && nonce_[i] == nonce) return true;

@@ -42,7 +42,9 @@ public:
     const char* section() const override { return "LoRa"; }
     const char* icon() const override { return "ap"; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
-    uint16_t order() const override { return 150; }  // the LoRa section sits after Sub-GHz, before Storage
+    // The LoRa section sits after Sub-GHz (140-142), before Storage (160): the menu orders Modules by this
+    // number across its sections, so the LoRa screens keep to 145-159.
+    uint16_t order() const override { return 145; }
 
     void enter() override {
         histN_ = 0;

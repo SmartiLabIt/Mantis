@@ -163,6 +163,53 @@ void test_pong_with_position() {
     TEST_ASSERT_FALSE(parsePong(b, 16, r));
 }
 
+void test_beacon_round_trip() {
+    BeaconInfo b;
+    b.seq = 513;
+    b.intervalS = 23;
+    b.dbm = 14;
+    b.sf = 9;
+    strcpy(b.name, "Mantis-1");
+    uint8_t buf[kMaxBeacon];
+    size_t n = packBeacon(b, buf);
+    TEST_ASSERT_EQUAL_UINT32(8 + 8, n);
+    BeaconInfo r;
+    TEST_ASSERT_TRUE(parseBeacon(buf, n, r));
+    TEST_ASSERT_EQUAL_UINT16(513, r.seq);
+    TEST_ASSERT_EQUAL_UINT16(23, r.intervalS);
+    TEST_ASSERT_EQUAL_INT8(14, r.dbm);
+    TEST_ASSERT_EQUAL_UINT8(9, r.sf);
+    TEST_ASSERT_FALSE(r.hasPos);
+    TEST_ASSERT_EQUAL_STRING("Mantis-1", r.name);
+
+    b.hasPos = true;  // illustrative coordinates
+    b.latE7 = 451234567;
+    b.lonE7 = 91234567;
+    b.name[0] = '\0';
+    n = packBeacon(b, buf);
+    TEST_ASSERT_EQUAL_UINT32(8 + 8, n);
+    TEST_ASSERT_TRUE(parseBeacon(buf, n, r));
+    TEST_ASSERT_TRUE(r.hasPos);
+    TEST_ASSERT_EQUAL_INT32(451234567, r.latE7);
+    TEST_ASSERT_EQUAL_INT32(91234567, r.lonE7);
+    TEST_ASSERT_EQUAL_STRING("", r.name);
+
+    TEST_ASSERT_FALSE(parseBeacon(buf, n - 1, r));  // cut short
+    TEST_ASSERT_FALSE(parseBeacon(buf, 5, r));
+    buf[7] = 0xFF;  // a latitude beyond 90 degrees
+    buf[8] = 0xFF;
+    buf[9] = 0xFF;
+    buf[10] = 0x7F;
+    TEST_ASSERT_FALSE(parseBeacon(buf, n, r));
+    strcpy(b.name, "fifteen-chars-x");  // the longest name
+    b.hasPos = false;
+    n = packBeacon(b, buf);
+    TEST_ASSERT_EQUAL_UINT32(8 + kMaxName, n);
+    TEST_ASSERT_TRUE(parseBeacon(buf, n, r));
+    TEST_ASSERT_EQUAL_UINT32(kMaxName, strlen(r.name));
+    TEST_ASSERT_TRUE(kHeaderLen + kMaxBeacon + kTagLen <= 251);
+}
+
 void test_max_frame_fits_a_lora_packet() {
     TEST_ASSERT_TRUE(kMaxFrame <= 251);  // the link carries up to 251 bytes of a LoRa packet
 }
@@ -180,6 +227,7 @@ int main(int, char**) {
     RUN_TEST(test_channel_id_differs);
     RUN_TEST(test_ping_pong_round_trip);
     RUN_TEST(test_pong_with_position);
+    RUN_TEST(test_beacon_round_trip);
     RUN_TEST(test_max_frame_fits_a_lora_packet);
     return UNITY_END();
 }

@@ -51,6 +51,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `loralog` · Logger | Modules → LoRa | SX1262 LoRa (SPI) + SD card, GPS optional | — | [lora.md](lora.md#logger) |
 | `loramsg` · Messaging | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (chat log) | `msg` | [lora.md](lora.md#messaging) |
 | `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |
+| `lorabeacon` · Beacon | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `lorabeacon` | [lora.md](lora.md#beacon) |
 | `meshtastic` · Meshtastic | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `mesh` | [lora.md](lora.md#meshtastic) |
 | `meshcore` · MeshCore | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `meshcore` | [lora.md](lora.md#meshcore) |
 | `reticulum` · Reticulum | Modules → LoRa | SX1262 LoRa (SPI) | `reticulum` | [lora.md](lora.md#reticulum) |

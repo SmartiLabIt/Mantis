@@ -44,7 +44,7 @@ public:
     const char* section() const override { return "LoRa"; }
     const char* icon() const override { return "ap"; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
-    uint16_t order() const override { return 156; }
+    uint16_t order() const override { return 151; }
 
     void enter() override { rt::start(); }
     void leave() override { rt::stop(); }

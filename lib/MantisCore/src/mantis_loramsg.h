@@ -13,7 +13,9 @@
 // The Range test uses the same frame with two more types: a Ping carries a sequence number; the Pong
 // that answers it carries the ping's sender, nonce and sequence, how the ping was heard (RSSI, SNR) and,
 // when the answering unit has a GPS fix (and is not inside one of its exclusion zones), its position, so
-// the pinging unit can tell the distance between the two.
+// the pinging unit can tell the distance between the two. The Beacon is one way: a unit sends one at a fixed
+// interval with a sequence number (a listener counts the ones it missed), the interval, the power and SF it
+// was sent with, its name and, when it has a GPS fix outside its exclusion zones and shares it, its position.
 // Host tests: test/test_loramsg.
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -34,7 +36,7 @@ constexpr size_t kMaxName = 15;    // characters of a sender name
 constexpr size_t kMaxText = 150;   // characters of a message
 constexpr size_t kMaxFrame = kHeaderLen + 1 + kMaxName + kMaxText + kTagLen;  // 187: fits a LoRa packet
 
-enum Type : uint8_t { Text = 1, Ack = 2, Ping = 3, Pong = 4 };
+enum Type : uint8_t { Text = 1, Ack = 2, Ping = 3, Pong = 4, Beacon = 5 };
 
 struct Header {
     uint8_t type = 0;
@@ -72,6 +74,22 @@ bool parsePing(const uint8_t* in, size_t len, uint16_t& seq);
 size_t packPong(const PongInfo& p, uint8_t* out);  // 12 bytes, 20 with the position
 bool parsePong(const uint8_t* in, size_t len, PongInfo& p);
 constexpr size_t kMaxPong = 20;
+
+// Beacon body: seq (2) interval s (2) dBm (1) SF (1) flags (1: bit 0 = a position follows) [lat (4) lon (4)]
+// name length (1) name.
+struct BeaconInfo {
+    uint16_t seq = 0;
+    uint16_t intervalS = 0;  // the sender's spacing, seconds
+    int8_t dbm = 0;          // the power it was sent with
+    uint8_t sf = 0;
+    bool hasPos = false;
+    int32_t latE7 = 0;       // degrees x 10^7
+    int32_t lonE7 = 0;
+    char name[kMaxName + 1] = "";
+};
+size_t packBeacon(const BeaconInfo& b, uint8_t* out);  // 8 bytes + the name, 8 more with the position
+bool parseBeacon(const uint8_t* in, size_t len, BeaconInfo& b);
+constexpr size_t kMaxBeacon = 16 + kMaxName;
 
 // The last frames seen (sender, nonce): seen() records a new one and returns false, or returns true for
 // one already there.

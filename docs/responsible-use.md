@@ -77,7 +77,8 @@ The detection of attacks does not need a capture: the monitor alone raises the a
 
 The [LoRa tools](tools/lora.md) listen to the 868 MHz band, and some transmit:
 
-- **Messaging** and the **Range test** talk only with other Mantis units, on a channel of your own.
+- **Messaging**, the **Range test** and the **Beacon** talk only with other Mantis units, on a channel of
+  your own; the Beacon sends at the interval you set, never more often than the duty cycle allows.
 - **Meshtastic** and **MeshCore** take part in those meshes the way an ordinary node does: under an
   identity made on the device and a name of their own, on the public channels and on your own. They
   never relay or repeat other nodes' packets, never send in another node's name, and announce themselves

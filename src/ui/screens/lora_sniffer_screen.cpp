@@ -71,7 +71,7 @@ public:
     const char* section() const override { return "LoRa"; }
     const char* icon() const override { return "ap"; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
-    uint16_t order() const override { return 151; }
+    uint16_t order() const override { return 146; }
 
     void enter() override {
         shownMs_ = 0;
