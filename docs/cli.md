@@ -216,6 +216,7 @@ or from the S3 with `c5 lora …`.
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
 | `sd [mount \| unmount \| ls \| cat <file> \| get <file> \| format yes \| probe]` | S3 | SD card: info, mount, list, show, send, erase, check wiring | `sd ls` |
+| `webshare [start \| stop \| status]` | S3 | SD card over Wi-Fi: opens the access point and the web file browser and shows the network, the password and the address; details in [webshare](tools/webshare.md) | `webshare start` |
 
 `sd get <file>` sends a file to the PC, read by `tools/sdget.py`. `sd probe` checks the slot
 wiring when a card will not mount.

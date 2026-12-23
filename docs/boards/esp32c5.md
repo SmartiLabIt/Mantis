@@ -101,10 +101,10 @@ Core1262-868M: CS on IO27 (R3, the 0 Ω that ties it to the RGB LED, stays: at m
 RXEN on IO28 (the BOOT pin, driven by the C5), BUSY on IO2, DIO1 on IO25, RESET on EN (it restarts
 with the C5). On the module itself **TXEN and DIO2 are joined by a solder bridge** (neighbouring
 pads); neither goes to the C5. In the profile and validated on the bench: the SPI probe answers, the
-TCXO locks the oscillator at 1.8 V, the activity Monitor, packet Sniffer and GPS Logger tools run on
-it (driven from the S3's screen over the link), and it transmits for Messaging: DIO2 drives the TXEN side
-of the RF switch by itself during a send (SetDio2AsRfSwitchCtrl), RXEN is held low meanwhile - see
-[lora](../tools/lora.md).
+TCXO locks the oscillator at 1.8 V, and the LoRa tools run on it, driven from the S3's screen over the
+link: Monitor, Sniffer, Scanner, Waterfall, Logger, Messaging, Range test, Beacon, Meshtastic, MeshCore
+and Reticulum. When it transmits, DIO2 drives the TXEN side of the RF switch by itself
+(SetDio2AsRfSwitchCtrl) and RXEN is held low meanwhile - see [lora](../tools/lora.md).
 
 Common ground with the S3. The link is the only wire the C5 needs for the Wi-Fi tools; the module pins
 are set when a module is wired.

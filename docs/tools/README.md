@@ -45,16 +45,16 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | Sub-GHz · Frequency scan | Modules → Sub-GHz | CC1101 (SPI) | `subghz` | [subghz.md](subghz.md#frequency-scan) |
 | Sub-GHz · Saved signals | Modules → Sub-GHz | CC1101 (SPI) + SD card | `subghz` | [subghz.md](subghz.md#saved-signals) |
 | `lora` · Monitor | Modules → LoRa | SX1262 LoRa (SPI) | `lora` | [lora.md](lora.md#monitor) |
-| `lora` · Sniffer | Modules → LoRa | SX1262 LoRa (SPI) + SD card | `lora` | [lora.md](lora.md#sniffer) |
+| `lora` · Sniffer | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (recording) | `lora` | [lora.md](lora.md#sniffer) |
 | `lorascan` · Scanner | Modules → LoRa | SX1262 LoRa (SPI) | `lorascan` | [lora.md](lora.md#scanner) |
 | `loraband` · Waterfall | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (recording) | `loraband` | [lora.md](lora.md#waterfall) |
 | `loralog` · Logger | Modules → LoRa | SX1262 LoRa (SPI) + SD card, GPS optional | — | [lora.md](lora.md#logger) |
-| `loramsg` · Messaging | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (chat log) | `msg` | [lora.md](lora.md#messaging) |
-| `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |
-| `lorabeacon` · Beacon | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `lorabeacon` | [lora.md](lora.md#beacon) |
-| `meshtastic` · Meshtastic | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `mesh` | [lora.md](lora.md#meshtastic) |
-| `meshcore` · MeshCore | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `meshcore` | [lora.md](lora.md#meshcore) |
-| `reticulum` · Reticulum | Modules → LoRa | SX1262 LoRa (SPI) | `reticulum` | [lora.md](lora.md#reticulum) |
+| `loramsg` · Messaging | Modules → LoRa | SX1262 LoRa (SPI, **transmits**); SD card optional (chat log) | `msg` | [lora.md](lora.md#messaging) |
+| `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI, **transmits**); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |
+| `lorabeacon` · Beacon | Modules → LoRa | SX1262 LoRa (SPI, **transmits**); GPS and SD card optional | `lorabeacon` | [lora.md](lora.md#beacon) |
+| `meshtastic` · Meshtastic | Modules → LoRa | SX1262 LoRa (SPI, **transmits**); GPS optional (distance) | `mesh` | [lora.md](lora.md#meshtastic) |
+| `meshcore` · MeshCore | Modules → LoRa | SX1262 LoRa (SPI, **transmits**); GPS optional (distance) | `meshcore` | [lora.md](lora.md#meshcore) |
+| `reticulum` · Reticulum | Modules → LoRa | SX1262 LoRa (SPI; **transmits** as an RNode) | `reticulum` | [lora.md](lora.md#reticulum) |
 | `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |

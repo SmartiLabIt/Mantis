@@ -521,3 +521,10 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   under the duty cycle's spacing), position. Tested both ways against the RadioLib test peer.
 - The LoRa screens keep to orders 145-155 of the menu: the order of Modules runs across its sections, and
   at 160 the last LoRa screen landed after the SD card.
+- Documentation: the LoRa page opens with an overview of its eleven tools (what each is for, whether it
+  transmits, its console command, what it saves) and has one section on sending for all of them - the
+  duty cycle and the power of each sub-band, listen before talk. The SD card pages list what the tools
+  write and how to copy it without taking the card out (the Web Browser over Wi-Fi, `sdget.py` over
+  USB); the Web Browser page matches the page it serves (a bin to delete, one confirmation, four
+  devices, channel 1). The README lists the LoRa tools that transmit and has highlights for LoRa,
+  Sub-GHz and the SD card over Wi-Fi; `webshare` and `sd format yes` are in the command lists.

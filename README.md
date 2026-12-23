@@ -66,8 +66,11 @@ are detected from the board profile.
 Mantis mostly **listens**. A few tools **transmit**, for targeted, authorized testing of your own
 equipment: the deauth tool (Wi-Fi handshake capture), the wired ARP-MITM, MouseJack keystroke
 injection (nRF24), writing, cloning or emulating an NFC tag, and replaying an infrared or a sub-GHz
-remote of yours. It never jams, never deauthenticates indiscriminately, and never floods the air: the line is a
-target you are allowed to test, not the whole band. See [Responsible use](docs/responsible-use.md).
+remote of yours. On LoRa, messaging, the range test and the beacon talk to your own Mantis units, the
+Meshtastic and MeshCore nodes take part in those meshes as ordinary nodes, and Reticulum's RNode sends
+what a computer hands it - every send within the duty cycle of the band. It never jams, never
+deauthenticates indiscriminately, and never floods the air: the line is a target you are allowed to
+test, not the whole band. See [Responsible use](docs/responsible-use.md).
 
 ## Two boards, two radios
 
@@ -155,6 +158,34 @@ signals above the mantis in the logo stand for it. See
 <sub>Position and wardriving to WiGLE; receive and replay infrared remotes.</sub>
 </td>
 </tr>
+<tr>
+<td valign="top">
+🟩 <strong>LoRa survey</strong><br>
+<sub>868 MHz activity and spreading factor, the known networks named, a waterfall of the band.</sub>
+</td>
+<td valign="top">
+🟦 <strong>LoRa meshes</strong><br>
+<sub>Meshtastic and MeshCore nodes; Reticulum announces, and an RNode for a computer.</sub>
+</td>
+<td valign="top">
+🟦 <strong>LoRa between units</strong><br>
+<sub>Encrypted messaging; a range test and a test beacon for the distance and the coverage.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+🟥 <strong>Sub-GHz (CC1101)</strong><br>
+<sub>Capture, scan and replay your own 433 MHz fixed-code remotes.</sub>
+</td>
+<td valign="top">
+🟨 <strong>SD card over Wi-Fi</strong><br>
+<sub>Download the recordings from a phone or PC without taking the card out.</sub>
+</td>
+<td valign="top">
+🟨 <strong>Codes on the screen</strong><br>
+<sub>Two-factor codes (TOTP) and QR codes.</sub>
+</td>
+</tr>
 </table>
 
 ## Supported boards
@@ -180,8 +211,8 @@ Everything listed as available runs on the reference build. What changed, versio
 | Serial console with commands, over USB | Available |
 | System information: chip, memory, radios | Available |
 | 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
-| SD card: mount, information, file list | Available |
-| SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC | Available |
+| SD card: mount, information, browse the folders, erase, a file in hex; copy a file to the PC over USB | Available |
+| SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC, without taking the card out | Available |
 | Screenshots of the display from the PC | Available |
 | Utilities: two-factor codes (TOTP) and QR codes on the screen | Available |
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |

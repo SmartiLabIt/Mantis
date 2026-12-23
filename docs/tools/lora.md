@@ -8,7 +8,8 @@ data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the 
 [`src/tools/lorascan/`](../../src/tools/lorascan/) (the Scanner),
 [`src/tools/loraband/`](../../src/tools/loraband/) (the Waterfall),
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
-[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
+[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging),
+[`src/tools/lorarange/`](../../src/tools/lorarange/)
 (Range test), [`src/tools/lorabeacon/`](../../src/tools/lorabeacon/) (Beacon),
 [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic),
 [`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore) and
@@ -36,7 +37,25 @@ they hear and map where; **Meshtastic** and **MeshCore**, a node of each mesh on
 nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic;
 **Reticulum**, the destinations announced on a Reticulum network and its traffic, and an **RNode** - the
 Mantis as the LoRa radio of a computer that runs Reticulum. These are the tools of the plan, all built
-(see [Planned tools](#planned-tools)).
+(see [The plan](#the-plan)).
+
+| Tool | For | Transmits | Console (S3) | On the SD card, in `/mantis/lora` |
+|------|-----|-----------|--------------|-----------------------------------|
+| [Monitor](#monitor) | a frequency's activity, and the SF in use | no | `c5 lora scan` | - |
+| [Sniffer](#sniffer) | the packets at a frequency, SF and sync word | no | `c5 lora sniff` | `<label>.txt` (Rec) |
+| [Scanner](#scanner) | which known networks are on the air | no | `lorascan` | - |
+| [Waterfall](#waterfall) | the activity across the band over time | no | `loraband` | `band-<date>-<time>.csv` (Rec) |
+| [Logger](#logger) | the activity and the packets, with the GPS position | no | - | `log-<date>-<time>.csv` |
+| [Messaging](#messaging) | text between Mantis units | yes | `msg` | `chat-<date>.txt` |
+| [Range test](#range-test) | ping and echo: the signal both ways, the distance | yes | `range` | `range-<date>-<time>.csv` |
+| [Beacon](#beacon) | a test beacon one way: the beacons missed, the coverage | yes, on Send | `lorabeacon` | `beacon-<date>-<time>.csv` (Rec) |
+| [Meshtastic](#meshtastic) | a Meshtastic node | yes | `mesh` | - |
+| [MeshCore](#meshcore) | a MeshCore chat node | yes | `meshcore` | - |
+| [Reticulum](#reticulum) | the announces and traffic; an RNode for a computer | in RNode mode | `reticulum` | - |
+
+The files can be copied without taking the card out: the **Web Browser** (Utilities → Web Browser, or
+**Share** on the SD card screen) serves the card over the S3's Wi-Fi to a phone or PC
+([webshare](webshare.md)), and `tools/sdget.py` copies a file over the USB cable ([storage](storage.md)).
 
 ## How it works
 
@@ -75,6 +94,29 @@ factor** (SF) and **sync word**, not only its frequency. The screens split that 
   RSSI, SNR, length, payload and whether the CRC checks out.
 
 Receive only: none of these screens transmits.
+
+### Sending
+
+Messaging, the Range test, the Beacon, Meshtastic, MeshCore and Reticulum's RNode transmit. The C5
+checks every send the same way, whichever tool asks:
+
+| Sub-band | Duty cycle (airtime in a rolling hour) | Power at most |
+|----------|----------------------------------------|---------------|
+| 863-865 MHz | 0.1 % (3.6 s) | 14 dBm |
+| 865-868.6 MHz | 1 % (36 s) | 14 dBm |
+| 868.7-869.2 MHz | 0.1 % (3.6 s) | 14 dBm |
+| 869.4-869.65 MHz | 10 % (360 s) | 27 dBm allowed; 22 dBm, the SX1262's maximum |
+| 869.7-870 MHz | 1 % (36 s) | 14 dBm |
+| 433.05-434.79 MHz | 10 % (360 s) | 10 dBm |
+| any other frequency (915 MHz...) | 1 % (36 s) | 14 dBm |
+
+- **Duty cycle**: the C5 counts the airtime of every send over a rolling hour, per sub-band, and refuses
+  a send that does not fit, and the tool says so (Messaging with how long to wait). The count is kept in
+  the C5's memory: a restart of the C5 starts the hour afresh.
+- **Power**: what the tool asks, cut to the sub-band's limit and to 22 dBm.
+- **Listen before talk**: the C5 does not transmit at once. It waits a random few slots (up to eight of
+  2.5 symbols), and while a packet at its SF is being received - a preamble or a header heard - it waits
+  for the end and a few slots more; after 4 seconds of a busy channel it sends anyway.
 
 The oscillator is a 32 MHz **TCXO** powered from the chip's DIO3 at **1.8 V** (confirmed on the bench);
 the antenna RF switch is driven to the receive path by RXEN, with the transmit path left to the chip's
@@ -141,17 +183,18 @@ bar (-130 to -30 dBm), the floor / peak / busy line, a recent-activity sparkline
 The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525 (a
 common Meshtastic default), 915 and 433 MHz, starting on 868.3 - so it is not tied to one region. The
 [Waterfall](#waterfall) opens it on the frequency of a signal it shows; the first press of Freq then
-returns to these. The Monitor saves nothing and runs while the screen is open.
+returns to these. The Monitor saves nothing and runs while the screen is open. On the C5's console
+`lora scan` runs the same sweep on any frequency, bandwidth and sync word and counts what it found.
 
 ### Sniffer
 
 The read-and-record screen. It stays on one frequency, SF and sync word, with the bandwidth at 125 kHz:
 set them to the target, or to what the Monitor found. The [Scanner](#scanner) opens it on what it found -
 frequency, bandwidth, SF and sync word, the bandwidth shown in the settings line. The header shows the
-frequency, the packet count and a small activity bar; under it, the SF and sync word in use. The list shows the six most recent
-packets, newest first - RSSI, length and the first bytes - in green when the CRC checks out, in red when
-it does not. Tap a packet to see it whole: length, CRC, RSSI, SNR and the payload in hex (the first 48
-bytes; the SD recording has all of it). A tap, or Back, returns to the list.
+frequency, the packet count and a small activity bar; under it, the SF and sync word in use. The list
+shows the six most recent packets, newest first - RSSI, length and the first bytes - in green when the
+CRC checks out, in red when it does not. Tap a packet to see it whole: length, CRC, RSSI, SNR and the
+payload in hex (the first 48 bytes; the SD recording has all of it). A tap, or Back, returns to the list.
 
 The footer has four buttons:
 
@@ -165,7 +208,8 @@ The footer has four buttons:
 A recording starts with a header line and the packets already on the screen, oldest first (with the 48
 bytes kept for the screen), then adds every new packet with its full payload - one line each with RSSI,
 SNR, CRC, length and the payload in hex. The label names the file (letters, digits, `-` and `_`; a space
-becomes `_`); a label already used is overwritten. Leaving the screen closes the recording.
+becomes `_`); a label already used is overwritten. Leaving the screen closes the recording. On the C5's
+console `lora sniff` captures at any bandwidth and prints each packet.
 
 ### Scanner
 
@@ -303,13 +347,13 @@ the noise floor and the signals of the strongest readings (frequency, level, wid
 full`, `loraband rec` / `stop rec`, `loraband clear`. On the C5, `lora band` runs a sweep on the bench.
 
 Tested on the bench, at 863-870 MHz: noise floor about -117 dBm with the receiver at 62.5 kHz (about -110
-dBm at 250 kHz, -125 dBm at 31.25 kHz: the narrower the receiver, the lower the floor). A Reticulum RNode a metre away sending a
-packet every 2 seconds at 869.525 MHz, 125 kHz, SF10 showed as a column at 869.53 MHz, 5 bins wide, busy
-in half the rows, -76 dBm at its strongest; zoomed, its 125 kHz width showed; **Mon** opened the Monitor
-on 869.539 MHz; a recording of 14 rows had 112 readings each. On this unit a steady, narrow line shows
-at 864.000 MHz, about -112 dBm, in every row: 864 MHz is a multiple of the radio's 32 MHz reference and of
-the C5's 48 MHz crystal, so it is most likely the device's own. Host tests cover the spans, the grid, the
-zoom, the floor, the peaks and the colours.
+dBm at 250 kHz, -125 dBm at 31.25 kHz: the narrower the receiver, the lower the floor). A Reticulum RNode
+a metre away sending a packet every 2 seconds at 869.525 MHz, 125 kHz, SF10 showed as a column at 869.53
+MHz, 5 bins wide, busy in half the rows, -76 dBm at its strongest; zoomed, its 125 kHz width showed;
+**Mon** opened the Monitor on 869.539 MHz; a recording of 14 rows had 112 readings each. On this unit a
+steady, narrow line shows at 864.000 MHz, about -112 dBm, in every row: 864 MHz is a multiple of the
+radio's 32 MHz reference and of the C5's 48 MHz crystal, so it is most likely the device's own. Host
+tests cover the spans, the grid, the zoom, the floor, the peaks and the colours.
 
 ### Logger
 
@@ -380,21 +424,15 @@ the screen is open the receive runs; leaving it stops.
 How it works:
 
 - **Radio**: SF9, 125 kHz, coding rate 4/5, sync word 0x12, 14 dBm (25 mW, the limit of most of the
-  868 MHz band; the C5 caps the power to the sub-band's limit).
-- **Duty cycle**: the C5 counts the airtime of every send over a rolling hour, per the ETSI sub-band of the
-  frequency - 1 % (36 s an hour) on 868.0-868.6 MHz, 10 % on 869.4-869.65 MHz, 0.1 % on 868.7-869.2 MHz -
-  and refuses a send that does not fit. A 40-byte message takes about 0.3 s at SF9. The count is kept in
-  the C5's memory: a restart of the C5 starts the hour afresh.
-- **Listen before talk**: the C5 does not transmit at once. It waits a random few slots (up to eight of
-  2.5 symbols), and while a packet at its SF is being received - a preamble or a header heard - it waits
-  for the end and a few slots more; after 4 seconds of a busy channel it sends anyway. The same holds for
-  every LoRa tool that transmits (Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum).
+  868 MHz band).
+- **Duty cycle and listen before talk**: as for every send (see [Sending](#sending)). A 40-byte message
+  takes about 0.3 s at SF9: on 868.5 MHz (1 %) about a hundred messages an hour.
 - **Frame**: `'M' 'X'`, version, type (text or acknowledgement; the Range test's ping and pong and the
-  Beacon use the same frame), a one-byte channel id, the sender's id and a random nonce, all in clear
-  and authenticated; then the body encrypted with **AES-128-GCM** and an
-  8-byte tag. The key is the SHA-256 of the channel name and the key, cut to 128 bits. The sender's id is
-  random, made once per unit and kept on the device - not derived from its MAC. A text body is the
-  sender's name and the message (at most 187 bytes in all).
+  Beacon use the same frame), a one-byte channel id, the sender's id and a random nonce, all in clear and
+  authenticated; then the body encrypted with **AES-128-GCM** and an 8-byte tag. The key is the SHA-256
+  of the channel name and the key, cut to 128 bits. The sender's id is random, made once per unit and
+  kept on the device - not derived from its MAC. A text body is the sender's name and the message (at
+  most 187 bytes in all).
 - **Delivery**: a unit that receives a message answers with an acknowledgement after a short random
   delay (so two receivers do not collide). With none after 3 seconds the sender sends it once more,
   then marks it "no reply". A repeat is acknowledged again but shown once.
@@ -430,8 +468,7 @@ of pings answered and the **distance**, in metres or kilometres:
 The radio signal alone does not give a usable distance: the same RSSI can mean a few hundred metres
 behind walls or kilometres in the open, and the reply time is dominated by the processing delays (the
 SX1262 has no ranging engine). A bar per ping shows the signal of the reply, red for a ping with no
-answer. The device does not stand by
-while pinging, so the walk can be done with the screen untouched.
+answer. The device does not stand by while pinging, so the walk can be done with the screen untouched.
 
 - **Channel**: the Messaging one - its frequency, channel name and key; the frames are the Messaging
   frames, encrypted the same way, so a range test only answers units of your channel.
@@ -788,13 +825,13 @@ V3 (installed with `rnodeconf`), at a few metres, 867.2 MHz, SF8, 125 kHz:
 Host tests cover the KISS framing, the split and the reassembly, the settings an RNode works out, and
 the parsing of packets and of an announce made by Reticulum 1.6.2.
 
-## Planned tools
+## The plan
 
-The LoRa module was built up one tool at a time, passive first; every tool below is done. Everything
-stays within [responsible use](../responsible-use.md): passive monitoring and detection, two-way use with
-your own devices, and taking part in the public meshes as an ordinary node under its own name, respecting the
-duty cycle of the 868 MHz band. Jamming, flooding a mesh and spoofing other people's nodes are
-deliberately out of scope.
+The LoRa module was built up one tool at a time, passive first, following this plan; every tool of it is
+done. Everything stays within [responsible use](../responsible-use.md): passive monitoring and detection,
+two-way use with your own devices, and taking part in the public meshes as an ordinary node under its own
+name, respecting the duty cycle of the 868 MHz band. Jamming, flooding a mesh and spoofing other people's
+nodes are deliberately out of scope.
 
 **Receive only (passive):**
 
@@ -851,6 +888,12 @@ tool needs it (see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)).
 Each takes the bus cleanly from the other; they just do not run at the same instant. If the receive
 does not answer - the C5 was still starting, or another tool had the bus - the screen starts it again
 after about 2.5 seconds.
+
+One LoRa tool has the radio at a time: leaving a screen stops it, and so does opening another from it
+(the Scanner's button, the Waterfall's **Mon**). When the device stands by after its auto power-off
+time, the C5 sleeps and the radio with it; on waking, the screen that was open starts its tool again.
+While the Logger logs, the Range test pings, the Beacon sends or records, or the Waterfall records, the
+device does not stand by.
 
 The screens appear only when the board profile has the LoRa pins. See
 [responsible use](../responsible-use.md).
