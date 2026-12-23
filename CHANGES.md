@@ -415,3 +415,14 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   `/mantis/lora/range-<date>-<time>.csv` (position left out inside exclusion zones). Uses
   the Messaging channel (frequency, name, key) and its frames, with two new types (Ping, Pong; host-tested
   with the period-for-duty-cycle helper). The device does not stand by while pinging.
+- LoRa **Meshtastic** reader (Modules → LoRa → Meshtastic, tool `meshtastic`, console `mesh`): passive.
+  Listens with a Meshtastic modem preset (LongFast by default: 869.525 MHz, SF11, 250 kHz, sync 0x2B,
+  16-symbol preamble; the other presets with their EU 868 frequency slot), reads every packet's clear header
+  and decrypts the default public channel (AES-CTR, key `AQ==`): node names, hardware and role, positions
+  (and the distance with a GPS fix), device telemetry and the public chat. Other channels are counted by
+  their hash; their senders still appear in the node list. Packet reading in `mantis_meshtastic` (presets
+  and frequency slots, header, channel hash, nonce, a small protobuf reader), with host tests; `mesh selftest`
+  checks the AES-CTR decryption against the NIST vector. The LoRa receive now takes the preamble length.
+  Tested against a Heltec V3 running the official Meshtastic firmware 2.7.26: text, node info and device
+  telemetry received, decrypted and shown; position reading covered by host tests on a Position serialized
+  with the official protobuf definitions.

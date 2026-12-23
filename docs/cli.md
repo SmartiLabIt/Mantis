@@ -194,8 +194,9 @@ S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on
 | `lora [probe [n] \| osc [mV] \| rssi [MHz] \| rx [MHz] [SF] \| scan [MHz] [secs] \| sniff [MHz] [SF] [BW] [secs] \| tx <MHz> <SF> <text> \| status \| pins]` | C5 | Bring up and test the 868 MHz LoRa radio: probe SPI, lock the oscillator, read RSSI, run the receive mode, sweep the spreading factors, sniff packets, send a test packet (duty-cycle checked), show the radio state; details in [lora](tools/lora.md) | `lora scan 869.525` |
 | `msg [start \| stop \| send <text> \| name <n> \| chan <name> [key] \| freq <MHz> \| selftest]` | S3 | LoRa Messaging: text on a private, encrypted channel between Mantis units; settings, history, encryption self-test; details in [lora](tools/lora.md#messaging) | `msg send hello` |
 | `range [start \| stop \| listen \| sf <7-12>]` | S3 | LoRa Range test: ping and echo between Mantis units on the Messaging channel, signal both ways; details in [lora](tools/lora.md#range-test) | `range sf 7` |
+| `mesh [start \| stop \| preset <name\|1-8> \| selftest]` | S3 | Meshtastic, passive: the nodes heard and the public channel; details in [lora](tools/lora.md#meshtastic) | `mesh preset MediumFast` |
 
-The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test) drive this from the S3; on the console run it on the C5,
+The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test, Meshtastic) drive this from the S3; on the console run it on the C5,
 or from the S3 with `c5 lora …`.
 
 ## GPS

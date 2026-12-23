@@ -6,18 +6,21 @@ CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
-[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging) and [`src/tools/lorarange/`](../../src/tools/lorarange/)
-(Range test); the low-level SX126x access is in
+[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
+(Range test) and [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic); the low-level SX126x
+access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
-[`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/) and the Messaging frame in
-[`mantis_loramsg`](../../lib/MantisCore/src/), both with host tests.
+[`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/), the Messaging frame in
+[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic packet reading in
+[`mantis_meshtastic`](../../lib/MantisCore/src/), all with host tests.
 
-Five tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Six tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
 move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
-the first tool that transmits; and the **Range test**, ping and echo between two units with the signal
-both ways against the distance. More LoRa tools are planned (see [Planned tools](#planned-tools)).
+the first tool that transmits; the **Range test**, ping and echo between two units with the signal
+both ways against the distance; and **Meshtastic**, the nodes heard and the public channel's chat,
+passively. More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -96,8 +99,8 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Logger**, **Messaging** and the **Range test**, which work, and the planned
-**Meshtastic**, **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
+**Sniffer**, the **Logger**, **Messaging**, the **Range test** and **Meshtastic**, which work, and the
+planned **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
 until it is built (see [Planned tools](#planned-tools)).
 
 ### Monitor
@@ -275,6 +278,51 @@ Tested against a second SX1262 radio (a test peer built on RadioLib): pings from
 the peer answered by the Mantis in turn. The distance between the units is covered by host tests; on the
 air it needs two units with a GPS fix.
 
+### Meshtastic
+
+The Meshtastic nodes in range and the public channel, passively (receive only). It listens with a
+Meshtastic modem preset - **LongFast** by default: 869.525 MHz, SF11, 250 kHz, sync word 0x2B, a 16-symbol
+preamble - in the EU 868 band, where each preset's default channel name picks the frequency slot the way
+the Meshtastic firmware does (LongFast, MediumFast, ShortFast... at 250 kHz all sit on 869.525 MHz;
+LongSlow and LongModerate at 125 kHz on one of two slots; ShortTurbo, 500 kHz, does not fit the band).
+
+Every Meshtastic packet starts with a 16-byte header in clear: destination, sender, packet id, hop limit
+and hop start, and a one-byte **channel hash**. The rest is encrypted with AES-CTR under the channel key.
+The default public channel uses the key everybody knows (`AQ==`), so its packets are decrypted and read:
+
+- **node info** - long and short name, hardware model, role;
+- **positions** - latitude, longitude, altitude, and the distance from you when the Mantis has a GPS fix
+  ("approx." when the node rounds its position on purpose);
+- **telemetry** - battery, voltage, channel use and its own airtime;
+- **text** - the public chat.
+
+Packets of other channels stay unreadable without their key: they are counted with their channel hash,
+and their senders still appear in the list (the sender is in the clear header). A packet relayed by
+several nodes is counted once.
+
+The screen lists the nodes, most recently heard first: the name (or the `!xxxxxxxx` id), the signal, the
+hops, how long ago and the distance; a tap opens the node (id, names, hardware, role, signal, channel,
+position, distance, battery, channel use). **Chat** shows the public messages, newest at the bottom;
+**Preset** cycles the presets; the arrows scroll.
+
+A node shows as `!xxxxxxxx` until its node info is heard, and that can take a while: with the default
+settings a Meshtastic 2.7 node sends its node info every three hours (and not twice within ten minutes),
+its position at long intervals on the default channel, and its device telemetry only to its own app.
+Text goes out as soon as it is written.
+
+Console, on the S3: `mesh` lists the nodes - with, when known, the short name, hardware and role, the
+kind of the last packet, the position and the telemetry - and the chat; `mesh start` / `stop`,
+`mesh preset <name|1-8>`; `mesh selftest` checks the AES-CTR decryption against the NIST SP 800-38A
+vector and the LongFast channel hash (8, as in Meshtastic).
+
+Tested against a Heltec WiFi LoRa 32 V3 running the official Meshtastic firmware 2.7.26 (EU_868, LongFast,
+default channel) at a few metres: its text messages, its node info (long and short name, hardware, role)
+and device telemetry sent from its client were received (-47 dBm, SNR 5-6), decrypted and shown - the node
+listed under its name, the detail filled in, the messages in the chat. A position sent from its client went
+out with the precision field only, no coordinates, and the firmware's own position broadcast did not come
+during the test; reading positions is covered by host tests, on a Position serialized with the official
+Meshtastic protobuf definitions.
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -290,7 +338,8 @@ spoofing other people's nodes are deliberately out of scope.
    / sync word, look at each one and record them to `/mantis/lora` on the SD card. **Done.** On the
    screen the bandwidth is 125 kHz; the console `lora sniff` takes the others.
 3. **Meshtastic node detector** - recognise Meshtastic frames by their presets and sync word and list
-   the nodes heard (node id, channel hash, RSSI/SNR, hop limit), without decrypting payloads.
+   the nodes heard (node id, channel hash, RSSI/SNR, hop limit), without decrypting payloads. **Done**,
+   within [Meshtastic](#meshtastic), which also reads the public channel.
 4. **Preset / frequency scanner** - the SF part is in the Monitor (its sweep, on the frequency chosen with
    Freq). Still to build: an automatic sweep of the frequencies and bandwidths - the EU868 channels, 915 /
    433 and the common Meshtastic presets - to find which band and preset carries traffic, the way the
@@ -312,7 +361,8 @@ spoofing other people's nodes are deliberately out of scope.
 mesh stacks; with raw access to the SX1262 Mantis can detect them passively and, on your own network,
 take part. Built detector-first, then messaging:
 
-10. **Meshtastic** - detect nodes (above), then **messaging**: join as a node on your own channel to
+10. **Meshtastic** - detect nodes and read the public channel: **done** (see [Meshtastic](#meshtastic)).
+    Still to build: **messaging**: join as a node on your own channel to
     send and receive text and read the node database. Feasible because we drive the radio directly (the
     reason an AT-command module was rejected); the heaviest piece is the Meshtastic stack itself - the
     exact LoRa PHY per region/preset, the AES-encrypted packet format, protobufs and the flood routing.

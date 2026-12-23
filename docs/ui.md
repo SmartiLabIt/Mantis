@@ -31,7 +31,7 @@ with a **single tool** opens that tool directly too, so System lists System info
 bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
 Defense → Threats. **Modules** gathers the add-on radios and the device settings: GPS, nRF24 (Scan +
 Mousejack), NFC, Infrared, Sub-GHz (Read / Replay, Frequency scan, Saved signals), LoRa (Monitor,
-Sniffer, Logger, Messaging, Range test, and the planned tools listed as pages), and the Storage (SD card), Battery, Display (with
+Sniffer, Logger, Messaging, Range test, Meshtastic, and the planned tools listed as pages), and the Storage (SD card), Battery, Display (with
 touch calibration) and Clock pages. The Ethernet tools
 run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local

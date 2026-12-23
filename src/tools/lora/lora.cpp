@@ -87,7 +87,7 @@ uint8_t g_curSf = 0;
 bool g_rxOn = false;          // the radio is receiving: RSSI reads are valid only then, not during a CAD
 
 // transmit (Messaging): one packet at a time, then back to receiving
-constexpr uint16_t kPreamble = 8;
+uint16_t g_preamble = 8;      // set by start(): 8 for most networks, 16 for Meshtastic
 lora::DutyCycle g_duty;       // airtime spent in the last hour (the sub-band's permille is set per send)
 bool g_txBusy = false;
 uint32_t g_txStartMs = 0, g_txExpectMs = 0;
@@ -250,7 +250,7 @@ uint32_t bwHz(uint8_t code) {
 }
 
 void armFixedRx() {  // the fixed-SF receive: decode packets with the sync word (after start or a transmit)
-    sx::setPacketParamsLora(kPreamble, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
+    sx::setPacketParamsLora(g_preamble, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
     sx::setBufferBaseAddress(0, 0);
     sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
                         sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
@@ -287,7 +287,8 @@ uint8_t sf() { return g_sf; }
 uint8_t bw() { return g_bw; }
 uint8_t sync() { return g_sync; }
 
-void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble) {
+    g_preamble = preamble >= 6 ? preamble : 8;
     if (hz < 150000000u) hz = 150000000u;
     if (hz > 960000000u) hz = 960000000u;
     if (sf != 0) {
@@ -446,7 +447,7 @@ TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
     }
     const uint32_t bw = bwHz(g_bw);
     const bool ldro = lora::ldroRequired(g_sf, bw);
-    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, kPreamble, len, true, true, ldro) / 1000u + 1u;
+    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, g_preamble, len, true, true, ldro) / 1000u + 1u;
     g_duty.setPermille(lora::dutyPermilleFor(g_freqHz));
     const uint32_t now = millis();
     if (!g_duty.canSend(now, airMs, &g_txWaitMs)) {
@@ -462,7 +463,7 @@ TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
     sx::setRxen(false);  // the RX side of the RF switch off; DIO2 raises TXEN during the transmit
     sx::setTxPowerDbm(dbm);
     sx::setBufferBaseAddress(0, 0);
-    sx::setPacketParamsLora(kPreamble, 1, len, 1, 0);
+    sx::setPacketParamsLora(g_preamble, 1, len, 1, 0);
     sx::writeTxBuffer(data, len);
     sx::setDioIrqParams(sx::kIrqTxDone | sx::kIrqTimeout, sx::kIrqTxDone | sx::kIrqTimeout, 0, 0);
     sx::clearIrqStatus(0xFFFF);

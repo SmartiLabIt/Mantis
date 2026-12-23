@@ -110,7 +110,7 @@ constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GH
 constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
 constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
-constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync: "receive LoRa, stream it"
+constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync,[8]=preamble: "receive LoRa, stream it"
 constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
 constexpr uint8_t kCmdLoraTx = 0x3A;       // Cmd: [1]=dBm (int8), [2..]=payload: "send this LoRa packet"
 
@@ -1020,7 +1020,8 @@ void handleCmd(uint8_t cmd) {
             const uint32_t hz = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
                                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
             g_lastPktSeq = 0;
-            loratool::start(hz, p[5], p[6], p[7]);  // sf (0=Auto), bw code, sync; takes the shared SPI host
+            const uint8_t pre = g_parser.length() >= 9 ? p[8] : 8;  // the preamble (older masters: 8)
+            loratool::start(hz, p[5], p[6], p[7], pre);  // sf (0=Auto), bw code, sync; takes the shared SPI host
         }
     } else if (cmd == kCmdLoraStop) {
         loratool::stop();
@@ -1972,12 +1973,12 @@ void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, 
 const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
 uint32_t subghzStatusMs() { return g_subghzStatusMs; }
 
-void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble) {
     g_loraPktN = 0;
     g_loraPktHead = 0;
     g_loraPktCount = 0;
-    const uint8_t p[8] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
-                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync};
+    const uint8_t p[9] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync, preamble};
     sendFrame(link::Cmd, p, sizeof(p));
 }
 void loraStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }

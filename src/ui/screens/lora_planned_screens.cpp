@@ -1,8 +1,7 @@
 // Mantis - the planned LoRa tools, under Modules -> LoRa, each its own page. The Monitor
-// (lora_monitor_screen), Sniffer, Logger, Messaging and Range test (their own screens) are built; these
-// list the rest of the LoRa
-// roadmap (see docs/tools/lora.md) so
-// the menu shows the whole set and each becomes a real tool in turn. Receive-only tools come first, then
+// (lora_monitor_screen), Sniffer, Logger, Messaging, Range test and Meshtastic (their own screens) are
+// built; these list the rest of the LoRa roadmap (see docs/tools/lora.md) so the menu shows the whole set
+// and each becomes a real tool in turn. Receive-only tools come first, then
 // own-device two-way, then the mesh stacks. Responsible use: own mesh + passive detect; respect the
 // 868 duty cycle; no jamming, flooding or spoofing.
 //
@@ -49,19 +48,9 @@ public:
 };
 
 // Sniffer (lora_sniffer_screen, order 151), Logger (lora_logger_screen, order 153), Messaging
-// (lora_messaging_screen, order 154) and Range test (lora_range_screen, order 155) are real tools now - no
-// placeholders here. The old Scan tool is folded into the Monitor (its SF sweep runs there), so there
-// is no separate Scan page.
-
-class LoraMeshtastic : public LoraPlanned {
-    const char* title() const override { return "Meshtastic"; }
-    const char* subtitle() const override { return "Detect and message"; }
-    uint16_t order() const override { return 156; }
-    const char* about() const override {
-        return "List the Meshtastic nodes heard (passive), and on your own channel send and receive "
-               "text and read the node database.";
-    }
-};
+// (lora_messaging_screen, order 154), Range test (lora_range_screen, order 155) and Meshtastic
+// (lora_meshtastic_screen, order 156) are real tools now - no placeholders here. The old Scan tool is
+// folded into the Monitor (its SF sweep runs there), so there is no separate Scan page.
 
 class LoraMeshCore : public LoraPlanned {
     const char* title() const override { return "MeshCore"; }
@@ -87,10 +76,8 @@ class LoraReticulum : public LoraPlanned {
 
 }  // namespace mantis::ui
 
-using mantis::ui::LoraMeshtastic;
 using mantis::ui::LoraMeshCore;
 using mantis::ui::LoraReticulum;
-MANTIS_SCREEN(LoraMeshtastic)
 MANTIS_SCREEN(LoraMeshCore)
 MANTIS_SCREEN(LoraReticulum)
 

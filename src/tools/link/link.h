@@ -193,7 +193,7 @@ uint32_t subghzStatusMs();
 // Call it again to retune. The C5 streams a LoraSnap ~4x a second (energy + SF-scan result), cached as
 // loraStatus(); loraStatusMs() is when the last one arrived (0 = never). On a fixed SF it also streams
 // each captured packet as a LoraPkt, kept in a small recent-packets ring here. loraStop frees the radio.
-void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble = 8);
 void loraStop();
 const link::LoraStatus& loraStatus();
 uint32_t loraStatusMs();

@@ -26,7 +26,9 @@ bool present();   // the SX1262 answered on SPI at the last start
 // retunes in place. A spreading factor of 0 means Auto: sweep the SFs on this frequency to discover a
 // signal (no packet decode). stop() frees the bus. poll() services the mode and must be called often
 // (non-blocking, self-throttled). running() is the state, including when the bus arbiter stopped it.
-void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync);
+// preamble: the LoRa preamble length in symbols, for the fixed-SF receive and for sending (8 for most
+// networks; Meshtastic uses 16).
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble = 8);
 void stop();
 void poll();
 bool running();

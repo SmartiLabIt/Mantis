@@ -49,6 +49,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `loralog` · Logger | Modules → LoRa | SX1262 LoRa (SPI) + SD card, GPS optional | — | [lora.md](lora.md#logger) |
 | `loramsg` · Messaging | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (chat log) | `msg` | [lora.md](lora.md#messaging) |
 | `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |
+| `meshtastic` · Meshtastic | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `mesh` | [lora.md](lora.md#meshtastic) |
 | `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
