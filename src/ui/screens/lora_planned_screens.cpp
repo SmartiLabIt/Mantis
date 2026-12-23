@@ -1,5 +1,5 @@
 // Mantis - the planned LoRa tools, under Modules -> LoRa, each its own page. The Monitor
-// (lora_monitor_screen), Sniffer, Logger and Messaging (their own screens) are built; these
+// (lora_monitor_screen), Sniffer, Logger, Messaging and Range test (their own screens) are built; these
 // list the rest of the LoRa
 // roadmap (see docs/tools/lora.md) so
 // the menu shows the whole set and each becomes a real tool in turn. Receive-only tools come first, then
@@ -48,19 +48,10 @@ public:
     virtual const char* about() const { return ""; }
 };
 
-// Sniffer (lora_sniffer_screen, order 151), Logger (lora_logger_screen, order 153) and Messaging
-// (lora_messaging_screen, order 154) are real tools now - no placeholders here. The old Scan tool is folded into the Monitor (its SF sweep runs there), so there
+// Sniffer (lora_sniffer_screen, order 151), Logger (lora_logger_screen, order 153), Messaging
+// (lora_messaging_screen, order 154) and Range test (lora_range_screen, order 155) are real tools now - no
+// placeholders here. The old Scan tool is folded into the Monitor (its SF sweep runs there), so there
 // is no separate Scan page.
-
-class LoraRange : public LoraPlanned {
-    const char* title() const override { return "Range test"; }
-    const char* subtitle() const override { return "RSSI/SNR vs distance"; }
-    uint16_t order() const override { return 155; }
-    const char* about() const override {
-        return "Ping and echo between two Mantis units, showing the RSSI and SNR against distance - a "
-               "field range tool. Your own devices only.";
-    }
-};
 
 class LoraMeshtastic : public LoraPlanned {
     const char* title() const override { return "Meshtastic"; }
@@ -96,11 +87,9 @@ class LoraReticulum : public LoraPlanned {
 
 }  // namespace mantis::ui
 
-using mantis::ui::LoraRange;
 using mantis::ui::LoraMeshtastic;
 using mantis::ui::LoraMeshCore;
 using mantis::ui::LoraReticulum;
-MANTIS_SCREEN(LoraRange)
 MANTIS_SCREEN(LoraMeshtastic)
 MANTIS_SCREEN(LoraMeshCore)
 MANTIS_SCREEN(LoraReticulum)

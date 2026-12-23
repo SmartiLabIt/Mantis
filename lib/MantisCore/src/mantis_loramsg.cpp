@@ -103,6 +103,46 @@ bool parseAck(const uint8_t* in, size_t len, uint32_t& src, uint32_t& nonce) {
     return true;
 }
 
+size_t packPing(uint16_t seq, uint8_t* out) {
+    out[0] = static_cast<uint8_t>(seq);
+    out[1] = static_cast<uint8_t>(seq >> 8);
+    return 2;
+}
+
+bool parsePing(const uint8_t* in, size_t len, uint16_t& seq) {
+    if (in == nullptr || len != 2) return false;
+    seq = static_cast<uint16_t>(in[0] | (in[1] << 8));
+    return true;
+}
+
+size_t packPong(const PongInfo& p, uint8_t* out) {
+    put32(out, p.src);
+    put32(out + 4, p.nonce);
+    out[8] = static_cast<uint8_t>(p.seq);
+    out[9] = static_cast<uint8_t>(p.seq >> 8);
+    out[10] = static_cast<uint8_t>(p.rssi);
+    out[11] = static_cast<uint8_t>(p.snr);
+    if (!p.hasPos) return 12;
+    put32(out + 12, static_cast<uint32_t>(p.latE7));
+    put32(out + 16, static_cast<uint32_t>(p.lonE7));
+    return 20;
+}
+
+bool parsePong(const uint8_t* in, size_t len, PongInfo& p) {
+    if (in == nullptr || (len != 12 && len != 20)) return false;
+    p.src = get32(in);
+    p.nonce = get32(in + 4);
+    p.seq = static_cast<uint16_t>(in[8] | (in[9] << 8));
+    p.rssi = static_cast<int8_t>(in[10]);
+    p.snr = static_cast<int8_t>(in[11]);
+    p.hasPos = len == 20;
+    p.latE7 = p.hasPos ? static_cast<int32_t>(get32(in + 12)) : 0;
+    p.lonE7 = p.hasPos ? static_cast<int32_t>(get32(in + 16)) : 0;
+    if (p.hasPos && (p.latE7 < -900000000 || p.latE7 > 900000000 || p.lonE7 < -1800000000 || p.lonE7 > 1800000000))
+        return false;  // not a position
+    return true;
+}
+
 bool Dedup::seen(uint32_t src, uint32_t nonce) {
     for (int i = 0; i < kSize; ++i)
         if (used_[i] && src_[i] == src && nonce_[i] == nonce) return true;

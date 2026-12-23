@@ -29,6 +29,10 @@ uint16_t dutyPermilleFor(uint32_t hz);
 // The radiated power limit of that sub-band, in dBm (ERP); 14 (25 mW) outside the bands below.
 int8_t maxPowerDbmFor(uint32_t hz);
 
+// The shortest spacing for a sender that transmits airMs every period and must stay within `permille`
+// of the time: airMs * 1000 / permille, plus 15 % of margin (so it never meets the limit), at least minMs.
+uint32_t periodForDutyMs(uint32_t airMs, uint16_t permille, uint32_t minMs);
+
 // Airtime spent in a rolling window, in one-minute buckets (so the window is accurate to a minute and
 // errs on the safe side: a packet stays counted until its whole minute has left the window).
 class DutyCycle {

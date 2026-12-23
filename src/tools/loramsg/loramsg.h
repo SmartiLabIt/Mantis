@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mantis_loramsg.h"
+
 namespace mantis::messaging {
 
 constexpr int kMaxMessages = 30;
@@ -80,5 +82,11 @@ uint32_t dutyBudgetMs();
 bool radioUp();                // the C5's receive is answering
 
 const char* stateText(State s);
+
+// The channel's frame encryption, for the other LoRa tools that work on the Messaging channel (the Range
+// test): seal a frame of `type` from this unit, or check and open one (false: not ours, another key, or
+// forged).
+size_t sealFrame(uint8_t type, uint32_t nonce, const uint8_t* plain, size_t plen, uint8_t* out);
+bool unsealFrame(const uint8_t* in, size_t len, ::mantis::loramsg::Header& h, uint8_t* plain, size_t& plen);
 
 }  // namespace mantis::messaging

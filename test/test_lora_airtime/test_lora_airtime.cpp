@@ -82,6 +82,14 @@ void test_duty_cycle_frees_oldest_first() {
     TEST_ASSERT_EQUAL_UINT32(60u * 60000u - 11u * 60000u, wait);
 }
 
+void test_period_for_duty() {
+    // 71 ms at 1 %: 7.1 s, + 15 % = 8.165 s.
+    TEST_ASSERT_EQUAL_UINT32(8165u, periodForDutyMs(71, 10, 3000));
+    // At 10 % it would be 0.8 s: the minimum wins.
+    TEST_ASSERT_EQUAL_UINT32(3000u, periodForDutyMs(71, 100, 3000));
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, periodForDutyMs(71, 0, 3000));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_airtime_sf7_10_bytes);
@@ -93,5 +101,6 @@ int main(int, char**) {
     RUN_TEST(test_duty_cycle_budget_and_wait);
     RUN_TEST(test_duty_cycle_never_fits);
     RUN_TEST(test_duty_cycle_frees_oldest_first);
+    RUN_TEST(test_period_for_duty);
     return UNITY_END();
 }

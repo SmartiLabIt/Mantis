@@ -74,6 +74,12 @@ int8_t maxPowerDbmFor(uint32_t hz) {
     return 14;                                   // 25 mW
 }
 
+uint32_t periodForDutyMs(uint32_t airMs, uint16_t permille, uint32_t minMs) {
+    if (permille == 0) return 0xFFFFFFFFu;
+    const uint64_t p = static_cast<uint64_t>(airMs) * 1000u * 115u / (static_cast<uint64_t>(permille) * 100u);
+    return p < minMs ? minMs : static_cast<uint32_t>(p);
+}
+
 DutyCycle::DutyCycle(uint32_t windowMs, uint16_t permille)
     : bucketMs_(windowMs / kBuckets ? windowMs / kBuckets : 1), permille_(permille), window_(windowMs) {
     for (int i = 0; i < kBuckets; ++i) {

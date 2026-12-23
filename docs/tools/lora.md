@@ -6,16 +6,18 @@ CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
-[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging); the low-level SX126x access is in
+[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging) and [`src/tools/lorarange/`](../../src/tools/lorarange/)
+(Range test); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
 [`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/) and the Messaging frame in
 [`mantis_loramsg`](../../lib/MantisCore/src/), both with host tests.
 
-Four tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Five tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
-move, for a map of where a network is heard; and **Messaging**, short encrypted text between Mantis
-units - the first tool that transmits. More LoRa tools are planned (see [Planned tools](#planned-tools)).
+move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
+the first tool that transmits; and the **Range test**, ping and echo between two units with the signal
+both ways against the distance. More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -94,7 +96,7 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Logger** and **Messaging**, which work, and the planned **Range test**,
+**Sniffer**, the **Logger**, **Messaging** and the **Range test**, which work, and the planned
 **Meshtastic**, **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
 until it is built (see [Planned tools](#planned-tools)).
 
@@ -232,6 +234,47 @@ reply" after the second try. The exchange was tested against a second radio - a 
 and decrypted the Mantis messages and acknowledged them (the Mantis showed "delivered", -55 dBm at a few
 metres), and its own messages appeared in the Mantis chat and were acknowledged in turn.
 
+### Range test
+
+Ping and echo between two Mantis units, to see how far the link goes and how strong it is on the way. Open
+the Range test on both: each answers the pings it hears with a pong that says how it heard them. On the
+unit you carry press **Start**: it sends a ping at regular intervals, and for each one the screen shows
+the outcome and the reply time, how the other unit hears you (**They hear you**: the RSSI and SNR it
+measured on your ping) and how you hear it (**You hear them**: the RSSI and SNR of its pong), the share
+of pings answered and the **distance**, in metres or kilometres:
+
+- **between the units** when both have a GPS fix: the pong carries the answering unit's position
+  (encrypted like the rest; never sent from inside one of its exclusion zones), so the distance is the
+  real one even if you did not start next to it;
+- otherwise **from the start point** - the first fix after Start - which is the distance to the other
+  unit when it stays where you started.
+
+The radio signal alone does not give a usable distance: the same RSSI can mean a few hundred metres
+behind walls or kilometres in the open, and the reply time is dominated by the processing delays (the
+SX1262 has no ranging engine). A bar per ping shows the signal of the reply, red for a ping with no
+answer. The device does not stand by
+while pinging, so the walk can be done with the screen untouched.
+
+- **Channel**: the Messaging one - its frequency, channel name and key; the frames are the Messaging
+  frames, encrypted the same way, so a range test only answers units of your channel.
+- **SF**: chosen on this screen (7-12), and it must be the same on both units: SF7 for a short, fast
+  test, SF12 for the longest range.
+- **Interval**: set by the duty cycle of the band for that SF, with a 15 % margin, at least 3 s - about 8 s
+  at SF7 and 23 s at SF9 on 868.5 MHz (1 %), a tenth of that on 869.4-869.65 MHz (10 %). The C5 still
+  checks every send.
+- **Log**: each ping is a row of `/mantis/lora/range-<date>-<time>.csv` - UTC time, position (left out
+  inside the GPS exclusion zones), distance and its kind (`units` between the two, `start` from the start
+  point), sequence, result (`ok`, `lost`, `no_airtime`, `not_sent`), reply time, RSSI/SNR both ways, SF
+  and frequency - ready for a map.
+
+Console, on the S3: `range` shows the state and the last pings; `range start` / `stop`, `range listen`
+(answer pings only), `range sf <7-12>`.
+
+Tested against a second SX1262 radio (a test peer built on RadioLib): pings from the Mantis answered 3 of
+3, about 425 ms each, -52 dBm / SNR 11 one way and -55 dBm / SNR 10 the other at a few metres; pings from
+the peer answered by the Mantis in turn. The distance between the units is covered by host tests; on the
+air it needs two units with a GPS fix.
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -262,6 +305,7 @@ spoofing other people's nodes are deliberately out of scope.
 7. **Mantis ↔ Mantis messaging** - short text between two Mantis units on a private channel (off-grid),
    a small protocol of our own. **Done** (see [Messaging](#messaging)).
 8. **Range test** - ping/echo between two units showing RSSI/SNR against distance, a field tool.
+   **Done** (see [Range test](#range-test)).
 9. **Test beacon** - send a known test frame periodically on a private channel for the range test.
 
 **Mesh-network interoperability (own nodes only; the largest efforts, built last).** All three are LoRa

@@ -10,6 +10,10 @@
 // frame belongs to the channel (a wrong key fails it). A Text body is name length (1), name, text; an
 // Ack body is the sender id and nonce of the frame it acknowledges. Dedup remembers the last frames
 // seen, by sender and nonce, so a repeat (a retry, or two copies heard) is shown and acknowledged once.
+// The Range test uses the same frame with two more types: a Ping carries a sequence number; the Pong
+// that answers it carries the ping's sender, nonce and sequence, how the ping was heard (RSSI, SNR) and,
+// when the answering unit has a GPS fix (and is not inside one of its exclusion zones), its position, so
+// the pinging unit can tell the distance between the two.
 // Host tests: test/test_loramsg.
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -30,7 +34,7 @@ constexpr size_t kMaxName = 15;    // characters of a sender name
 constexpr size_t kMaxText = 150;   // characters of a message
 constexpr size_t kMaxFrame = kHeaderLen + 1 + kMaxName + kMaxText + kTagLen;  // 187: fits a LoRa packet
 
-enum Type : uint8_t { Text = 1, Ack = 2 };
+enum Type : uint8_t { Text = 1, Ack = 2, Ping = 3, Pong = 4 };
 
 struct Header {
     uint8_t type = 0;
@@ -51,6 +55,23 @@ size_t packText(const char* name, const char* text, uint8_t* out, size_t cap);  
 bool parseText(const uint8_t* in, size_t len, char* name, size_t nameCap, char* text, size_t textCap);
 size_t packAck(uint32_t src, uint32_t nonce, uint8_t* out);  // 8 bytes
 bool parseAck(const uint8_t* in, size_t len, uint32_t& src, uint32_t& nonce);
+
+// Range test bodies.
+struct PongInfo {
+    uint32_t src = 0;    // the ping's sender
+    uint32_t nonce = 0;  // the ping's nonce
+    uint16_t seq = 0;    // the ping's sequence number
+    int8_t rssi = 0;     // how the ping was heard: dBm
+    int8_t snr = 0;      // dB
+    bool hasPos = false; // the answering unit's position follows
+    int32_t latE7 = 0;   // degrees x 10^7
+    int32_t lonE7 = 0;
+};
+size_t packPing(uint16_t seq, uint8_t* out);  // 2 bytes
+bool parsePing(const uint8_t* in, size_t len, uint16_t& seq);
+size_t packPong(const PongInfo& p, uint8_t* out);  // 12 bytes, 20 with the position
+bool parsePong(const uint8_t* in, size_t len, PongInfo& p);
+constexpr size_t kMaxPong = 20;
 
 // The last frames seen (sender, nonce): seen() records a new one and returns false, or returns true for
 // one already there.

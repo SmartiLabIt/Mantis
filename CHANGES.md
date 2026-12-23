@@ -405,3 +405,13 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   back to receiving. New link command and LoraTx answer; the LoRa status carries the airtime used and
   allowed. Console `lora tx` and `lora status` on the C5. Time on air and duty cycle in
   `lib/MantisCore/mantis_lora_airtime`, the Messaging frame in `mantis_loramsg`, both with host tests.
+- LoRa **Range test** (Modules → LoRa → Range test, tool `lorarange`, console `range`): ping and echo
+  between Mantis units, a field tool. Every unit with the screen open answers pings with a pong carrying
+  how it heard them; the unit you carry sends a ping at the spacing the duty cycle allows for the chosen SF
+  (7-12, about 8 s at SF7 and 23 s at SF9 on 868.5 MHz) and shows the outcome, the reply time, the RSSI and
+  SNR both ways, the share answered, the distance in m / km - between the two units when both have a GPS
+  fix (the pong carries the answering unit's position, never from inside one of its exclusion zones),
+  else from the start point - and a bar per ping; each ping is a row of
+  `/mantis/lora/range-<date>-<time>.csv` (position left out inside exclusion zones). Uses
+  the Messaging channel (frequency, name, key) and its frames, with two new types (Ping, Pong; host-tested
+  with the period-for-duty-cycle helper). The device does not stand by while pinging.

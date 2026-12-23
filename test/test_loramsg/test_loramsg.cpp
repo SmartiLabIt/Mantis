@@ -115,6 +115,54 @@ void test_channel_id_differs() {
     TEST_ASSERT_EQUAL_UINT8(channelId("field"), channelId("field"));
 }
 
+void test_ping_pong_round_trip() {
+    uint8_t b[16];
+    TEST_ASSERT_EQUAL_UINT32(2, packPing(513, b));
+    uint16_t seq = 0;
+    TEST_ASSERT_TRUE(parsePing(b, 2, seq));
+    TEST_ASSERT_EQUAL_UINT16(513, seq);
+    TEST_ASSERT_FALSE(parsePing(b, 3, seq));
+    PongInfo p;
+    p.src = 0xCAFEBABEu;
+    p.nonce = 0x01020304u;
+    p.seq = 65535;
+    p.rssi = -118;
+    p.snr = -12;
+    TEST_ASSERT_EQUAL_UINT32(12, packPong(p, b));
+    PongInfo r;
+    TEST_ASSERT_TRUE(parsePong(b, 12, r));
+    TEST_ASSERT_EQUAL_UINT32(p.src, r.src);
+    TEST_ASSERT_EQUAL_UINT32(p.nonce, r.nonce);
+    TEST_ASSERT_EQUAL_UINT16(65535, r.seq);
+    TEST_ASSERT_EQUAL_INT8(-118, r.rssi);
+    TEST_ASSERT_EQUAL_INT8(-12, r.snr);
+    TEST_ASSERT_FALSE(r.hasPos);
+    TEST_ASSERT_FALSE(parsePong(b, 11, r));
+}
+
+void test_pong_with_position() {
+    PongInfo p;
+    p.src = 1;
+    p.nonce = 2;
+    p.seq = 3;
+    p.rssi = -90;
+    p.snr = 5;
+    p.hasPos = true;
+    p.latE7 = 451234567;    // 45.1234567 (an illustrative position)
+    p.lonE7 = -1234567890;  // -123.4567890 (west, negative)
+    uint8_t b[kMaxPong];
+    TEST_ASSERT_EQUAL_UINT32(20, packPong(p, b));
+    PongInfo r;
+    TEST_ASSERT_TRUE(parsePong(b, 20, r));
+    TEST_ASSERT_TRUE(r.hasPos);
+    TEST_ASSERT_EQUAL_INT32(451234567, r.latE7);
+    TEST_ASSERT_EQUAL_INT32(-1234567890, r.lonE7);
+    TEST_ASSERT_EQUAL_INT8(-90, r.rssi);
+    b[15] = 0x7F;  // latitude beyond 90 degrees: not a position
+    TEST_ASSERT_FALSE(parsePong(b, 20, r));
+    TEST_ASSERT_FALSE(parsePong(b, 16, r));
+}
+
 void test_max_frame_fits_a_lora_packet() {
     TEST_ASSERT_TRUE(kMaxFrame <= 251);  // the link carries up to 251 bytes of a LoRa packet
 }
@@ -130,6 +178,8 @@ int main(int, char**) {
     RUN_TEST(test_ack_round_trip);
     RUN_TEST(test_dedup);
     RUN_TEST(test_channel_id_differs);
+    RUN_TEST(test_ping_pong_round_trip);
+    RUN_TEST(test_pong_with_position);
     RUN_TEST(test_max_frame_fits_a_lora_packet);
     return UNITY_END();
 }

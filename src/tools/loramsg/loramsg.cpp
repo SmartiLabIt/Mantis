@@ -465,6 +465,16 @@ bool radioUp() {
            c5::loraStatus().running;
 }
 
+size_t sealFrame(uint8_t type, uint32_t nonce, const uint8_t* plain, size_t plen, uint8_t* out) {
+    loadSettings();
+    return seal(type, nonce, plain, plen, out);
+}
+
+bool unsealFrame(const uint8_t* in, size_t len, ::mantis::loramsg::Header& h, uint8_t* plain, size_t& plen) {
+    loadSettings();
+    return unseal(in, len, h, plain, plen);
+}
+
 const char* stateText(State s) {
     switch (s) {
     case State::Received: return "received";
