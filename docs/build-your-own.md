@@ -37,7 +37,7 @@ are made for them. The same module is sold under many names, so check the chip, 
 | 1 | **nRF24L01+ PA+LNA** | 41 × 15 mm, SMA connector, 2 × 4 header | 2.4 GHz spectrum, MouseJack |
 | 1 | **Ebyte E07-M1101D-SMA** | CC1101, 433 MHz, 2 × 4 header | [sub-GHz](tools/subghz.md) |
 | 1 | **VS1838B** IR receiver | 38 kHz, 3 pins | learning infrared remotes |
-| 1 | **Waveshare Core1262-868M** | SX1262, 868 MHz, 21 × 26 mm — *optional* | LoRa: activity monitor, packet sniffer, GPS logger, messaging, range test, Meshtastic and MeshCore nodes, Reticulum reader and RNode (more tools planned); on the C5 |
+| 1 | **Waveshare Core1262-868M** | SX1262, 868 MHz, 21 × 26 mm — *optional* | LoRa: activity monitor, packet sniffer, network scanner, GPS logger, messaging, range test, Meshtastic and MeshCore nodes, Reticulum reader and RNode (more tools planned); on the C5 |
 
 ### Power
 

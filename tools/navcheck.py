@@ -106,7 +106,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("port")
     ap.add_argument("--busy-screen", default="network", help="screen with a blocking action")
-    ap.add_argument("--busy-tap", nargs=2, type=int, default=[120, 299], metavar=("X", "Y"),
+    # The action button sits just above the joystick legend at the foot of the screen (y 300-320).
+    ap.add_argument("--busy-tap", nargs=2, type=int, default=[120, 272], metavar=("X", "Y"),
                     help="coordinates of the action button on that screen")
     args = ap.parse_args()
 

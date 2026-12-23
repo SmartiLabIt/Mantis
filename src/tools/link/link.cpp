@@ -110,7 +110,7 @@ constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GH
 constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
 constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
-constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync,[8]=preamble,[9]=CR 1-4,[10]=LDRO 0 auto/1 off/2 on: "receive LoRa, stream it"
+constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync,[8]=preamble,[9]=CR 1-4,[10]=LDRO 0 auto/1 off/2 on,[11]=Auto sweep 0 listen/1 CAD hop: "receive LoRa, stream it"
 constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
 constexpr uint8_t kCmdLoraTx = 0x3A;       // Cmd: [1]=dBm (int8), [2..]=payload: "send this LoRa packet"
 constexpr uint8_t kCmdLoraTxHead = 0x3B;   // Cmd: [1..]=the first bytes of a packet longer than one kCmdLoraTx holds (253)
@@ -1036,8 +1036,9 @@ void handleCmd(uint8_t cmd) {
             const uint8_t pre = g_parser.length() >= 9 ? p[8] : 8;  // the preamble (older masters: 8)
             const uint8_t cr = g_parser.length() >= 10 ? p[9] : 1;     // the coding rate (older masters: 4/5)
             const uint8_t ldro = g_parser.length() >= 11 ? p[10] : 0;  // low data rate optimisation (0 = auto)
+            const uint8_t sweep = g_parser.length() >= 12 ? p[11] : 0;  // Auto: listen (0) or the CAD hop (1)
             g_loraTxHeadLen = 0;
-            loratool::start(hz, p[5], p[6], p[7], pre, cr, ldro);  // sf (0=Auto), bw code, sync; takes the shared SPI host
+            loratool::start(hz, p[5], p[6], p[7], pre, cr, ldro, sweep);  // sf (0=Auto), bw code, sync; takes the shared SPI host
         }
     } else if (cmd == kCmdLoraStop) {
         loratool::stop();
@@ -2015,14 +2016,15 @@ void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, 
 const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
 uint32_t subghzStatusMs() { return g_subghzStatusMs; }
 
-void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble, uint8_t cr, uint8_t ldro) {
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble, uint8_t cr, uint8_t ldro,
+               uint8_t sweep) {
     g_loraPktN = 0;
     g_loraPktHead = 0;
     g_loraPktCount = 0;
     g_loraPktFirstLen = 0;
-    const uint8_t p[11] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+    const uint8_t p[12] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
                            static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync, preamble,
-                           cr, ldro};
+                           cr, ldro, sweep};
     sendFrame(link::Cmd, p, sizeof(p));
 }
 void loraStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }

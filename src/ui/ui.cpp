@@ -621,6 +621,9 @@ void showMenu() {
 }
 
 void openScreen(Screen* s) {
+    // From one screen straight to another (a screen opening the tool for what it found, or the console's
+    // `screen`): the one left stops what it runs, as on the way back to the menu.
+    if (g_mode == Mode::Screen && g_screen != nullptr && g_screen != s) g_screen->leave();
     g_screen = s;
     g_focus = 0;  // start the focus ring on the first control
     g_mode = Mode::Screen;

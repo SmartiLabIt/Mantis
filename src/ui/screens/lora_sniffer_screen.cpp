@@ -1,9 +1,10 @@
 // Mantis - screen "Sniffer": capture raw LoRa packets on the SX1262 (on the C5, driven over the link).
 // Locked on one frequency + spreading factor + sync word (set them to the target, or to what the Monitor
-// found), it shows a live list of the recent packets (RSSI, SNR, length, first bytes, green when the CRC
-// checks out) and a thin activity bar; tap a packet to see its full payload; Rec records every packet,
-// full payload, to /mantis/lora/<label>.txt on the SD card (the label names the file so captures stay
-// sorted). Receive only. Second of the LoRa tools (see docs/tools/lora.md) - the "read and record" one.
+// found; the Scanner opens it on what it found there, bandwidth included), it shows a live list of the
+// recent packets (RSSI, SNR, length, first bytes, green when the CRC checks out) and a thin activity bar;
+// tap a packet to see its full payload; Rec records every packet, full payload, to /mantis/lora/<label>.txt
+// on the SD card (the label names the file so captures stay sorted). Receive only. Second of the LoRa tools
+// (see docs/tools/lora.md) - the "read and record" one.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -17,6 +18,7 @@
 
 #include "hal/hal.h"
 #include "tools/link/link.h"  // c5::lora* - the SX1262 is on the C5
+#include "tools/lorascan/lorascan.h"  // the settings the Scanner hands over
 #include "ui/draw.h"
 #include "ui/keyboard.h"
 #include "ui/screen.h"
@@ -37,6 +39,15 @@ constexpr SyncOpt kSyncOpts[] = {{0x12, "0x12 priv"}, {0x34, "0x34 pub"}, {0x2B,
 constexpr int kSyncCount = static_cast<int>(sizeof(kSyncOpts) / sizeof(kSyncOpts[0]));
 
 constexpr uint8_t kBw125 = 0x04;
+
+const char* bwName(uint8_t code) {  // the SX126x bandwidth codes the Scanner hands over
+    switch (code) {
+    case 0x03: return "BW62.5";
+    case 0x05: return "BW250";
+    case 0x06: return "BW500";
+    default: return "BW125";
+    }
+}
 
 // "/mantis/lora/<safe label>.txt" (keeps alnum, dash, underscore; spaces -> underscore).
 void pathForLabel(const char* label, char* out, size_t sz) {
@@ -67,6 +78,15 @@ public:
         detail_ = false;
         naming_ = false;
         message_[0] = '\0';
+        lorascantool::Tune t;
+        if (lorascantool::takeHandOff(t)) {  // opened by the Scanner: its frequency, bandwidth, SF and sync
+            customHz_ = t.freqHz;
+            bw_ = t.bw;
+            for (int i = 0; i < kSfCount; ++i)
+                if (kSfs[i] == t.sf) sfIdx_ = i;
+            for (int i = 0; i < kSyncCount; ++i)
+                if (kSyncOpts[i].sync == t.sync) syncIdx_ = i;
+        }
         start();
     }
 
@@ -112,7 +132,7 @@ public:
         g.drawString("SNIFFER", x, static_cast<int16_t>(a.y + 6));
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
-        snprintf(buf, sizeof(buf), "%.3f MHz", kFreqPresets[freqIdx_] / 1000000.0);
+        snprintf(buf, sizeof(buf), "%.3f MHz", freqHz() / 1000000.0);
         g.drawString(buf, x, static_cast<int16_t>(a.y + 22));
 
         g.setFont(theme::kFontSmall);
@@ -158,7 +178,7 @@ public:
             if (c5::loraRecentCount() > 0)
                 snprintf(buf, sizeof(buf), "Tap a packet to open it");
             else
-                snprintf(buf, sizeof(buf), "SF%u  BW125  sync %s", kSfs[sfIdx_], kSyncOpts[syncIdx_].name);
+                snprintf(buf, sizeof(buf), "SF%u  %s  sync %s", kSfs[sfIdx_], bwName(bw_), kSyncOpts[syncIdx_].name);
             draw::fitted(g, buf, x, y, bw);
         }
         listY_ = static_cast<int16_t>(y + 17);
@@ -204,7 +224,13 @@ public:
         if (naming_) return tapNaming(tx, ty, a);
         if (detail_) { detail_ = false; return true; }  // any tap leaves the detail view
         const Btns bt = btns(a);
-        if (bt.freq.contains(tx, ty)) { freqIdx_ = (freqIdx_ + 1) % kFreqCount; start(); return true; }
+        if (bt.freq.contains(tx, ty)) {  // the presets again, at 125 kHz (a Scanner setting is left)
+            if (customHz_ == 0) freqIdx_ = (freqIdx_ + 1) % kFreqCount;
+            customHz_ = 0;
+            bw_ = kBw125;
+            start();
+            return true;
+        }
         if (bt.sf.contains(tx, ty)) { sfIdx_ = (sfIdx_ + 1) % kSfCount; start(); return true; }
         if (bt.sync.contains(tx, ty)) { syncIdx_ = (syncIdx_ + 1) % kSyncCount; start(); return true; }
         if (bt.rec.contains(tx, ty)) { toggleRec(); return true; }
@@ -244,8 +270,10 @@ public:
     bool subView() const override { return naming_ || detail_; }  // Back returns to the list here
 
 private:
+    uint32_t freqHz() const { return customHz_ ? customHz_ : kFreqPresets[freqIdx_]; }
+
     void start() {
-        c5::loraStart(kFreqPresets[freqIdx_], kSfs[sfIdx_], kBw125, kSyncOpts[syncIdx_].sync);
+        c5::loraStart(freqHz(), kSfs[sfIdx_], bw_, kSyncOpts[syncIdx_].sync);
         lastStartMs_ = millis();
     }
 
@@ -361,6 +389,8 @@ private:
     char message_[40] = "";
     int16_t listY_ = 0;
     int freqIdx_ = 3;  // 869.525 MHz
+    uint32_t customHz_ = 0;  // a frequency from the Scanner (0 = the preset)
+    uint8_t bw_ = kBw125;
     int sfIdx_ = 0;    // SF7
     int syncIdx_ = 0;  // 0x12
 };

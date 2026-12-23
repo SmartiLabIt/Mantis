@@ -483,3 +483,20 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   255-byte LoRa frames both ways (the first bytes of a long frame ahead, in a frame of their own).
 - Console: a tool can take the serial port over (raw input; prompt, echo, output and log silent), and the
   S3's receive buffer is 2 KB, so a burst from the computer is not cut.
+- LoRa **Scanner** (Modules → LoRa → Scanner, tool `lorascan`, console `lorascan`). It visits in turn the
+  frequencies and bandwidths of the known LoRa networks of a region - EU 868, US 915 or EU 433: LoRaWAN,
+  the Meshtastic presets, MeshCore, the Reticulum example, the Mantis channel - and at each hops a
+  channel-activity detection over the SFs (each hit checked by a second one, at a threshold above the
+  Monitor's), then listens at the SF it found with the network's sync word. The list puts the networks
+  named by a decoded packet first, then the SFs where LoRa was seen; a finding that is likely a wider or
+  stronger neighbour's signal (same chirp slope, overlapping or next-door band) is marked as such. A tap
+  opens a pair, and its button opens Meshtastic, MeshCore, Reticulum or Messaging on what was found, or
+  the Sniffer on its frequency, bandwidth, SF and sync word. New `mantis_lora_scan` library with host
+  tests. Tested against an RNode sending at five settings: each named or decoded, the hand-off to the
+  Sniffer and to Reticulum receiving the packets.
+- LoRa on the C5: the Monitor's SF sweep keeps its timing and the low data rate optimisation right at every
+  bandwidth (it assumed 125 kHz); `lora scan` takes a bandwidth and a sync word, `lora hop` runs the
+  Scanner's hop. The Sniffer takes the bandwidth the Scanner hands over.
+- Interface: a screen that opens another (the Scanner opening a tool, the SD card opening the web browser,
+  the console's `screen`) now stops what it ran, as on the way back to the menu. `tools/navcheck.py` taps
+  the action button above the joystick legend.

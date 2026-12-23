@@ -30,8 +30,11 @@ bool present();   // the SX1262 answered on SPI at the last start
 // networks; Meshtastic uses 16). cr: the coding rate, 1-4 = 4/5..4/8. ldro: the low data rate
 // optimisation, 0 = the Semtech rule (on when a symbol lasts 16.38 ms or more), 1 = off, 2 = on - for a
 // network that decides it another way (an RNode turns it on only above 16 ms in whole milliseconds).
+// sweep, with sf 0: 0 = listen at each SF in turn for a preamble (the Monitor), 1 = hop a channel-activity
+// detection over the SFs and listen where it finds LoRa (the Scanner: it also catches a packet already on
+// the air, by its payload).
 void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble = 8, uint8_t cr = 1,
-           uint8_t ldro = 0);
+           uint8_t ldro = 0, uint8_t sweep = 0);
 void stop();
 void poll();
 bool running();

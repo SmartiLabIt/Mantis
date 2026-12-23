@@ -31,7 +31,7 @@ with a **single tool** opens that tool directly too, so System lists System info
 bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
 Defense → Threats. **Modules** gathers the add-on radios and the device settings: GPS, nRF24 (Scan +
 Mousejack), NFC, Infrared, Sub-GHz (Read / Replay, Frequency scan, Saved signals), LoRa (Monitor,
-Sniffer, Logger, Messaging, Range test, Meshtastic, MeshCore, Reticulum), and the Storage (SD card), Battery, Display (with
+Sniffer, Scanner, Logger, Messaging, Range test, Meshtastic, MeshCore, Reticulum), and the Storage (SD card), Battery, Display (with
 touch calibration) and Clock pages. The Ethernet tools
 run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
@@ -130,7 +130,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
     uint16_t order() const override { return 100; }  // position in the menu
     void enter() override { wifiscan::start(); }     // the screen opens
-    void leave() override { wifiscan::stop(); }      // back to the menu
+    void leave() override { wifiscan::stop(); }      // back to the menu, or another screen opens
     void draw(Gfx& g, const Rect& area) override { /* draw the content area */ }
     bool update() override { return /* true to redraw */ false; }
     bool tap(int16_t x, int16_t y, const Rect& area) override { return false; }
