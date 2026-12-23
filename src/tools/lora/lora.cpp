@@ -41,7 +41,7 @@ constexpr int kRing = 64;  // RSSI samples kept for the rolling floor/peak and t
 constexpr uint8_t kScanSfs[] = {7, 8, 9, 10, 11, 12};
 constexpr int kScanNSf = static_cast<int>(sizeof(kScanSfs) / sizeof(kScanSfs[0]));
 
-enum class Mode { Off, Run };
+enum class Mode { Off, Run, Band };  // Band: the Waterfall's sweep of the RSSI over a span
 Mode g_mode = Mode::Off;
 uint32_t g_freqHz = 868300000u;  // a common EU868 channel
 uint8_t g_sf = 7;                // 7-12, or 0 = Auto (sweep)
@@ -107,6 +107,22 @@ bool g_hopConfirm = false;    // a CAD found LoRa: a second one at once must too
 // 40 s of a packet every 2 s). Close to Semtech's table for the SX126x CAD.
 constexpr uint8_t kHopPeak = 15;
 constexpr uint32_t kHopFocusMs = 3000;
+
+// The Waterfall's band sweep (startBand): the radio steps over the bins, reads the RSSI at each after the
+// receiver settles, and keeps the strongest reading per bin; every g_bandRowMs that is a row.
+uint32_t g_bandFirst = 0, g_bandStep = 0;
+int g_bandN = 0, g_bandIdx = 0;
+uint16_t g_bandRowMs = 500;
+uint32_t g_bandRowStart = 0;
+uint16_t g_bandSweeps = 0, g_bandOutSweeps = 0;
+int8_t g_bandMax[kBandMax];  // the row being built
+int8_t g_bandOut[kBandMax];  // the last complete row
+uint32_t g_bandSeq = 0;
+// After each retune the RSSI reads the bottom of the scale until the receiver has its first measure: about
+// 133 periods of the bandwidth on the bench (0.4 ms at 500 kHz, 1.1 ms at 125 kHz, 4.3 ms at 31.25 kHz).
+// Wait most of that, then read until there is one.
+uint32_t g_bandMinWaitUs = 0;
+uint32_t g_bandWaitUs = 0, g_bandSteps = 0;  // the mean wait for the RSSI, for the bench
 
 // transmit (Messaging): one packet at a time, then back to receiving
 uint16_t g_preamble = 8;      // set by start(): 8 for most networks, 16 for Meshtastic
@@ -392,6 +408,41 @@ void pollHop(uint32_t now) {
     }
 }
 
+// ---- the Waterfall's band sweep ----
+
+void pollBand() {
+    const uint32_t t0 = micros();
+    const uint8_t xosc = sx::kStandbyXosc;  // the TCXO stays on between the steps: no 5 ms restart each
+    do {
+        sx::command(sx::kCmdSetStandby, &xosc, 1);
+        sx::setRfFrequency(g_bandFirst + static_cast<uint32_t>(g_bandIdx) * g_bandStep);
+        sx::setRx(0xFFFFFF);
+        const uint32_t tw = micros();
+        delayMicroseconds(g_bandMinWaitUs);
+        int r = sx::rssiInstDbm();
+        while (r <= -127 && micros() - tw < 10000) {  // no measure yet: read again
+            delayMicroseconds(50);
+            r = sx::rssiInstDbm();
+        }
+        g_bandWaitUs += micros() - tw;
+        ++g_bandSteps;
+        if (r > -128 && r < 0 && r > g_bandMax[g_bandIdx]) g_bandMax[g_bandIdx] = static_cast<int8_t>(r);
+        if (++g_bandIdx >= g_bandN) {  // a whole sweep
+            g_bandIdx = 0;
+            ++g_bandSweeps;
+            const uint32_t now = millis();
+            if (now - g_bandRowStart >= g_bandRowMs) {  // a row: the strongest reading per bin since the last
+                memcpy(g_bandOut, g_bandMax, sizeof(g_bandOut));
+                g_bandOutSweeps = g_bandSweeps;
+                ++g_bandSeq;
+                for (int8_t& v : g_bandMax) v = -128;
+                g_bandSweeps = 0;
+                g_bandRowStart = now;
+            }
+        }
+    } while (micros() - t0 < 3000);  // a slice of the sweep per call: the loop keeps turning
+}
+
 // Low data rate optimisation for the fixed SF: the Semtech rule (symbol >= 16.38 ms), or as start() was
 // told - a network that decides it its own way (RNode: symbol > 16 ms in whole milliseconds) must match.
 bool ldroOn() { return g_ldroMode == 0 ? lora::ldroRequired(g_sf, bwHz(g_bw)) : g_ldroMode == 2; }
@@ -528,6 +579,10 @@ void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble, 
 void stop() { stopRadio(); }
 
 void poll() {
+    if (g_mode == Mode::Band) {
+        pollBand();
+        return;
+    }
     if (g_mode != Mode::Run) return;
     if (g_txOnAir) {  // transmitting: nothing else until it ends
         pollTx();
@@ -644,7 +699,43 @@ void poll() {
     }
 }
 
-bool running() { return g_mode == Mode::Run; }
+bool running() { return g_mode != Mode::Off; }
+
+void startBand(uint32_t firstHz, uint32_t stepHz, uint8_t n, uint8_t bw, uint16_t rowMs) {
+    if (n == 0) n = 1;
+    if (n > kBandMax) n = kBandMax;
+    const uint32_t mid = firstHz + stepHz * (n - 1u) / 2u;
+    g_freqHz = firstHz;
+    g_sf = 0;
+    g_bw = bw;
+    setupRf(mid);  // the bus, the TCXO, LoRa, and the image calibration for the span's band
+    resetEnergy();
+    g_txBusy = false;
+    sx::setModulationParamsLora(7, bw, sx::kLoraCr45, 0);  // the receiver's bandwidth: one bin's width
+    sx::setPacketParamsLora(8, 1, 255, 1, 0);
+    sx::setDioIrqParams(0, 0, 0, 0);
+    sx::clearIrqStatus(0xFFFF);
+    sx::setRxen(true);
+    g_rxOn = false;
+    g_bandFirst = firstHz;
+    g_bandStep = stepHz;
+    g_bandN = n;
+    g_bandIdx = 0;
+    g_bandRowMs = rowMs >= 100 ? rowMs : 100;
+    g_bandRowStart = millis();
+    g_bandSweeps = g_bandOutSweeps = 0;
+    g_bandMinWaitUs = 100000000u / bwHz(bw);  // 100 periods of the bandwidth, in us
+    g_bandWaitUs = g_bandSteps = 0;
+    for (int8_t& v : g_bandMax) v = -128;
+    for (int8_t& v : g_bandOut) v = -128;
+    g_mode = Mode::Band;
+}
+bool banding() { return g_mode == Mode::Band; }
+uint32_t bandSeq() { return g_bandSeq; }
+const int8_t* bandRow() { return g_bandOut; }
+uint8_t bandBins() { return static_cast<uint8_t>(g_bandN); }
+uint16_t bandSweeps() { return g_bandOutSweeps; }
+uint32_t bandWaitUs() { return g_bandSteps ? g_bandWaitUs / g_bandSteps : 0; }
 
 TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
     if (g_txBusy) return TxResult::Busy;
@@ -1056,6 +1147,73 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         out.printf("  %d SF(s) with a signal at %.3f MHz\r\n", found, mhz);
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "band")) {
+        // The Waterfall's sweep on the bench: lora band [startMHz] [endMHz] [bins] [secs]. Prints the sweep
+        // rate, the wait for the RSSI after each retune, the floor and the strongest bins.
+        const double a = (argc >= 3) ? strtod(argv[2], nullptr) : 863.0;
+        const double b = (argc >= 4) ? strtod(argv[3], nullptr) : 870.0;
+        int n = (argc >= 5) ? static_cast<int>(strtol(argv[4], nullptr, 10)) : loratool::kBandMax;
+        uint32_t secs = (argc >= 6) ? static_cast<uint32_t>(strtol(argv[5], nullptr, 10)) : 5;
+        if (n < 8) n = 8;
+        if (n > loratool::kBandMax) n = loratool::kBandMax;
+        if (secs > 20) secs = 20;
+        if (b <= a || a < 150.0 || b > 960.0) {
+            out.println("  usage: lora band [startMHz] [endMHz] [bins] [secs]");
+            return;
+        }
+        const uint32_t span = static_cast<uint32_t>((b - a) * 1e6);
+        const uint32_t step = span / static_cast<uint32_t>(n);
+        const uint32_t first = static_cast<uint32_t>(a * 1e6) + step / 2;
+        const uint8_t bw = lorascan::bwCode(step);
+        loratool::startBand(first, step, static_cast<uint8_t>(n), bw, 500);
+        int8_t hold[loratool::kBandMax];
+        for (int8_t& v : hold) v = -128;
+        uint32_t rows = 0, sweeps = 0, seq = loratool::bandSeq(), unset = 0, reads = 0;
+        const uint32_t t0 = millis();
+        while (millis() - t0 < secs * 1000) {
+            loratool::poll();
+            if (loratool::bandSeq() != seq) {
+                seq = loratool::bandSeq();
+                ++rows;
+                sweeps += loratool::bandSweeps();
+                const int8_t* r = loratool::bandRow();
+                for (int i = 0; i < n; ++i) {
+                    ++reads;
+                    if (r[i] <= -127) ++unset;
+                    if (r[i] > hold[i]) hold[i] = r[i];
+                }
+            }
+            delay(1);
+        }
+        const uint32_t waitUs = loratool::bandWaitUs();
+        loratool::stop();
+        int8_t sorted[loratool::kBandMax];
+        memcpy(sorted, hold, static_cast<size_t>(n));
+        for (int i = 1; i < n; ++i)
+            for (int j = i; j > 0 && sorted[j - 1] > sorted[j]; --j) {
+                const int8_t t = sorted[j];
+                sorted[j] = sorted[j - 1];
+                sorted[j - 1] = t;
+            }
+        out.printf("  %.3f-%.3f MHz, %d bins of %lu Hz (BW code 0x%02X): %lu rows, %lu sweeps in %lu s = "
+                   "%lu ms a sweep\r\n",
+                   a, b, n, static_cast<unsigned long>(step), bw, static_cast<unsigned long>(rows),
+                   static_cast<unsigned long>(sweeps), static_cast<unsigned long>(secs),
+                   static_cast<unsigned long>(sweeps ? secs * 1000 / sweeps : 0));
+        out.printf("  the RSSI came %lu us after each retune\r\n", static_cast<unsigned long>(waitUs));
+        out.printf("  max hold: min %d, 25%% %d, median %d, max %d dBm; bins at the bottom of the scale %lu of "
+                   "%lu\r\n",
+                   sorted[0], sorted[n / 4], sorted[n / 2], sorted[n - 1], static_cast<unsigned long>(unset),
+                   static_cast<unsigned long>(reads));
+        for (int k = 0; k < 5; ++k) {  // the strongest bins
+            int best = 0;
+            for (int i = 1; i < n; ++i)
+                if (hold[i] > hold[best]) best = i;
+            out.printf("   %.4f MHz  %d dBm\r\n", (first + static_cast<uint32_t>(best) * step) / 1e6, hold[best]);
+            hold[best] = -128;
+        }
+        return;
+    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "pins")) {
         // Shorts between the MCU-driven / bus pins only (NSS IO27 sits next to RXEN IO28 on the header,
         // and the shared SCK/MOSI run alongside). BUSY/DIO1 are module outputs: check those with a meter.
@@ -1086,7 +1244,7 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
     out.printf("  SX1262 %s; read-back 0x%02X%02X, status 0x%02X, device errors 0x%04X\r\n",
                ok ? "present" : "not responding", rb[0], rb[1], st, errs);
     if (busy != hal::kNoPin) out.printf("  BUSY (IO%d) now reads %s\r\n", busy, digitalRead(busy) ? "HIGH" : "LOW");
-    out.println("  lora [probe | osc | rssi | rx | sniff | scan | hop | pins]");
+    out.println("  lora [probe | osc | rssi | rx | sniff | scan | hop | band | pins]");
 }
 
 class LoraTool : public Tool {
@@ -1102,7 +1260,7 @@ public:
             MLOGI("lora", "LoRa radio is on the C5 (driven over the link)");
         else
             MLOGI("lora", loratool::detected() ? "SX1262 present (LoRa ready)" : "no SX1262 on SPI (check wiring)");
-        commands.add({"lora", "[probe | osc | rssi | rx | sniff | scan | hop | tx | status | pins]",
+        commands.add({"lora", "[probe | osc | rssi | rx | sniff | scan | hop | band | tx | status | pins]",
                       "LoRa SX1262: probe, receive (energy+packets), sniff, scan SFs, send a test packet",
                       cmdLora, this});
     }

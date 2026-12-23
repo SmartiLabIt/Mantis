@@ -65,9 +65,6 @@ uint8_t g_seen = 0, g_dec = 0;
 int8_t g_rssi[kSfN];
 int8_t g_peak = 0;
 
-Tune g_tune;
-bool g_tunePending = false;
-
 void build() {
     g_n = ls::targetsOf(g_plan, B().targets, ls::kMaxTargets);
     for (int i = 0; i < ls::kMaxTargets; ++i) B().results[i] = Result{};
@@ -338,18 +335,6 @@ void describe(int i, const Finding& f, char* out, size_t n) {
 }
 
 uint32_t changes() { return g_changes; }
-
-void handOff(const Tune& t) {
-    g_tune = t;
-    g_tunePending = true;
-}
-
-bool takeHandOff(Tune& t) {
-    if (!g_tunePending) return false;
-    g_tunePending = false;
-    t = g_tune;
-    return true;
-}
 
 }  // namespace lorascantool
 

@@ -24,6 +24,7 @@
 #include "tools/meshtastic/meshtastic.h"
 #include "tools/reticulum/reticulum.h"
 #include "ui/draw.h"
+#include "ui/lora_tune.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
 #include "ui/ui.h"  // openScreenTitled - open the tool of a network found
@@ -450,7 +451,7 @@ private:
             openScreenTitled("Messaging");
             return;
         }
-        lst::Tune tn;
+        loratune::Tune tn;
         tn.freqHz = t.freqHz;
         tn.bw = ls::bwCode(t.bwHz);
         tn.sync = f.decoded ? f.sync : (t.nSync ? t.sync[0] : 0x12);
@@ -465,7 +466,7 @@ private:
                     break;
                 }
         }
-        lst::handOff(tn);
+        loratune::handOff(tn);
         openScreenTitled("Sniffer");
     }
 

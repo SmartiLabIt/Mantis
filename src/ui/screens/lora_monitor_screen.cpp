@@ -4,7 +4,8 @@
 // factors to show where a signal is present (SF 7-12, marked decoded / signal / none) so you can find an
 // unknown transmission's SF without its network code. Receive only, no save - this is the "look around"
 // tool; once you have the frequency and SF, open the Sniffer to read and record the packets. The
-// frequency is selectable (EU 868, US 915, 433...). First of the LoRa tools (see docs/tools/lora.md).
+// frequency is selectable (EU 868, US 915, 433...), and the Waterfall opens it on the frequency of a
+// signal it shows. First of the LoRa tools (see docs/tools/lora.md).
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -17,6 +18,7 @@
 #include "hal/hal.h"
 #include "tools/link/link.h"  // c5::lora* - the SX1262 is on the C5
 #include "ui/draw.h"
+#include "ui/lora_tune.h"  // the frequency the Waterfall hands over
 #include "ui/screen.h"
 #include "ui/theme.h"
 
@@ -46,6 +48,8 @@ public:
         histN_ = 0;
         histHead_ = 0;
         shownMs_ = 0;
+        loratune::Tune t;
+        if (loratune::take(t)) customHz_ = t.freqHz;  // opened by the Waterfall: its frequency
         start();
         lastStartMs_ = millis();
     }
@@ -92,7 +96,7 @@ public:
         g.drawString("FREQUENCY", x, static_cast<int16_t>(a.y + 6));
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kAccent);
-        const uint32_t fhz = haveData ? s.freqHz : kFreqPresets[freqIdx_];
+        const uint32_t fhz = haveData ? s.freqHz : freqHz();
         snprintf(buf, sizeof(buf), "%.3f MHz", fhz / 1000000.0);
         g.drawString(buf, x, static_cast<int16_t>(a.y + 22));
 
@@ -214,10 +218,12 @@ public:
     }
 
 private:
-    void start() { c5::loraStart(kFreqPresets[freqIdx_], 0 /*Auto: sweep the SFs*/, kBw125, kSyncScan); }
+    uint32_t freqHz() const { return customHz_ ? customHz_ : kFreqPresets[freqIdx_]; }
+    void start() { c5::loraStart(freqHz(), 0 /*Auto: sweep the SFs*/, kBw125, kSyncScan); }
 
-    void cycleFreq() {
-        freqIdx_ = (freqIdx_ + 1) % kFreqCount;
+    void cycleFreq() {  // from a frequency the Waterfall handed over, the first press returns to the presets
+        if (customHz_ == 0) freqIdx_ = (freqIdx_ + 1) % kFreqCount;
+        customHz_ = 0;
         histN_ = 0;
         histHead_ = 0;
         start();
@@ -237,6 +243,7 @@ private:
     uint32_t shownMs_ = 0;
     uint32_t lastStartMs_ = 0;
     int freqIdx_ = 1;  // start on 868.3 MHz
+    uint32_t customHz_ = 0;  // a frequency from the Waterfall (0 = the preset)
 };
 
 }  // namespace

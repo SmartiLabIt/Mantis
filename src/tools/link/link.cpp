@@ -114,6 +114,7 @@ constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=A
 constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
 constexpr uint8_t kCmdLoraTx = 0x3A;       // Cmd: [1]=dBm (int8), [2..]=payload: "send this LoRa packet"
 constexpr uint8_t kCmdLoraTxHead = 0x3B;   // Cmd: [1..]=the first bytes of a packet longer than one kCmdLoraTx holds (253)
+constexpr uint8_t kCmdLoraBand = 0x3C;     // Cmd: [1..4]=first bin Hz LE,[5..8]=step Hz LE,[9]=bins,[10]=BW code,[11,12]=row ms LE: "sweep the band"
 
 // A LoRa frame can be 255 bytes; one link frame holds 255 bytes of payload in all, so a long packet goes
 // in two: its first bytes ahead (LoraPktHead / kCmdLoraTxHead), the rest in the usual frame.
@@ -152,6 +153,9 @@ int g_loraPktN = 0, g_loraPktHead = 0; // ring fill / next write slot
 uint32_t g_loraPktCount = 0;           // total captured packets received (master side)
 uint32_t g_loraPktMs = 0;              // when the last one arrived (0 = never)
 c5::LoraPacketSink g_loraSink = nullptr;  // master: gets every packet with its whole payload (the Logger)
+c5::LoraBandSink g_bandSink = nullptr;     // master: gets every row of the band sweep (the Waterfall)
+uint32_t g_loraBandSeq = 0;                // master: rows received
+uint32_t g_lastBandSeq = 0;                // slave: the band row last streamed
 uint32_t g_lastPktSeq = 0;             // slave: the packet sequence last streamed
 uint32_t g_lastTxSeq = 0;              // slave: the transmit sequence last answered
 uint8_t g_loraTxHead[4];               // slave: the first bytes of a long packet to send (kCmdLoraTxHead)
@@ -698,6 +702,18 @@ void streamLoraTx(uint8_t result) {
     sendFrame(link::LoraTx, p, sizeof(p));
 }
 
+// Stream the last row of the band sweep: n(1) sweeps(1) then each bin as -dBm (0 = no reading).
+void streamLoraBand() {
+    const uint8_t n = loratool::bandBins();
+    const int8_t* r = loratool::bandRow();
+    uint8_t p[2 + loratool::kBandMax];
+    p[0] = n;
+    const uint16_t sw = loratool::bandSweeps();
+    p[1] = static_cast<uint8_t>(sw > 255 ? 255 : sw);
+    for (uint8_t i = 0; i < n; ++i) p[2 + i] = (r[i] < 0 && r[i] > -128) ? static_cast<uint8_t>(-r[i]) : 0;
+    sendFrame(link::LoraBand, p, static_cast<uint8_t>(2 + n));
+}
+
 // Stream one captured LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]. A packet
 // longer than one frame holds sends its first bytes ahead in a LoraPktHead.
 void streamLoraPkt() {
@@ -1040,6 +1056,16 @@ void handleCmd(uint8_t cmd) {
             g_loraTxHeadLen = 0;
             loratool::start(hz, p[5], p[6], p[7], pre, cr, ldro, sweep);  // sf (0=Auto), bw code, sync; takes the shared SPI host
         }
+    } else if (cmd == kCmdLoraBand) {
+        const uint8_t* p = g_parser.payload();
+        if (g_parser.length() >= 13) {
+            const uint32_t first = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8) |
+                                   (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
+            const uint32_t step = static_cast<uint32_t>(p[5]) | (static_cast<uint32_t>(p[6]) << 8) |
+                                  (static_cast<uint32_t>(p[7]) << 16) | (static_cast<uint32_t>(p[8]) << 24);
+            g_lastBandSeq = loratool::bandSeq();
+            loratool::startBand(first, step, p[9], p[10], static_cast<uint16_t>(p[11] | (p[12] << 8)));
+        }
     } else if (cmd == kCmdLoraStop) {
         loratool::stop();
     } else if (cmd == kCmdLoraTxHead) {  // the first bytes of a long packet: the kCmdLoraTx that follows has the rest
@@ -1166,6 +1192,10 @@ void linkPoll() {
             g_lastTxSeq = loratool::txSeq();
             streamLoraTx(static_cast<uint8_t>(loratool::txResult()));
         }
+        if (loratool::banding() && loratool::bandSeq() != g_lastBandSeq) {  // a new row of the band sweep
+            g_lastBandSeq = loratool::bandSeq();
+            streamLoraBand();
+        }
         if (loratool::running() && loratool::pktSeq() != g_lastPktSeq) {  // a new captured packet (fixed SF)
             g_lastPktSeq = loratool::pktSeq();
             streamLoraPkt();
@@ -1259,6 +1289,15 @@ void linkPoll() {
                     g_loraTx.waitMs = static_cast<uint32_t>(p[3]) | (static_cast<uint32_t>(p[4]) << 8) |
                                       (static_cast<uint32_t>(p[5]) << 16) | (static_cast<uint32_t>(p[6]) << 24);
                     ++g_loraTxSeq;
+                }
+            } else if (t == link::LoraBand && l.master) {  // a row of the Waterfall's band sweep
+                const uint8_t* p = g_parser.payload();
+                const uint8_t n = g_parser.length() >= 2 ? p[0] : 0;
+                if (n > 0 && g_parser.length() >= 2 + n) {
+                    int8_t dbm[255];
+                    for (uint8_t i = 0; i < n; ++i) dbm[i] = p[2 + i] ? static_cast<int8_t>(-p[2 + i]) : -128;
+                    ++g_loraBandSeq;
+                    if (g_bandSink != nullptr) g_bandSink(dbm, n, p[1]);
                 }
             } else if (t == link::LoraPktHead && l.master) {  // the first bytes of a long packet: LoraPkt follows
                 const uint8_t n = g_parser.length();
@@ -2033,6 +2072,20 @@ uint32_t loraStatusMs() { return g_loraStatusMs; }
 
 bool loraLogStart(const char* path) { return openLoraCaptureFile(path); }
 void setLoraPacketSink(LoraPacketSink sink) { g_loraSink = sink; }
+void loraBandStart(uint32_t firstHz, uint32_t stepHz, uint8_t n, uint8_t bw, uint16_t rowMs) {
+    g_loraPktN = 0;
+    g_loraPktHead = 0;
+    g_loraPktCount = 0;
+    const uint8_t p[13] = {kCmdLoraBand,
+                           static_cast<uint8_t>(firstHz), static_cast<uint8_t>(firstHz >> 8),
+                           static_cast<uint8_t>(firstHz >> 16), static_cast<uint8_t>(firstHz >> 24),
+                           static_cast<uint8_t>(stepHz), static_cast<uint8_t>(stepHz >> 8),
+                           static_cast<uint8_t>(stepHz >> 16), static_cast<uint8_t>(stepHz >> 24),
+                           n, bw, static_cast<uint8_t>(rowMs), static_cast<uint8_t>(rowMs >> 8)};
+    sendFrame(link::Cmd, p, sizeof(p));
+}
+void setLoraBandSink(LoraBandSink sink) { g_bandSink = sink; }
+uint32_t loraBandSeq() { return g_loraBandSeq; }
 void loraTx(const uint8_t* data, uint8_t len, int8_t dbm) {
     const uint8_t head = len > kLoraTxRoom ? static_cast<uint8_t>(len - kLoraTxRoom) : 0;
     uint8_t p[2 + kLoraTxRoom];

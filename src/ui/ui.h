@@ -24,8 +24,9 @@ void loop();
 bool navByButtons();
 
 // Opens the registered tool screen with this exact title (for a cross-link from another screen's
-// button, e.g. the SD card screen's "Web share"). False if no screen has that title.
-bool openScreenTitled(const char* title);
+// button, e.g. the SD card screen's "Web share"); with a section, only a screen of that section (two
+// screens are called "Monitor": Wi-Fi's and LoRa's). False if no screen matches.
+bool openScreenTitled(const char* title, const char* section = nullptr);
 
 // Stand-by: the single place that puts the whole device to sleep - GPS to backup, the C5 to deep
 // sleep over the link, the display and backlight off - then light-sleeps the S3, which resumes in

@@ -220,6 +220,13 @@ const LoraPktInfo& loraRecent(int i);     // i = 0 is the newest
 // at a time, called on the main loop as the packet is read; nullptr removes it.
 using LoraPacketSink = void (*)(const LoraPktInfo& pkt, const uint8_t* payload, uint8_t len);
 void setLoraPacketSink(LoraPacketSink sink);
+// The Waterfall's band sweep on the C5: n bins (up to 224) from firstHz, stepHz apart, the receiver at the
+// SX126x bandwidth code bw; every rowMs a row - the strongest reading per bin, dBm (-128 = none) - goes to
+// the sink with the number of sweeps it took. loraStop() ends it; loraStatus() keeps coming meanwhile.
+void loraBandStart(uint32_t firstHz, uint32_t stepHz, uint8_t n, uint8_t bw, uint16_t rowMs);
+using LoraBandSink = void (*)(const int8_t* dbm, uint8_t n, uint8_t sweeps);
+void setLoraBandSink(LoraBandSink sink);
+uint32_t loraBandSeq();  // rows received
 
 // Send one LoRa packet from the C5 (own devices only), for the Messaging tool. The receive must be running
 // on a fixed SF: the packet goes out on its frequency, SF, bandwidth and sync word, at dbm (the C5 caps it

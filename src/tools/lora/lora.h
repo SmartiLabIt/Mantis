@@ -39,6 +39,19 @@ void stop();
 void poll();
 bool running();
 
+// The Waterfall's band sweep: step over n bins (up to kBandMax) from firstHz, stepHz apart, the receiver at
+// the SX126x bandwidth code bw, reading the RSSI at each; every rowMs the strongest reading per bin over the
+// sweeps of that time is a row: bandSeq() counts them, bandRow() is the last (dBm, -128 = no reading),
+// bandSweeps() how many sweeps it took. stop() ends it like the receive.
+constexpr int kBandMax = 224;
+void startBand(uint32_t firstHz, uint32_t stepHz, uint8_t n, uint8_t bw, uint16_t rowMs);
+bool banding();
+uint32_t bandSeq();
+const int8_t* bandRow();
+uint8_t bandBins();
+uint16_t bandSweeps();
+uint32_t bandWaitUs();  // the mean wait for the RSSI after a retune since startBand(), us
+
 uint32_t freqHz();   // the frequency being received
 uint8_t sf();        // the spreading factor, 7-12, or 0 = Auto (sweeping)
 uint8_t bw();        // the SX126x LoRa bandwidth code

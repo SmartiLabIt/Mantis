@@ -1113,10 +1113,10 @@ void standby() {
 
 bool navByButtons() { return hal::has(hal::CapButtons) || g_simButtons; }
 
-bool openScreenTitled(const char* title) {
+bool openScreenTitled(const char* title, const char* section) {
     for (int i = 0; i < screens::count(); ++i) {
         Screen* s = screens::at(i);
-        if (strcmp(s->title(), title) == 0) {
+        if (strcmp(s->title(), title) == 0 && (section == nullptr || strcmp(s->section(), section) == 0)) {
             openScreen(s);
             return true;
         }

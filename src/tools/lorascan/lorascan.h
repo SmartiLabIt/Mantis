@@ -82,14 +82,4 @@ void knownName(const lorascan::Known& k, char* out, size_t n);  // "Meshtastic L
 
 uint32_t changes();
 
-// The Scanner hands a finding to the Sniffer: the settings it opens with, once.
-struct Tune {
-    uint32_t freqHz = 0;
-    uint8_t bw = 0x04;  // SX126x bandwidth code
-    uint8_t sf = 7;
-    uint8_t sync = 0x12;
-};
-void handOff(const Tune& t);
-bool takeHandOff(Tune& t);
-
 }  // namespace mantis::lorascantool

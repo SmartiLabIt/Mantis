@@ -47,6 +47,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `lora` · Monitor | Modules → LoRa | SX1262 LoRa (SPI) | `lora` | [lora.md](lora.md#monitor) |
 | `lora` · Sniffer | Modules → LoRa | SX1262 LoRa (SPI) + SD card | `lora` | [lora.md](lora.md#sniffer) |
 | `lorascan` · Scanner | Modules → LoRa | SX1262 LoRa (SPI) | `lorascan` | [lora.md](lora.md#scanner) |
+| `loraband` · Waterfall | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (recording) | `loraband` | [lora.md](lora.md#waterfall) |
 | `loralog` · Logger | Modules → LoRa | SX1262 LoRa (SPI) + SD card, GPS optional | — | [lora.md](lora.md#logger) |
 | `loramsg` · Messaging | Modules → LoRa | SX1262 LoRa (SPI); SD card optional (chat log) | `msg` | [lora.md](lora.md#messaging) |
 | `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |

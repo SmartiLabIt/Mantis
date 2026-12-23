@@ -64,7 +64,7 @@ public:
     const char* section() const override { return "LoRa"; }
     const char* icon() const override { return "ap"; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
-    uint16_t order() const override { return 158; }
+    uint16_t order() const override { return 159; }
 
     void enter() override {
         sub_ = rtt::rnode().active ? Sub::RNode : Sub::None;

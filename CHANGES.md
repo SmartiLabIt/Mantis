@@ -500,3 +500,15 @@ First steps: the core of the firmware, the display, the clock and battery, the f
 - Interface: a screen that opens another (the Scanner opening a tool, the SD card opening the web browser,
   the console's `screen`) now stops what it ran, as on the way back to the menu. `tools/navcheck.py` taps
   the action button above the joystick legend.
+- LoRa **Waterfall** (Modules → LoRa → Waterfall, tool `loraband`, console `loraband`). The C5 steps the
+  SX1262 over 112 bins of a region's band (863-870, 902-928 or 433.05-434.79 MHz) reading the RSSI, and
+  sends a row a second, the strongest reading per bin. The screen draws the spectrum (the last row and
+  the max hold) over a waterfall coloured by how far each reading is over the noise floor; a tap sets a
+  marker, Zoom narrows the span around it (down to 437.5 kHz), Rec records the rows to a CSV in
+  `/mantis/lora`, Mon opens the Monitor on that frequency. After a retune the SX1262 gives its first RSSI
+  after about 133 periods of the receiver's bandwidth (measured: 0.4 ms at 500 kHz to 4.3 ms at
+  31.25 kHz), so the receiver is never under 31.25 kHz. New `mantis_lora_band` library with host tests;
+  `lora band` runs the sweep on the C5's console.
+- The Monitor opens on a frequency the Waterfall hands over; the hand-off between LoRa screens is one
+  shared module. A screen can be opened by title within a section (two are called "Monitor"). The LoRa
+  tools that transmit move one place down the menu, after the Waterfall.

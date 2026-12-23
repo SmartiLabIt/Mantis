@@ -6,6 +6,7 @@ CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
 [`src/tools/lorascan/`](../../src/tools/lorascan/) (the Scanner),
+[`src/tools/loraband/`](../../src/tools/loraband/) (the Waterfall),
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
 [`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
 (Range test), [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic),
@@ -13,19 +14,22 @@ data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the 
 [`src/tools/reticulum/`](../../src/tools/reticulum/) (Reticulum); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
 [`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/), the Scanner's plans and the known
-networks in [`mantis_lora_scan`](../../lib/MantisCore/src/), the Messaging frame in
+networks in [`mantis_lora_scan`](../../lib/MantisCore/src/), the Waterfall's grid, zoom and floor in
+[`mantis_lora_band`](../../lib/MantisCore/src/), the Messaging frame in
 [`mantis_loramsg`](../../lib/MantisCore/src/), the Meshtastic and MeshCore packets (reading and, for
 Meshtastic, building them) in [`mantis_meshtastic`](../../lib/MantisCore/src/) and
 [`mantis_meshcore`](../../lib/MantisCore/src/), and the RNode protocol and the Reticulum packets in
 [`mantis_reticulum`](../../lib/MantisCore/src/), all with host tests. The chat screens share one look,
 [`src/ui/chat`](../../src/ui/chat.h).
 
-Nine tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Ten tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Scanner**, to find which LoRa networks are on the air - it visits
-the frequencies of the known networks of a region in turn and tells which one it heard; the **Logger**,
-to record the activity with the GPS position as you move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
-the first tool that transmits; the **Range test**, ping and echo between two units with the signal
+the frequencies of the known networks of a region in turn and tells which one it heard; the
+**Waterfall**, the activity across the whole band over time, to see where something transmits, known or
+not; the **Logger**, to record the activity with the GPS position as you move, for a map of where a
+network is heard; **Messaging**, short encrypted text between Mantis units - the first tool that
+transmits; the **Range test**, ping and echo between two units with the signal
 both ways against the distance; **Meshtastic** and **MeshCore**, a node of each mesh on the device -
 their nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic;
 **Reticulum**, the destinations announced on a Reticulum network and its traffic, and an **RNode** - the
@@ -63,6 +67,8 @@ factor** (SF) and **sync word**, not only its frequency. The screens split that 
   mark clears after about 4 seconds with nothing heard at that SF.
 - **CAD hop** (Scanner). A channel-activity detection at each SF in turn, checked by a second one, then
   a listen at the SF it found; see [Scanner](#scanner).
+- **Band sweep** (Waterfall). The receiver steps over the bins of a span reading the RSSI, energy only;
+  see [Waterfall](#waterfall).
 - **Fixed SF** (Sniffer). The receiver stays on one SF and one sync word and captures every packet:
   RSSI, SNR, length, payload and whether the CRC checks out.
 
@@ -85,6 +91,7 @@ the plain `lora` on the C5's own console.
 | `lora rx [MHz] [SF]` | Runs the receive mode for about 5 seconds at a frequency and SF (default 868.3 MHz, SF7) and prints the energy figures and the packets counted |
 | `lora scan [MHz] [secs] [BW] [sync]` | Runs the Monitor's SF sweep (default 868.3 MHz, 20 s, at most 40, 125 kHz, sync 0x12, given in hex) and lists, per SF, the preambles heard, those confirmed by a CAD, the headers and the packets decoded with the sync word |
 | `lora hop [MHz] [secs] [BW] [sync]` | The same with the Scanner's CAD hop: the CAD column counts the detections (each checked by a second CAD), the others what the listen after them heard |
+| `lora band [startMHz] [endMHz] [bins] [secs]` | Runs the Waterfall's sweep (default 863-870 MHz, 224 bins, 5 s, at most 20) and prints the time a sweep takes, the wait for the RSSI after each retune, the spread of the readings and the five strongest bins |
 | `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF 5-12, BW 62.5 / 125 / 250 / 500 kHz, sync 0x12) for up to 20 s and prints each one - the bench form of the Sniffer, and the way to try another bandwidth |
 | `lora tx <MHz> <SF> <text...>` | Sends one test packet (BW 125 kHz, sync 0x12, 14 dBm) if the duty cycle allows it, and reports the result, the airtime and the airtime used in the last hour - your own devices only |
 | `lora status` | What the radio is doing: receiving or stopped, frequency, SF, RSSI, packets, the last send and the airtime used |
@@ -114,8 +121,8 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Scanner**, the **Logger**, **Messaging**, the **Range test**, **Meshtastic**,
-**MeshCore** and **Reticulum**.
+**Sniffer**, the **Scanner**, the **Waterfall**, the **Logger**, **Messaging**, the **Range test**,
+**Meshtastic**, **MeshCore** and **Reticulum**.
 
 ### Monitor
 
@@ -131,7 +138,8 @@ bar (-130 to -30 dBm), the floor / peak / busy line, a recent-activity sparkline
 
 The **Freq** button (or the joystick OK) cycles the frequency through 868.1, 868.3, 868.5, 869.525 (a
 common Meshtastic default), 915 and 433 MHz, starting on 868.3 - so it is not tied to one region. The
-Monitor saves nothing and runs while the screen is open.
+[Waterfall](#waterfall) opens it on the frequency of a signal it shows; the first press of Freq then
+returns to these. The Monitor saves nothing and runs while the screen is open.
 
 ### Sniffer
 
@@ -225,9 +233,9 @@ Console, on the S3: `lorascan` shows the plan, the round, the pair listened to a
 / `stop`, `lorascan plan [eu868 | us915 | eu433]`, `lorascan clear`. On the C5, `lora hop` runs the hop on
 one frequency.
 
-Not done: frequencies outside the plans (an energy sweep of the band is the planned
-[waterfall](#planned-tools)); naming a LoRaWAN or a Meshtastic network on the air was not tried (the
-transmitter used sends only sync 0x12): host tests cover their frequencies and identification.
+Not done: frequencies outside the plans (the [Waterfall](#waterfall) shows the whole band); naming a
+LoRaWAN or a Meshtastic network on the air was not tried (the transmitter used sends only sync 0x12): host
+tests cover their frequencies and identification.
 
 Tested with the official RNode firmware 1.86 on a Heltec WiFi LoRa 32 V3 a metre away, at low power,
 sending a 36-byte packet every 2 seconds through Reticulum (sync 0x12), one setting at a time:
@@ -243,6 +251,63 @@ sending a 36-byte packet every 2 seconds through Reticulum (sync 0x12), one sett
 With nothing sent, three rounds lit one pair (867.5 MHz, at SF8 to SF11) at the Monitor's CAD threshold;
 at the Scanner's, none, in 40 seconds on that frequency alone. Host tests cover the plans (the Meshtastic
 LongFast frequencies 869.525, 906.875 and 433.875 MHz), the identification and the timings.
+
+### Waterfall
+
+Where on the band does something transmit, and how often? The Waterfall steps the radio across a span
+reading the RSSI - energy, any modulation, any network, known or not - and draws a row a second.
+
+**The sweep.** The span is split in 112 bins. At each, the C5 retunes, waits for the receiver's first
+RSSI measure and reads it; after each retune the RSSI reads the bottom of the scale until then, about 133
+periods of the receiver's bandwidth (0.4 ms at 500 kHz, 1.1 ms at 125 kHz, 4.3 ms at 31.25 kHz, measured
+on the bench). The receiver's bandwidth is the bin's width, never under 31.25 kHz, so that a sweep stays
+short. Every second the C5 sends a row: the strongest reading of each bin over the sweeps of that second.
+
+| Band button | Span | Bins | Receiver | A sweep |
+|-------------|------|------|----------|---------|
+| **868** | 863-870 MHz | 62.5 kHz | 62.5 kHz | about 0.3 s |
+| **915** | 902-928 MHz | 232 kHz | 250 kHz | about 0.1 s |
+| **433** | 433.05-434.79 MHz | 15.5 kHz | 31.25 kHz | about 0.5 s |
+
+A sweep reads each bin a few hundred milliseconds apart, so a long packet always shows and a short one
+(an SF7 packet lasts tens of milliseconds) shows in some rows, not every one. The module is matched for
+868 MHz: at 433 MHz it hears poorly.
+
+**The screen.** At the top, the spectrum: the last row as green bars and, per bin, the strongest reading
+since the start as an orange dot, from 5 dB under the noise floor to 55 dB over it. Under it the
+frequencies, then the waterfall: a row a second, newest at the top (about the last two minutes), each bin
+coloured by how far it is over the floor - dark within 3 dB, then blue, cyan, yellow and red at 40 dB
+over and more. The header shows the region (or the zoom) and the noise floor, the smoothed quarter-point
+of the readings.
+
+- A tap on the spectrum or the waterfall sets a **marker** on that bin (a dotted line); the header then
+  shows its frequency, its last and strongest reading, and in how many rows it was 10 dB or more over the
+  floor. A tap on it again removes it.
+- **868** / **915** / **433** changes the region, kept on the device; zoomed in, the button is **Full**
+  and returns to the whole band.
+- **Zoom** shows a quarter of the width around the marker, or else around the strongest signal so far:
+  868 MHz goes to 1.75 MHz with 15.6 kHz bins, then to 437.5 kHz (the receiver stays at 31.25 kHz, so the
+  shape of a signal shows finer, not narrower).
+- **Rec** records every row to `/mantis/lora/band-<date>-<time>.csv`: the time (UTC from the GPS or the
+  clock), the milliseconds since the sweep started, the sweeps in the row, then the reading of each bin in
+  dBm, under a header with each bin's centre in MHz. **Stop** saves it; changing the span or leaving the
+  screen does too. While it records the device does not stand by.
+- **Mon** opens the [Monitor](#monitor) on the marker's frequency (or the strongest signal's), to find its
+  spreading factor.
+
+A change of span or zoom starts the rows again. Console, on the S3: `loraband` shows the span, the bins,
+the noise floor and the signals of the strongest readings (frequency, level, width in bins, rows busy);
+`loraband start` / `stop`, `loraband plan [eu868 | us915 | eu433]`, `loraband zoom <MHz>`, `loraband
+full`, `loraband rec` / `stop rec`, `loraband clear`. On the C5, `lora band` runs a sweep on the bench.
+
+Tested on the bench, at 863-870 MHz: noise floor about -117 dBm with the receiver at 62.5 kHz (about -110
+dBm at 250 kHz, -125 dBm at 31.25 kHz: the narrower the receiver, the lower the floor). A Reticulum RNode a metre away sending a
+packet every 2 seconds at 869.525 MHz, 125 kHz, SF10 showed as a column at 869.53 MHz, 5 bins wide, busy
+in half the rows, -76 dBm at its strongest; zoomed, its 125 kHz width showed; **Mon** opened the Monitor
+on 869.539 MHz; a recording of 14 rows had 112 readings each. On this unit a steady, narrow line shows
+at 864.000 MHz, about -112 dBm, in every row: 864 MHz is a multiple of the radio's 32 MHz reference and of
+the C5's 48 MHz crystal, so it is most likely the device's own. Host tests cover the spans, the grid, the
+zoom, the floor, the peaks and the colours.
 
 ### Logger
 
@@ -694,7 +759,7 @@ deliberately out of scope.
    region (EU 868, US 915, EU 433: LoRaWAN, Meshtastic, MeshCore, Reticulum, Mantis) in turn, find which
    carry LoRa and at which SF, and tell the network. **Done** (see [Scanner](#scanner)).
 5. **Coarse band waterfall** - step the frequency across 863-870 MHz reading RSSI, for a band-activity
-   graph.
+   graph. **Done** (see [Waterfall](#waterfall)), with US 915, EU 433, a zoom and a recording.
 6. **Logger** - log the activity and, on a fixed SF, every packet with the GPS position to a CSV on the
    SD card, the wardriving model applied to 868. **Done.**
 

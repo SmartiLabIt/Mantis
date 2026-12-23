@@ -74,6 +74,8 @@ enum Type : uint8_t {
     LoraTx = 0x62,         // slave -> master, the end of a LoRa send: result(1) airMs(2) waitMs(4), all LE
     LoraPktHead = 0x63,    // slave -> master, the first bytes of a packet longer than one LoraPkt holds (251):
                            // the LoraPkt that follows carries the full len and the rest of the payload
+    LoraBand = 0x64,       // slave -> master, one row of the Waterfall's band sweep: n(1) sweeps(1) then n bins,
+                           // each the strongest reading as -dBm (0 = no reading)
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.

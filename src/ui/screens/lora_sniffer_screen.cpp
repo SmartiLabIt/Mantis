@@ -18,9 +18,9 @@
 
 #include "hal/hal.h"
 #include "tools/link/link.h"  // c5::lora* - the SX1262 is on the C5
-#include "tools/lorascan/lorascan.h"  // the settings the Scanner hands over
 #include "ui/draw.h"
 #include "ui/keyboard.h"
+#include "ui/lora_tune.h"  // the settings the Scanner hands over
 #include "ui/screen.h"
 #include "ui/theme.h"
 
@@ -78,8 +78,8 @@ public:
         detail_ = false;
         naming_ = false;
         message_[0] = '\0';
-        lorascantool::Tune t;
-        if (lorascantool::takeHandOff(t)) {  // opened by the Scanner: its frequency, bandwidth, SF and sync
+        loratune::Tune t;
+        if (loratune::take(t)) {  // opened by the Scanner: its frequency, bandwidth, SF and sync
             customHz_ = t.freqHz;
             bw_ = t.bw;
             for (int i = 0; i < kSfCount; ++i)
