@@ -54,7 +54,8 @@ The layers below describe one board's firmware; both boards build from this same
 
 `mantis::app::begin()` runs once:
 
-1. Opens the serial port at 115200 baud and waits up to 1.5 s for the PC to open it, so that
+1. Opens the serial port at 115200 baud (with a 2 KB receive buffer, room for what the computer
+   writes at once between two passes of the loop) and waits up to 1.5 s for the PC to open it, so that
    the first lines are not lost on boards whose console is the USB of the chip.
 2. Prints the banner: version, board, a reminder about responsible use.
 3. `hal::begin()`: reads the board profile, sets up its pins, starts the I2C bus, checks the
@@ -104,6 +105,11 @@ The console (`src/core/console.cpp`) reads characters from the serial port into 
 `LineReader`, echoes them, and when a line is complete passes it to a `CommandTable`, which
 splits it into words and calls the command. Both classes are in `lib/MantisCore`, with no
 Arduino code, and are tested on the PC. See [cli.md](cli.md).
+
+A tool can take the port over (`console::setRawInput`): every byte then goes to the tool, and the
+prompt, the echo, the command output and the log are silent until it gives the port back. The
+Reticulum tool does this in RNode mode, where the port carries the RNode protocol for a computer
+running Reticulum ([lora](tools/lora.md#reticulum)).
 
 ## Versions
 

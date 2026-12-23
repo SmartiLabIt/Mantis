@@ -7,23 +7,27 @@ tool runs on the C5 and the S3 drives it over the board link, so the screen on t
 data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
 [`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
 [`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging), [`src/tools/lorarange/`](../../src/tools/lorarange/)
-(Range test), [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic) and
-[`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore); the low-level SX126x access is in
+(Range test), [`src/tools/meshtastic/`](../../src/tools/meshtastic/) (Meshtastic),
+[`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore) and
+[`src/tools/reticulum/`](../../src/tools/reticulum/) (Reticulum); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
 [`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/), the Messaging frame in
-[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic and MeshCore packets (reading and, for
+[`mantis_loramsg`](../../lib/MantisCore/src/), the Meshtastic and MeshCore packets (reading and, for
 Meshtastic, building them) in [`mantis_meshtastic`](../../lib/MantisCore/src/) and
-[`mantis_meshcore`](../../lib/MantisCore/src/), all with host tests. The chat screens share one look,
+[`mantis_meshcore`](../../lib/MantisCore/src/), and the RNode protocol and the Reticulum packets in
+[`mantis_reticulum`](../../lib/MantisCore/src/), all with host tests. The chat screens share one look,
 [`src/ui/chat`](../../src/ui/chat.h).
 
-Seven tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Eight tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
 move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
 the first tool that transmits; the **Range test**, ping and echo between two units with the signal
 both ways against the distance; **Meshtastic** and **MeshCore**, a node of each mesh on the device -
-their nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic.
-More LoRa tools are planned (see [Planned tools](#planned-tools)).
+their nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic;
+**Reticulum**, the destinations announced on a Reticulum network and its traffic, and an **RNode** - the
+Mantis as the LoRa radio of a computer that runs Reticulum. More LoRa tools are planned (see
+[Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -102,9 +106,8 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer**, the **Logger**, **Messaging**, the **Range test**, **Meshtastic** and **MeshCore**, which
-work, and the planned **Reticulum**, a page that says what it will do, marked "planned" until it is
-built (see [Planned tools](#planned-tools)).
+**Sniffer**, the **Logger**, **Messaging**, the **Range test**, **Meshtastic**, **MeshCore** and
+**Reticulum**.
 
 ### Monitor
 
@@ -222,7 +225,7 @@ How it works:
 - **Listen before talk**: the C5 does not transmit at once. It waits a random few slots (up to eight of
   2.5 symbols), and while a packet at its SF is being received - a preamble or a header heard - it waits
   for the end and a few slots more; after 4 seconds of a busy channel it sends anyway. The same holds for
-  every LoRa tool that transmits (Messaging, Range test, Meshtastic, MeshCore).
+  every LoRa tool that transmits (Messaging, Range test, Meshtastic, MeshCore, Reticulum).
 - **Frame**: `'M' 'X'`, version, type (text or acknowledgement), a one-byte channel id, the sender's id
   and a random nonce, all in clear and authenticated; then the body encrypted with **AES-128-GCM** and an
   8-byte tag. The key is the SHA-256 of the channel name and the key, cut to 128 bits. The sender's id is
@@ -470,6 +473,108 @@ Narrow) at a few metres:
   returned path - the node received the very ack it expected; the Mantis's to the node received, and its
   returned path with the ack marked it "delivered".
 
+### Reticulum
+
+Reticulum on LoRa, two ways: a reader of the network, and an **RNode** - the LoRa radio of a computer that
+runs Reticulum, over the USB cable.
+
+**Radio.** Reticulum has no fixed preset: the frequency, bandwidth, spreading factor and coding rate are
+those of the network, set in **Setup** (or by the computer in RNode mode). The default is the example RNode
+interface of Reticulum's own configuration: 867.2 MHz, 125 kHz, SF8, coding rate 4/5. The rest is worked
+out the way the RNode firmware does it, so that both ends agree:
+
+- sync word 0x12 (0x1424 in the SX126x registers);
+- a preamble of 24 ms, at least 18 symbols (6 ms above 30 kbit/s);
+- the bandwidth rounded up to one the SX1262 has (7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250 or
+  500 kHz);
+- the low data rate optimisation on only when a symbol lasts more than 16 ms in whole milliseconds. At
+  SF11 and 125 kHz (16.4 ms) it is off, where the Semtech rule would turn it on; the two ends must match
+  or nothing decodes, so the C5 takes it from the tool.
+
+**On the air.** Each LoRa frame starts with one header byte: a random sequence number and a split flag. A
+Reticulum packet longer than 254 bytes - they go up to 500 - is sent as two frames with the same header
+and put back together on reception.
+
+**Reading.** A Reticulum packet has a clear header: the packet type (data, announce, link request,
+proof), the destination type, the hops, the destination hash and, when it came through a transport node,
+that node's hash.
+
+- **Announces** are in clear. Each one gives a destination: its hash, the public key of its identity,
+  the application (named when it is a known one: LXMF, LXMF propagation, NomadNet node, LXST telephony,
+  audio call, rnsh, transport probe, remote management), the display name in its app data (LXMF: the
+  first item of a msgpack list; older formats: the text itself), and whether it carries a ratchet key or
+  a stamp (the extension Reticulum 1.6 appends to the app data). Each announce is **checked**: the
+  destination hash against the public key and the application's name hash, and the **Ed25519
+  signature** against the key. A destination whose check fails is listed as "not verified".
+- **Data, link requests and proofs** are encrypted end to end: the traffic shows their type, destination
+  and size.
+- A packet masked with an **interface access code** shows only that; one too short to be a Reticulum
+  packet is counted as "not Reticulum".
+
+**RNode.** **RNode** on the screen (or `reticulum rnode` on the console) turns the USB console port into
+an RNode, the way the RNode firmware 1.86 speaks to Reticulum (KISS frames; it reports the platform ESP32):
+
+1. Reticulum, given an `RNodeInterface` on that port, finds it, sets the frequency, bandwidth, power,
+   spreading factor and coding rate, turns the radio on and checks the settings sent back.
+2. The packets it hands over go on the air through the C5 - listen before talk, the duty cycle and the
+   power limit of the sub-band. The power is reported back as asked (Reticulum checks it); the C5 sends
+   at most the sub-band's limit, and the screen shows both. A packet the duty cycle refuses is dropped:
+   Reticulum sends again when it needs to.
+3. The packets heard with a good CRC go to the computer with their RSSI and SNR. They are also read as
+   above, and so are the ones the computer sends.
+
+While the mode is on, the console is silent - no prompt, echo or log. Typing `mantis` and Enter on the
+port, or **Stop RNode** on the screen, gives it back. The S3's console is its native USB, and the
+computer's serial lines reset the board when it closes the port: after such a reset the RNode mode comes
+back by itself, so Reticulum finds it again when it reconnects. An interface for the computer's
+Reticulum configuration:
+
+```
+[[Mantis]]
+  type = RNodeInterface
+  enabled = yes
+  port = COM9            # the Mantis's USB serial port (/dev/ttyACM0 on Linux)
+  frequency = 867200000
+  bandwidth = 125000
+  txpower = 7
+  spreadingfactor = 8
+  codingrate = 5
+```
+
+The screen: the main page lists the **destinations** whose announces were heard, most recent first - the
+name (or the application and the start of the hash), the signal (or "computer" for one announced by the
+RNode's host), the hops, how long ago and **signed** or **not verified**; a tap opens one (the
+destination and identity hashes in full, the application, the checks, hops and transport, signal,
+announces, ratchet and stamp). **Setup**: the preset, the frequency (typed, in MHz), the bandwidth, the
+spreading factor (5-12), the coding rate (4/5-4/8), the **Traffic** (the count of each kind of packet,
+then the latest packets) and **Self-test**. **RNode** opens the RNode view: what the computer set, the
+packets both ways, the ones not sent, and **Stop RNode**. The settings are kept on the device.
+
+Console, on the S3: `reticulum` shows the settings, the counts, the RNode state and the destinations;
+`reticulum start` / `stop`, `reticulum preset [n]`, `reticulum set <MHz> <kHz> <SF> <CR>` (for example
+`reticulum set 867.2 125 8 5`), `reticulum rnode`, `reticulum log` (the latest packets); `reticulum
+selftest` checks an announce made by Reticulum 1.6.2 itself: the identity and destination hashes, the
+Ed25519 signature, that a copy with one changed letter is refused, and the name.
+
+Not done: a Reticulum node of its own on the device (identities, links, LXMF messages), and the RNode
+commands for a display, Bluetooth, Wi-Fi, the EEPROM and firmware updates - the device does not have them
+as an RNode.
+
+Tested with Reticulum 1.6.2 on a computer and the official RNode firmware 1.86 on a Heltec WiFi LoRa 32
+V3 (installed with `rnodeconf`), at a few metres, 867.2 MHz, SF8, 125 kHz:
+
+- two Reticulum instances on the computer, one with the Mantis as its RNode, one with the Heltec:
+  Reticulum found and configured the Mantis (its settings check passed); announces went both ways;
+  packets of 20 and 380 bytes (131 and 483 on the air, the larger in two frames) went both ways, each
+  acknowledged by its proof, in 1.0-1.2 s and 2.0-2.2 s; -59 to -68 dBm, SNR about 12;
+- when the instance using the Mantis closed the port, the S3 reset, the RNode mode came back, and the
+  next instance found it;
+- with the Mantis listening (not as an RNode), the Heltec's announces were listed with their name, signal
+  and "signed".
+
+Host tests cover the KISS framing, the split and the reassembly, the settings an RNode works out, and
+the parsing of packets and of an announce made by Reticulum 1.6.2.
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -515,12 +620,10 @@ detector-first, then messaging:
 11. **MeshCore** - detect the nodes, read the known channels, and take part as a chat node: signed adverts,
     channel messages, direct messages with the returned path and the ack. **Done** (see
     [MeshCore](#meshcore)); it never repeats.
-12. **Reticulum (RNode)** - act as an **RNode-compatible LoRa interface**: speak the RNode serial
-    protocol so a host running Reticulum (RNS) uses Mantis as its radio, and/or detect Reticulum LoRa
-    traffic. This turns Mantis into a Reticulum radio rather than a standalone node.
-
-Which mesh stacks to support, and in what order, is a product decision - Meshtastic is the most widely
-used, so it comes first; MeshCore and Reticulum follow by demand.
+12. **Reticulum (RNode)** - read the announces and the traffic, and act as an **RNode-compatible LoRa
+    interface**: speak the RNode serial protocol so a computer running Reticulum (RNS) uses Mantis as its
+    radio. **Done** (see [Reticulum](#reticulum)); a Reticulum node of its own on the device (LXMF
+    messaging) is not part of it.
 
 ## Notes
 

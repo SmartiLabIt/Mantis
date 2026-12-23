@@ -51,6 +51,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `lorarange` · Range test | Modules → LoRa | SX1262 LoRa (SPI); GPS and SD card optional | `range` | [lora.md](lora.md#range-test) |
 | `meshtastic` · Meshtastic | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `mesh` | [lora.md](lora.md#meshtastic) |
 | `meshcore` · MeshCore | Modules → LoRa | SX1262 LoRa (SPI); GPS optional (distance) | `meshcore` | [lora.md](lora.md#meshcore) |
+| `reticulum` · Reticulum | Modules → LoRa | SX1262 LoRa (SPI) | `reticulum` | [lora.md](lora.md#reticulum) |
 | `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |

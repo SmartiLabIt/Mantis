@@ -72,6 +72,8 @@ enum Type : uint8_t {
     LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) receive snapshot (LoraStatus): energy + SF scan
     LoraPkt = 0x61,        // slave -> master, one captured LoRa packet: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]
     LoraTx = 0x62,         // slave -> master, the end of a LoRa send: result(1) airMs(2) waitMs(4), all LE
+    LoraPktHead = 0x63,    // slave -> master, the first bytes of a packet longer than one LoraPkt holds (251):
+                           // the LoraPkt that follows carries the full len and the rest of the payload
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.

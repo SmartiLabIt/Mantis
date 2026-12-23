@@ -13,9 +13,11 @@ namespace mantis::log {
 
 namespace {
 Level g_level = Level::Info;
+bool g_muted = false;
 }
 
 void setLevel(Level level) { g_level = level; }
+void setMuted(bool muted) { g_muted = muted; }
 Level level() { return g_level; }
 
 const char* levelName(Level level) {
@@ -41,7 +43,7 @@ bool parseLevel(const char* text, Level& level) {
 }
 
 void write(Level level, const char* tag, const char* fmt, ...) {
-    if (static_cast<uint8_t>(level) > static_cast<uint8_t>(g_level)) return;
+    if (g_muted || static_cast<uint8_t>(level) > static_cast<uint8_t>(g_level)) return;
     static const char kLetter[] = {'E', 'W', 'I', 'D'};
     char msg[200];
     va_list ap;

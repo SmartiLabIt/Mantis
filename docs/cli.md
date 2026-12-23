@@ -196,8 +196,9 @@ S3 with `c5 subghz …` (see [Running a command on the C5](#running-a-command-on
 | `range [start \| stop \| listen \| sf <7-12>]` | S3 | LoRa Range test: ping and echo between Mantis units on the Messaging channel, signal both ways; details in [lora](tools/lora.md#range-test) | `range sf 7` |
 | `mesh [start \| stop \| preset <n> \| send <text> \| chsend <ch> <text> \| dm <node> <text> \| name <long> [short] \| pos off\|approx\|precise \| power <dBm> \| info \| key <node> \| chan [add\|del] \| log \| selftest]` | S3 | Meshtastic node: the nodes, the chat, channel and direct messages, this node's settings; details in [lora](tools/lora.md#meshtastic) | `mesh dm !a1b2c3d4 hello` |
 | `meshcore [start \| stop \| preset [n] \| send <text> \| chsend <ch> <text> \| dm <node> <text> \| name <n> \| advert [flood] \| loc off\|approx\|precise \| power <dBm> \| chan [add <#name \| name key> \| del <n>] \| log \| selftest]` | S3 | MeshCore chat node: the nodes, the chat, channel and direct messages, the traffic, this node's settings; details in [lora](tools/lora.md#meshcore) | `meshcore chan add #test` |
+| `reticulum [start \| stop \| preset [n] \| set <MHz> <kHz> <SF> <CR> \| rnode \| log \| selftest]` | S3 | Reticulum: the destinations announced (checked), the traffic; `rnode` makes the console port an RNode for a computer running Reticulum - type `mantis` and Enter to get the console back; details in [lora](tools/lora.md#reticulum) | `reticulum set 867.2 125 8 5` |
 
-The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test, Meshtastic, MeshCore) drive this from the S3; on the console run it on the C5,
+The screens (Modules → LoRa: Monitor, Sniffer, Logger, Messaging, Range test, Meshtastic, MeshCore, Reticulum) drive this from the S3; on the console run it on the C5,
 or from the S3 with `c5 lora …`.
 
 ## GPS

@@ -83,6 +83,10 @@ The [LoRa tools](tools/lora.md) listen to the 868 MHz band, and some transmit:
   never relay or repeat other nodes' packets, never send in another node's name, and announce themselves
   at the pace of the firmware (Meshtastic node info every three hours; a MeshCore advert to the
   neighbours when the tool starts, through the whole mesh only when you ask).
+- **Reticulum** reads the announces and the traffic of a Reticulum network; as an **RNode** it sends what
+  the computer's Reticulum hands it, on the settings the computer chose. That computer decides what goes
+  on the air (its announces, and, if you enable transport on it, the packets it forwards for others); the
+  Mantis still keeps the duty cycle and the power limit of the sub-band.
 - Every send keeps the band's **duty cycle** (counted on the C5 per sub-band: 1 % of the hour on most of
   the band, 10 % on 869.4-869.65 MHz) and **listens before talking**, so it does not start over a packet
   already on the air.

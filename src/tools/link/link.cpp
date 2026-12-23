@@ -110,9 +110,15 @@ constexpr uint8_t kCmdSubghzStatus = 0x34; // Cmd payload[0]: "reply your Sub-GH
 constexpr uint8_t kCmdSubghzScan = 0x35;   // Cmd payload[0]: "sweep the common Sub-GHz freqs, reply RSSI per band"
 constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your last capture's edges (to save to SD)"
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
-constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync,[8]=preamble: "receive LoRa, stream it"
+constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync,[8]=preamble,[9]=CR 1-4,[10]=LDRO 0 auto/1 off/2 on: "receive LoRa, stream it"
 constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
 constexpr uint8_t kCmdLoraTx = 0x3A;       // Cmd: [1]=dBm (int8), [2..]=payload: "send this LoRa packet"
+constexpr uint8_t kCmdLoraTxHead = 0x3B;   // Cmd: [1..]=the first bytes of a packet longer than one kCmdLoraTx holds (253)
+
+// A LoRa frame can be 255 bytes; one link frame holds 255 bytes of payload in all, so a long packet goes
+// in two: its first bytes ahead (LoraPktHead / kCmdLoraTxHead), the rest in the usual frame.
+constexpr uint8_t kLoraPktRoom = 251;      // payload bytes in one LoraPkt (after rssi, snr, crc, len)
+constexpr uint8_t kLoraTxRoom = 253;       // payload bytes in one kCmdLoraTx (after the command and dBm)
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -148,6 +154,10 @@ uint32_t g_loraPktMs = 0;              // when the last one arrived (0 = never)
 c5::LoraPacketSink g_loraSink = nullptr;  // master: gets every packet with its whole payload (the Logger)
 uint32_t g_lastPktSeq = 0;             // slave: the packet sequence last streamed
 uint32_t g_lastTxSeq = 0;              // slave: the transmit sequence last answered
+uint8_t g_loraTxHead[4];               // slave: the first bytes of a long packet to send (kCmdLoraTxHead)
+uint8_t g_loraTxHeadLen = 0;
+uint8_t g_loraPktFirst[4];             // master: the first bytes of a long received packet (LoraPktHead)
+uint8_t g_loraPktFirstLen = 0;
 c5::LoraTxInfo g_loraTx {};            // master: the last LoRa send result from the C5
 uint32_t g_loraTxSeq = 0;              // master: increments when one arrives
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
@@ -688,17 +698,20 @@ void streamLoraTx(uint8_t result) {
     sendFrame(link::LoraTx, p, sizeof(p));
 }
 
-// Stream one captured LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len].
+// Stream one captured LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]. A packet
+// longer than one frame holds sends its first bytes ahead in a LoraPktHead.
 void streamLoraPkt() {
-    uint8_t len = loratool::pktLen();
-    if (len > 251) len = 251;  // keep rssi/snr/crc/len + payload within one 255-byte frame payload
-    uint8_t p[4 + 251];
+    const uint8_t len = loratool::pktLen();
+    const uint8_t* data = loratool::pkt();
+    const uint8_t head = len > kLoraPktRoom ? static_cast<uint8_t>(len - kLoraPktRoom) : 0;
+    if (head) sendFrame(link::LoraPktHead, data, head);
+    uint8_t p[4 + kLoraPktRoom];
     p[0] = static_cast<uint8_t>(loratool::pktRssi());
     p[1] = static_cast<uint8_t>(loratool::pktSnr());
     p[2] = loratool::pktCrcOk() ? 1 : 0;
     p[3] = len;
-    memcpy(p + 4, loratool::pkt(), len);
-    sendFrame(link::LoraPkt, p, static_cast<uint8_t>(4 + len));
+    memcpy(p + 4, data + head, len - head);
+    sendFrame(link::LoraPkt, p, static_cast<uint8_t>(4 + len - head));
 }
 
 // Stream the discovered services to the master and end the list. Called from the loop once the C5's
@@ -1021,15 +1034,31 @@ void handleCmd(uint8_t cmd) {
                                 (static_cast<uint32_t>(p[3]) << 16) | (static_cast<uint32_t>(p[4]) << 24);
             g_lastPktSeq = 0;
             const uint8_t pre = g_parser.length() >= 9 ? p[8] : 8;  // the preamble (older masters: 8)
-            loratool::start(hz, p[5], p[6], p[7], pre);  // sf (0=Auto), bw code, sync; takes the shared SPI host
+            const uint8_t cr = g_parser.length() >= 10 ? p[9] : 1;     // the coding rate (older masters: 4/5)
+            const uint8_t ldro = g_parser.length() >= 11 ? p[10] : 0;  // low data rate optimisation (0 = auto)
+            g_loraTxHeadLen = 0;
+            loratool::start(hz, p[5], p[6], p[7], pre, cr, ldro);  // sf (0=Auto), bw code, sync; takes the shared SPI host
         }
     } else if (cmd == kCmdLoraStop) {
         loratool::stop();
+    } else if (cmd == kCmdLoraTxHead) {  // the first bytes of a long packet: the kCmdLoraTx that follows has the rest
+        const uint8_t n = static_cast<uint8_t>(g_parser.length() - 1);
+        g_loraTxHeadLen = n <= sizeof(g_loraTxHead) ? n : 0;
+        if (g_loraTxHeadLen) memcpy(g_loraTxHead, g_parser.payload() + 1, g_loraTxHeadLen);
     } else if (cmd == kCmdLoraTx) {
         const uint8_t* p = g_parser.payload();
         if (g_parser.length() >= 3) {
-            const loratool::TxResult r = loratool::send(p + 2, static_cast<uint8_t>(g_parser.length() - 2),
-                                                        static_cast<int8_t>(p[1]));
+            uint8_t whole[255];
+            const uint8_t* data = p + 2;
+            size_t len = g_parser.length() - 2;
+            if (g_loraTxHeadLen && g_loraTxHeadLen + len <= sizeof(whole)) {  // a long packet: put it back together
+                memcpy(whole, g_loraTxHead, g_loraTxHeadLen);
+                memcpy(whole + g_loraTxHeadLen, data, len);
+                data = whole;
+                len += g_loraTxHeadLen;
+            }
+            g_loraTxHeadLen = 0;
+            const loratool::TxResult r = loratool::send(data, static_cast<uint8_t>(len), static_cast<int8_t>(p[1]));
             if (r == loratool::TxResult::Busy) streamLoraTx(static_cast<uint8_t>(r));  // no sequence step for it
         }
     }
@@ -1230,6 +1259,10 @@ void linkPoll() {
                                       (static_cast<uint32_t>(p[5]) << 16) | (static_cast<uint32_t>(p[6]) << 24);
                     ++g_loraTxSeq;
                 }
+            } else if (t == link::LoraPktHead && l.master) {  // the first bytes of a long packet: LoraPkt follows
+                const uint8_t n = g_parser.length();
+                g_loraPktFirstLen = n <= sizeof(g_loraPktFirst) ? n : 0;
+                if (g_loraPktFirstLen) memcpy(g_loraPktFirst, g_parser.payload(), g_loraPktFirstLen);
             } else if (t == link::LoraPkt && l.master) {  // one captured LoRa packet from the C5
                 const uint8_t* p = g_parser.payload();
                 if (g_parser.length() >= 4) {
@@ -1238,22 +1271,31 @@ void linkPoll() {
                     pk.snr = static_cast<int8_t>(p[1]);
                     pk.crcOk = p[2];
                     pk.len = p[3];
-                    const uint8_t avail = g_parser.length() - 4;
+                    const uint8_t* body = p + 4;
+                    uint8_t avail = g_parser.length() - 4;
+                    static uint8_t whole[255];
+                    if (g_loraPktFirstLen && g_loraPktFirstLen + avail == pk.len) {  // a long packet: put it together
+                        memcpy(whole, g_loraPktFirst, g_loraPktFirstLen);
+                        memcpy(whole + g_loraPktFirstLen, body, avail);
+                        body = whole;
+                        avail = pk.len;
+                    }
+                    g_loraPktFirstLen = 0;
                     uint8_t keep = pk.len < avail ? pk.len : avail;
                     if (keep > sizeof(pk.data)) keep = sizeof(pk.data);
-                    memcpy(pk.data, p + 4, keep);
+                    memcpy(pk.data, body, keep);
                     g_loraPkts[g_loraPktHead] = pk;
                     g_loraPktHead = (g_loraPktHead + 1) % 8;
                     if (g_loraPktN < 8) ++g_loraPktN;
                     ++g_loraPktCount;
                     g_loraPktMs = now;
                     if (g_loraSink != nullptr)  // the whole payload, for a consumer that records each packet
-                        g_loraSink(pk, p + 4, pk.len < avail ? pk.len : avail);
+                        g_loraSink(pk, body, pk.len < avail ? pk.len : avail);
                     if (g_loraCapOpen) {  // log the full packet to the SD file
                         char line[560];
                         int k = snprintf(line, sizeof(line), "%d %d %u %u ", pk.rssi, pk.snr, pk.crcOk, pk.len);
                         for (uint8_t b = 0; b < avail && k + 3 < static_cast<int>(sizeof(line)); ++b)
-                            k += snprintf(line + k, sizeof(line) - static_cast<size_t>(k), "%02X", p[4 + b]);
+                            k += snprintf(line + k, sizeof(line) - static_cast<size_t>(k), "%02X", body[b]);
                         if (k + 2 < static_cast<int>(sizeof(line))) { line[k++] = '\r'; line[k++] = '\n'; }
                         g_loraCapFile.write(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(k));
                         ++g_loraCapCount;
@@ -1973,12 +2015,14 @@ void subghzRequest() { const uint8_t c = kCmdSubghzStatus; sendFrame(link::Cmd, 
 const link::SubghzStatus& subghzStatus() { return g_subghzStatus; }
 uint32_t subghzStatusMs() { return g_subghzStatusMs; }
 
-void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble) {
+void loraStart(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble, uint8_t cr, uint8_t ldro) {
     g_loraPktN = 0;
     g_loraPktHead = 0;
     g_loraPktCount = 0;
-    const uint8_t p[9] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
-                          static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync, preamble};
+    g_loraPktFirstLen = 0;
+    const uint8_t p[11] = {kCmdLoraStart, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
+                           static_cast<uint8_t>(hz >> 16), static_cast<uint8_t>(hz >> 24), sf, bw, sync, preamble,
+                           cr, ldro};
     sendFrame(link::Cmd, p, sizeof(p));
 }
 void loraStop() { const uint8_t c = kCmdLoraStop; sendFrame(link::Cmd, &c, 1); }
@@ -1988,12 +2032,17 @@ uint32_t loraStatusMs() { return g_loraStatusMs; }
 bool loraLogStart(const char* path) { return openLoraCaptureFile(path); }
 void setLoraPacketSink(LoraPacketSink sink) { g_loraSink = sink; }
 void loraTx(const uint8_t* data, uint8_t len, int8_t dbm) {
-    uint8_t p[2 + 251];
-    if (len > 251) len = 251;
+    const uint8_t head = len > kLoraTxRoom ? static_cast<uint8_t>(len - kLoraTxRoom) : 0;
+    uint8_t p[2 + kLoraTxRoom];
+    if (head) {  // a long packet: its first bytes ahead, the C5 puts them back in front
+        p[0] = kCmdLoraTxHead;
+        memcpy(p + 1, data, head);
+        sendFrame(link::Cmd, p, static_cast<uint8_t>(1 + head));
+    }
     p[0] = kCmdLoraTx;
     p[1] = static_cast<uint8_t>(dbm);
-    memcpy(p + 2, data, len);
-    sendFrame(link::Cmd, p, static_cast<uint8_t>(2 + len));
+    memcpy(p + 2, data + head, len - head);
+    sendFrame(link::Cmd, p, static_cast<uint8_t>(2 + len - head));
 }
 uint32_t loraTxSeq() { return g_loraTxSeq; }
 const LoraTxInfo& loraTxInfo() { return g_loraTx; }

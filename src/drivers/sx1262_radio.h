@@ -71,8 +71,10 @@ constexpr uint8_t kPacketTypeLora = 0x01;  // SetPacketType: GFSK 0x00, LoRa 0x0
 
 // LoRa modulation-parameter codes (SetModulationParams).
 constexpr uint8_t kLoraSf7    = 0x07;
-constexpr uint8_t kLoraBw125  = 0x04;  // 0x03=62.5k, 0x04=125k, 0x05=250k, 0x06=500k
-constexpr uint8_t kLoraCr45   = 0x01;  // 4/5
+// Bandwidth codes: 0x00=7.8k, 0x08=10.4k, 0x01=15.6k, 0x09=20.8k, 0x02=31.25k, 0x0A=41.7k, 0x03=62.5k,
+// 0x04=125k, 0x05=250k, 0x06=500k.
+constexpr uint8_t kLoraBw125  = 0x04;
+constexpr uint8_t kLoraCr45   = 0x01;  // 4/5 (0x02=4/6, 0x03=4/7, 0x04=4/8)
 
 // SetDio3AsTcxoCtrl voltage codes (DIO3 supplies the TCXO; the Core1262 has a TCXO, not a bare crystal).
 constexpr uint8_t kTcxo1_6V = 0x00;

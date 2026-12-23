@@ -46,6 +46,8 @@ uint32_t g_freqHz = 868300000u;  // a common EU868 channel
 uint8_t g_sf = 7;                // 7-12, or 0 = Auto (sweep)
 uint8_t g_bw = sx::kLoraBw125;
 uint8_t g_sync = 0x12;
+uint8_t g_cr = sx::kLoraCr45;    // fixed SF: 1-4 = 4/5..4/8 (the sweep always uses 4/5)
+uint8_t g_ldroMode = 0;          // fixed SF: 0 = the Semtech rule, 1 = off, 2 = on
 bool g_present = false;
 
 // energy (valid at any SF)
@@ -254,12 +256,22 @@ void nextStep(uint32_t now) {  // stay on the focused SF until its time is up, e
 
 uint32_t bwHz(uint8_t code) {
     switch (code) {
+    case 0x00: return 7810u;
+    case 0x08: return 10420u;
+    case 0x01: return 15630u;
+    case 0x09: return 20830u;
+    case 0x02: return 31250u;
+    case 0x0A: return 41670u;
     case 0x03: return 62500u;
     case 0x05: return 250000u;
     case 0x06: return 500000u;
     default: return 125000u;
     }
 }
+
+// Low data rate optimisation for the fixed SF: the Semtech rule (symbol >= 16.38 ms), or as start() was
+// told - a network that decides it its own way (RNode: symbol > 16 ms in whole milliseconds) must match.
+bool ldroOn() { return g_ldroMode == 0 ? lora::ldroRequired(g_sf, bwHz(g_bw)) : g_ldroMode == 2; }
 
 void armFixedRx() {  // the fixed-SF receive: decode packets with the sync word (after start or a transmit)
     sx::setPacketParamsLora(g_preamble, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
@@ -298,8 +310,8 @@ uint32_t lbtDelayMs() {
 // Put the queued packet on the air: RX off, TX on (DIO2 drives the switch), TxDone ends it in pollTx().
 void startTx() {
     const uint32_t bw = bwHz(g_bw);
-    const bool ldro = lora::ldroRequired(g_sf, bw);
-    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, g_preamble, g_txLen, true, true, ldro) / 1000u + 1u;
+    const bool ldro = ldroOn();
+    const uint32_t airMs = lora::airtimeUs(g_sf, bw, g_cr, g_preamble, g_txLen, true, true, ldro) / 1000u + 1u;
     g_rxOn = false;
     const uint8_t rc = sx::kStandbyRc;
     sx::command(sx::kCmdSetStandby, &rc, 1);
@@ -332,8 +344,10 @@ uint8_t sf() { return g_sf; }
 uint8_t bw() { return g_bw; }
 uint8_t sync() { return g_sync; }
 
-void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble) {
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble, uint8_t cr, uint8_t ldro) {
     g_preamble = preamble >= 6 ? preamble : 8;
+    g_cr = (cr >= 1 && cr <= 4) ? cr : sx::kLoraCr45;
+    g_ldroMode = ldro <= 2 ? ldro : 0;
     if (hz < 150000000u) hz = 150000000u;
     if (hz > 960000000u) hz = 960000000u;
     if (sf != 0) {
@@ -373,8 +387,8 @@ void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble) 
 
     g_txBusy = false;
     if (sf != 0) {  // fixed SF: park and decode (energy + packets)
-        const uint8_t ldro = lora::ldroRequired(sf, bwHz(bw)) ? 1 : 0;
-        sx::setModulationParamsLora(sf, bw, sx::kLoraCr45, ldro);
+        const uint8_t ldro = ldroOn() ? 1 : 0;
+        sx::setModulationParamsLora(sf, bw, g_cr, ldro);
         sx::setSyncWordLora(sync);
         armFixedRx();
     } else {  // Auto: sweep the SFs (the poll arms each one in turn; CAD needs the RX path too)
@@ -413,7 +427,8 @@ void poll() {
             uint32_t ms = symbolUs() * (g_preamble + 24u) / 1000u + 1u;
             if (irq & sx::kIrqHeaderValid) {
                 const uint32_t bw = bwHz(g_bw);
-                ms = lora::airtimeUs(g_sf, bw, 1, g_preamble, 255, true, true, lora::ldroRequired(g_sf, bw)) / 1000u;
+                ms = lora::airtimeUs(g_sf, bw, g_cr, g_preamble, 255, true, true, ldroOn()) /
+                     1000u;
             }
             if (static_cast<int32_t>(now + ms - g_rxBusyUntil) > 0) g_rxBusyUntil = now + ms;
             sx::clearIrqStatus(sx::kIrqPreambleDetected | sx::kIrqHeaderValid);
@@ -510,8 +525,8 @@ TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
         return TxResult::TooLong;
     }
     const uint32_t bw = bwHz(g_bw);
-    const bool ldro = lora::ldroRequired(g_sf, bw);
-    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, g_preamble, len, true, true, ldro) / 1000u + 1u;
+    const bool ldro = ldroOn();
+    const uint32_t airMs = lora::airtimeUs(g_sf, bw, g_cr, g_preamble, len, true, true, ldro) / 1000u + 1u;
     g_duty.setPermille(lora::dutyPermilleFor(g_freqHz));
     const uint32_t now = millis();
     if (!g_duty.canSend(now, airMs, &g_txWaitMs)) {

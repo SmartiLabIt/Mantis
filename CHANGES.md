@@ -466,3 +466,20 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   names, signal bars or delivery state, a compose bar with a send button, conversation rows with a new-messages
   badge - used by Messaging, Meshtastic and MeshCore (their screens rebuilt around Nodes, Chats and Setup).
   The joystick's Back now steps out of a sub-view first, like the back button.
+- LoRa **Reticulum** (Modules → LoRa → Reticulum, tool `reticulum`, console `reticulum`), replacing the last
+  planned page. A reader: the LoRa settings of the network (867.2 MHz, 125 kHz, SF8, CR 4/5 by default, the
+  example of Reticulum's own configuration; every SX1262 bandwidth, SF 5-12, CR 4/5-4/8), the RNode framing
+  (one header byte, packets over 254 bytes split in two frames and put back together), the packets' clear
+  header, and the announces - the destination, the application (LXMF, NomadNet...), the display name - each
+  checked: the destination hash against the key, the Ed25519 signature. And an **RNode**: the USB console
+  port speaks the RNode protocol (KISS), so a computer running Reticulum uses the Mantis as its LoRa radio;
+  the console is silent meanwhile, `mantis` and Enter gives it back, and the mode comes back by itself
+  after the reset the S3 gets when the computer closes the port. New `mantis_reticulum` library with host
+  tests (KISS, split and reassembly, the settings an RNode works out, an announce made by Reticulum 1.6.2).
+  Tested with Reticulum 1.6.2 against the official RNode firmware 1.86 on a Heltec V3: found and configured,
+  announces both ways, packets of 20 and 380 bytes both ways delivered with their proofs.
+- LoRa on the C5: the coding rate (4/5-4/8), every SX1262 bandwidth (7.8-500 kHz) and the low data rate
+  optimisation as the tool asks (a network that decides it its own way must match); the link carries whole
+  255-byte LoRa frames both ways (the first bytes of a long frame ahead, in a frame of their own).
+- Console: a tool can take the serial port over (raw input; prompt, echo, output and log silent), and the
+  S3's receive buffer is 2 KB, so a burst from the computer is not cut.

@@ -10,7 +10,7 @@ Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boar
 > nRF24L01+ shares that bus (the `nrf24` 2.4 GHz scanner and `mousejack` run and stream to the S3);
 > a CC1101 (433 MHz) is wired and working on the same bus (its tool [`subghz`](../tools/subghz.md) captures,
 > scans and replays a remote from the S3's screen), and a LoRa SX1262 (868 MHz) is wired and working
-> too (the [`lora`](../tools/lora.md) activity monitor, packet sniffer, GPS logger, messaging, range test, Meshtastic and MeshCore nodes). Full wiring:
+> too (the [`lora`](../tools/lora.md) activity monitor, packet sniffer, GPS logger, messaging, range test, Meshtastic and MeshCore nodes, Reticulum reader and RNode). Full wiring:
 > [wiring map](../hardware/wiring.md#radios-on-the-c5).
 
 ## Why the ESP32-C5

@@ -20,6 +20,9 @@ bool parseLevel(const char* text, Level& level);
 
 void write(Level level, const char* tag, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 
+// While muted nothing is written: the serial port carries something else (the console's raw input).
+void setMuted(bool muted);
+
 }  // namespace mantis::log
 
 #define MLOGE(tag, ...) ::mantis::log::write(::mantis::log::Level::Error, tag, __VA_ARGS__)

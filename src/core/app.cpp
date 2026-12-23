@@ -47,6 +47,9 @@ void heartbeat() {
 }  // namespace
 
 void begin() {
+    // Room for a whole burst from the computer between two loop passes: an RNode host writes a KISS frame of
+    // up to ~1 KB at once, and the default 256 bytes overflow (the rest is dropped).
+    Serial.setRxBufferSize(2048);
     Serial.begin(115200);
     const uint32_t start = millis();
     while (!Serial && millis() - start < kUsbWaitMs) delay(10);

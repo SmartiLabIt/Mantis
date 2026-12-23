@@ -27,8 +27,11 @@ bool present();   // the SX1262 answered on SPI at the last start
 // signal (no packet decode). stop() frees the bus. poll() services the mode and must be called often
 // (non-blocking, self-throttled). running() is the state, including when the bus arbiter stopped it.
 // preamble: the LoRa preamble length in symbols, for the fixed-SF receive and for sending (8 for most
-// networks; Meshtastic uses 16).
-void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble = 8);
+// networks; Meshtastic uses 16). cr: the coding rate, 1-4 = 4/5..4/8. ldro: the low data rate
+// optimisation, 0 = the Semtech rule (on when a symbol lasts 16.38 ms or more), 1 = off, 2 = on - for a
+// network that decides it another way (an RNode turns it on only above 16 ms in whole milliseconds).
+void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync, uint8_t preamble = 8, uint8_t cr = 1,
+           uint8_t ldro = 0);
 void stop();
 void poll();
 bool running();
