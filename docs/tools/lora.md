@@ -11,18 +11,19 @@ data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the 
 [`src/tools/meshcore/`](../../src/tools/meshcore/) (MeshCore); the low-level SX126x access is in
 [`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
 [`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/), the Messaging frame in
-[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic and MeshCore packet reading in
-[`mantis_meshtastic`](../../lib/MantisCore/src/) and [`mantis_meshcore`](../../lib/MantisCore/src/), all
-with host tests.
+[`mantis_loramsg`](../../lib/MantisCore/src/) and the Meshtastic and MeshCore packets (reading and, for
+Meshtastic, building them) in [`mantis_meshtastic`](../../lib/MantisCore/src/) and
+[`mantis_meshcore`](../../lib/MantisCore/src/), all with host tests. The chat screens share one look,
+[`src/ui/chat`](../../src/ui/chat.h).
 
 Seven tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
 and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
 move, for a map of where a network is heard; **Messaging**, short encrypted text between Mantis units -
 the first tool that transmits; the **Range test**, ping and echo between two units with the signal
-both ways against the distance; **Meshtastic**, the nodes heard and the public channel's chat; and
-**MeshCore**, its nodes, the chat of the channels whose key is known and the traffic - the last two
-passively. More LoRa tools are planned (see [Planned tools](#planned-tools)).
+both ways against the distance; **Meshtastic** and **MeshCore**, a node of each mesh on the device -
+their nodes, the chat of the channels whose key is known, direct messages, and for MeshCore the traffic.
+More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -193,13 +194,14 @@ share the **channel name**, the **key** and the **frequency**; messages are encr
 with the key, so another network, or someone without it, sees an unreadable frame and cannot forge one.
 The first LoRa tool that transmits: your own devices only.
 
-The screen shows the channel and its frequency, this unit's name and the **airtime left** this hour, then
-the chat, newest at the bottom: your messages with their state, the others' with the sender's name and
-signal. **Write** opens the keyboard (up to 150 characters); the arrows scroll the history; **Setup**
-sets your name (sent with each message), the channel, the key (empty = none: the channel name alone makes
-the key) and the frequency (the same presets as the other tools; 868.5 MHz by default, away from
-869.525 MHz, where Meshtastic and many private networks sit). While the screen is open the receive runs;
-leaving it stops.
+The screen has the channel as its title, the frequency and the **airtime left** this hour beneath, then
+the chat as cards - the look shared by the messaging tools (see [the chat look](../ui.md#the-chat-look)) -
+newest at the bottom: your messages with their state, the others' with the sender's name and signal. The
+compose bar at the bottom opens the keyboard (up to 128 characters); the arrows at the top scroll the
+history; the sliders button opens **Setup**: your name (sent with each message), the channel, the key
+(empty = none: the channel name alone makes the key) and the frequency (the same presets as the other
+tools; 868.5 MHz by default, away from 869.525 MHz, where Meshtastic and many private networks sit). While
+the screen is open the receive runs; leaving it stops.
 
 | State of a message of yours | Meaning |
 |------|---------|
@@ -217,6 +219,10 @@ How it works:
   frequency - 1 % (36 s an hour) on 868.0-868.6 MHz, 10 % on 869.4-869.65 MHz, 0.1 % on 868.7-869.2 MHz -
   and refuses a send that does not fit. A 40-byte message takes about 0.3 s at SF9. The count is kept in
   the C5's memory: a restart of the C5 starts the hour afresh.
+- **Listen before talk**: the C5 does not transmit at once. It waits a random few slots (up to eight of
+  2.5 symbols), and while a packet at its SF is being received - a preamble or a header heard - it waits
+  for the end and a few slots more; after 4 seconds of a busy channel it sends anyway. The same holds for
+  every LoRa tool that transmits (Messaging, Range test, Meshtastic, MeshCore).
 - **Frame**: `'M' 'X'`, version, type (text or acknowledgement), a one-byte channel id, the sender's id
   and a random nonce, all in clear and authenticated; then the body encrypted with **AES-128-GCM** and an
   8-byte tag. The key is the SHA-256 of the channel name and the key, cut to 128 bits. The sender's id is
@@ -282,54 +288,103 @@ air it needs two units with a GPS fix.
 
 ### Meshtastic
 
-The Meshtastic nodes in range and the public channel, passively (receive only). It listens with a
-Meshtastic modem preset - **LongFast** by default: 869.525 MHz, SF11, 250 kHz, sync word 0x2B, a 16-symbol
-preamble - in the EU 868 band, where each preset's default channel name picks the frequency slot the way
-the Meshtastic firmware does (LongFast, MediumFast, ShortFast... at 250 kHz all sit on 869.525 MHz;
-LongSlow and LongModerate at 125 kHz on one of two slots; ShortTurbo, 500 kHz, does not fit the band).
+A Meshtastic node on the device: it reads the mesh and takes part in it, as a handheld that never relays.
+It listens with a Meshtastic modem preset - **LongFast** by default: 869.525 MHz, SF11, 250 kHz, sync word
+0x2B, a 16-symbol preamble - in the EU 868 band, where each preset's default channel name picks the
+frequency slot the way the Meshtastic firmware does (LongFast, MediumFast, ShortFast... at 250 kHz all sit
+on 869.525 MHz; LongSlow and LongModerate at 125 kHz on one of two slots; ShortTurbo, 500 kHz, does not fit
+the band).
 
-Every Meshtastic packet starts with a 16-byte header in clear: destination, sender, packet id, hop limit
-and hop start, and a one-byte **channel hash**. The rest is encrypted with AES-CTR under the channel key.
-The default public channel uses the key everybody knows (`AQ==`), so its packets are decrypted and read:
+**Reading.** Every Meshtastic packet starts with a 16-byte header in clear: destination, sender, packet id,
+hop limit and hop start, and a one-byte **channel hash**. The rest is encrypted with AES-CTR under the
+channel key. The channels whose key is known are decrypted and read - the preset's public channel (the key
+everybody knows, `AQ==`) and up to three of your own:
 
-- **node info** - long and short name, hardware model, role;
+- **node info** - long and short name, hardware model, role, and the node's public key;
 - **positions** - latitude, longitude, altitude, and the distance from you when the Mantis has a GPS fix
   ("approx." when the node rounds its position on purpose);
 - **telemetry** - battery, voltage, channel use and its own airtime;
-- **text** - the public chat.
+- **text** - the chat of the channels, and the direct messages to this node.
 
 Packets of other channels stay unreadable without their key: they are counted with their channel hash,
 and their senders still appear in the list (the sender is in the clear header). A packet relayed by
 several nodes is counted once.
 
-The screen lists the nodes, most recently heard first: the name (or the `!xxxxxxxx` id), the signal, the
-hops, how long ago and the distance; a tap opens the node (id, names, hardware, role, signal, channel,
-position, distance, battery, channel use). **Chat** shows the public messages, newest at the bottom;
-**Preset** cycles the presets; the arrows scroll.
+**Taking part.** The Mantis is a node of its own, with the role CLIENT_MUTE (it never repeats other
+nodes' packets) and the hardware model PRIVATE_HW:
 
-A node shows as `!xxxxxxxx` until its node info is heard, and that can take a while: with the default
-settings a Meshtastic 2.7 node sends its node info every three hours (and not twice within ten minutes),
-its position at long intervals on the default channel, and its device telemetry only to its own app.
-Text goes out as soon as it is written.
+- **identity**: a random node number, a long and a short name (`Mantis` and four hex digits by default)
+  and a Curve25519 key pair, made once and kept on the device;
+- **node info**: sent to everybody when the tool starts and every three hours, again when the names
+  change, and to a node that asks for it (at most every two minutes per node);
+- **channel messages**: text to the public channel or to one of yours, three hops; the card says when
+  another node was heard repeating it;
+- **direct messages**: encrypted for the receiver with the pair's key - X25519 of the two key pairs,
+  hashed, AES-256-CCM with an 8-byte tag - as the current firmware requires (it refuses text sent to it
+  under the channel key). Acknowledged by the receiver, sent again twice 20 s apart if the ack does not
+  come. The Mantis acknowledges the messages sent to it, with the ack proof of the current firmware (an
+  HMAC under the pair's key), and acknowledges the acks that ask for it, as the firmware does for direct
+  text;
+- **keys**: a direct message needs the receiver's public key, learned from its node info. A Meshtastic
+  2.7 node announces itself every three hours and does not answer a request for its node info within 30
+  minutes of its last one, so the key may not be there at once; when a node writes to the Mantis without
+  it, the Mantis answers "unknown public key" and the node sends its node info at once - its next message
+  goes through. The keys learned (and the names) are kept on the device for 16 nodes, so they still work
+  after a restart;
+- **position**: off by default; rounded (13 bits, about 3 km) or precise; sent every 15 minutes while
+  the tool is open with a GPS fix, never from inside a GPS exclusion zone;
+- **power**: 20 dBm by default (10 to 22); the C5 keeps the sub-band's limit and the duty cycle (10 % on
+  869.4-869.65 MHz) and listens before talking.
 
-Console, on the S3: `mesh` lists the nodes - with, when known, the short name, hardware and role, the
-kind of the last packet, the position and the telemetry - and the chat; `mesh start` / `stop`,
-`mesh preset <name|1-8>`; `mesh selftest` checks the AES-CTR decryption against the NIST SP 800-38A
-vector and the LongFast channel hash (8, as in Meshtastic).
+The screen: **Nodes** lists the nodes, most recently heard first - the name (or the `!xxxxxxxx` id), the
+signal, the hops, how long ago and the distance; a tap opens the node (id, whether its key is known, names,
+hardware, role, signal, position, distance, battery) with **Message** (a direct message) and **Get key**.
+**Chats** lists the conversations - the public channel, your channels and the direct messages - with their
+last message and how many are new; a conversation shows the messages as cards (see
+[the chat look](../ui.md#the-chat-look)) and a compose bar that opens the keyboard. **Setup**: the names,
+the preset, the position, the power, your channels (**Add**: a name - the default key - or a name and its
+key in base64 or hex; tap one to **Remove** it) and **Announce** (node info now).
 
-Tested against a Heltec WiFi LoRa 32 V3 running the official Meshtastic firmware 2.7.26 (EU_868, LongFast,
-default channel) at a few metres: its text messages, its node info (long and short name, hardware, role)
-and device telemetry sent from its client were received (-47 dBm, SNR 5-6), decrypted and shown - the node
-listed under its name, the detail filled in, the messages in the chat. A position sent from its client went
-out with the precision field only, no coordinates, and the firmware's own position broadcast did not come
-during the test; reading positions is covered by host tests, on a Position serialized with the official
-Meshtastic protobuf definitions.
+| State of a message of yours | Meaning |
+|------|---------|
+| sending... | waiting for the radio (listen before talk, the duty cycle) |
+| sent / sent, waiting for the ack | on the air; a direct message waits for its ack |
+| sent, repeated N times | a channel message heard repeated by other nodes |
+| delivered -50 dBm | the receiver acknowledged it; the signal of the ack |
+| not delivered | no ack after three tries, or the radio refused it |
+| not sent: its key is unknown | asked for the receiver's key; it did not come within a minute |
+
+Console, on the S3: `mesh` shows this node, the nodes and the chat; `mesh start` / `stop`,
+`mesh preset <name|1-8>`, `mesh send <text>` (public channel), `mesh chsend <ch> <text>`,
+`mesh dm <!id|name> <text>`, `mesh name <long> [short]`, `mesh pos off|approx|precise`,
+`mesh power <dBm>`, `mesh info` (node info now), `mesh key <node>` (ask for its key),
+`mesh chan [add <name> [key] | del <n>]`, `mesh log` (the latest packets: header and what became of
+each); `mesh selftest` checks AES-CTR (NIST SP 800-38A), the LongFast channel hash, X25519 against RFC 7748
+and decrypts a direct message built by an independent implementation (pycryptodome, AES-256-CCM).
+
+Not done: relaying (on purpose), the AES-CCM ("AEAD") channels of the newest firmware, XEdDSA signatures
+(the firmware's default policy accepts unsigned packets), traceroute and the remote administration.
+
+Tested against a Heltec WiFi LoRa 32 V3 running the official Meshtastic firmware 2.7.26 (EU_868, LongFast)
+at a few metres:
+
+- reading: its text, node info (names, hardware, role, key) and telemetry were received (-47 dBm) and
+  decrypted; position reading is covered by host tests, on a Position serialized with the official
+  protobuf definitions (the node did not broadcast its own position during the test);
+- the node listed the Mantis under its name, with PRIVATE_HW, CLIENT_MUTE and its public key;
+- channel messages both ways; the node repeated the Mantis's (shown "repeated 1 time");
+- direct messages both ways, encrypted with the pair's key: the Mantis's acknowledged by the node
+  ("delivered"), the node's acknowledged by the Mantis, the acks of the acks exchanged with no
+  retransmission left; the first message from a node whose key the Mantis did not have was answered
+  "unknown public key", and the node's node info followed;
+- the packet encodings (header, Data, User, Position, Routing) are compared byte for byte with the
+  official protobuf definitions in host tests.
 
 ### MeshCore
 
-The MeshCore nodes in range, the channels whose key is known and the traffic, passively (receive only).
-It listens with a MeshCore radio preset - **EU/UK Narrow** by default: 869.618 MHz, SF8, 62.5 kHz, sync
-word 0x12, a 16-symbol preamble. **Preset** cycles the community presets of the EU 868 band:
+A MeshCore chat node on the device: it reads the mesh and takes part in it, never repeating. It listens
+with a MeshCore radio preset - **EU/UK Narrow** by default: 869.618 MHz, SF8, 62.5 kHz, sync word 0x12, a
+16-symbol preamble. The preset (in **Setup**) is one of the community presets of the EU 868 band:
 
 | Preset | Radio | Used in |
 |---|---|---|
@@ -338,62 +393,90 @@ word 0x12, a 16-symbol preamble. **Preset** cycles the community presets of the 
 | CZ Narrow | 869.432 MHz, SF7, 62.5 kHz | Czech Republic |
 | EU/UK Long | 869.525 MHz, SF11, 250 kHz | the former EU/UK default, now deprecated |
 
-A MeshCore packet is a header (route: flood or direct; payload type; version), optional transport codes,
-the path - a short hash of each repeater the packet went through - and the payload. What can be read
-without being part of the network:
+**Reading.** A MeshCore packet is a header (route: flood or direct; payload type; version), optional
+transport codes, the path - a short hash of each repeater the packet went through - and the payload:
 
-- **adverts** are sent in clear: a node announces its public key, its clock, its type (chat, repeater,
-  room server, sensor), an optional position and its name - they fill the node list. The advert's
+- **adverts** are sent in clear: a node announces its public key (Ed25519), its clock, its type (chat,
+  repeater, room server, sensor), an optional position and its name - they fill the node list. Their
   signature is not checked;
 - **group messages** are encrypted with the channel key (AES-128 with a 2-byte HMAC-SHA256 tag): the
   **public channel**'s key is published, so its messages are always read; a **#hashtag** channel's key is
-  derived from its name, and a private channel needs its key - both can be added under **Keys**;
-- **direct messages, requests, responses, returned paths and logins** stay encrypted between two nodes'
-  keys: only the one-byte hashes of the sender and the receiver are visible (shown with the node's name
-  when one known node matches), and for a login the sender's whole public key;
-- **acks, traces and discover requests / replies** are listed by kind (a discover reply carries the node's
-  type, its SNR and its key).
+  derived from its name, and a private channel needs its key - both can be added in **Setup**;
+- **direct messages, requests, responses and returned paths** between other nodes stay encrypted
+  between their keys: only the one-byte hashes of the sender and the receiver are visible (shown with
+  the node's name when one known node matches), and for a login the sender's whole public key;
+- **acks, traces and discover requests / replies** are listed by kind.
 
 A packet relayed by several repeaters is counted once (the payload is the same, only the path grows).
 
-The screen has three views:
+**Taking part.** The Mantis is a chat node of its own:
 
-- **Nodes** - the nodes whose advert was heard, most recent first: name (or the start of the key), type,
-  signal, hops, how long ago and, when both have a position, the distance; a tap opens the node (type,
-  key, signal, hops or zero-hop, the repeaters its advert came through - named when known -, position,
-  distance, the node's own clock, adverts heard).
-- **Chat** - the group messages of the known channels, newest at the bottom, with the sender's name, the
-  channel (when not the public one), the time and the signal. **Keys** lists the channels with their
-  message count: **Add** takes `#name` for a hashtag channel, or a name and the key (16 or 32 bytes, in
-  hex or base64) for a private one - up to four besides the public channel, kept on the device; tap one
-  to select it for **Remove**.
-- **Traffic** - the count of each kind of packet (and of packets on the frequency that are not MeshCore),
-  then the latest packets with who sent them to whom.
+- **identity**: an Ed25519 key pair made once and kept on the device (its public key is its address; one
+  starting 00 or FF is not used, those are reserved), and a name (`Mantis` and four hex digits by
+  default);
+- **adverts**, signed with that key: a zero-hop one to the neighbours when the tool starts and when the
+  name changes; **Advert** (the neighbours) and **Flood it** (through the mesh) send one on request. The
+  position goes in it only when chosen in Setup - rounded to two decimals (about 1 km) or precise - and
+  never from inside a GPS exclusion zone;
+- **channel messages**: "name: text", encrypted with the channel key, by flood; the card says when a
+  repeater was heard repeating it;
+- **direct messages** to a node whose advert was heard: encrypted with the pair's key - X25519 of the two
+  Ed25519 keys turned into their Montgomery form, as MeshCore does; AES-128 with the HMAC tag - by flood.
+  The receiver answers with the path the message came by and the ack inside; with no ack after 25 s the
+  message goes again (twice). The Mantis acknowledges the direct messages it receives the same way
+  (the returned path with the ack); a repeat is acknowledged again but shown once;
+- **contacts**: the keys and names of the chat nodes heard are kept on the device (24), so direct messages
+  still work after a restart;
+- **power**: 20 dBm by default (10 to 22); the C5 keeps the duty cycle and listens before talking.
+
+The screen: **Nodes** lists the nodes whose advert was heard, most recent first - name (or the start of
+the key), type, signal, hops, how long ago and, when both have a position, the distance; a tap opens the
+node (type, key, signal, hops or zero-hop, the repeaters its advert came through - named when known -,
+position, distance, the node's own clock) with **Message**. **Chats** lists the conversations - the
+channels and the direct messages - with what is new; a conversation shows the cards and the compose bar,
+as in Meshtastic. **Setup**: the name, the preset, the position in the advert, the power, the **Channels**
+(**Add** takes `#name` for a hashtag channel, or a name and the key - 16 or 32 bytes, hex or base64 - for a
+private one; up to four besides the public channel, kept on the device; tap one to **Remove** it), the
+**Traffic** (the count of each kind of packet, and of packets on the frequency that are not MeshCore, then
+the latest packets with who sent them to whom), **Advert** and **Flood it**.
 
 Adverts are not frequent. With the firmware's defaults a repeater or room server announces itself to its
-direct neighbours every one to four hours once configured (every 2 minutes on a fresh install) and
-floods an advert through the mesh every 47 hours; a chat node announces itself when its user asks. So
-the node list fills slowly, while group messages and traffic show at once.
+direct neighbours every one to four hours once configured (every 2 minutes on a fresh install) and floods
+an advert through the mesh every 47 hours; a chat node announces itself when its user asks. So the node
+list fills slowly, while group messages and traffic show at once.
 
-Console, on the S3: `meshcore` shows the state, the traffic counts, the nodes, the channels of unknown
-keys and the chat; `meshcore start` / `stop`, `meshcore preset [name|1-4]` (without a name it lists
-them), `meshcore chan` lists the channels - `chan add <#name | name key>`, `chan del <n>` -, `meshcore log`
-the latest packets; `meshcore selftest` checks AES-128 (FIPS-197), HMAC-SHA256 (RFC 4231), the public
-channel's hash (0x11), the key of `#test` against the value MeshCore publishes, and decrypts a whole group
-message built by an independent implementation.
+Console, on the S3: `meshcore` shows this node, the traffic counts, the nodes, the channels of unknown keys
+and the chat; `meshcore start` / `stop`, `meshcore preset [name|1-4]`, `meshcore send <text>` (public
+channel), `meshcore chsend <ch> <text>`, `meshcore dm <name|key prefix> <text>`, `meshcore name <name>`,
+`meshcore advert [flood]`, `meshcore loc off|approx|precise`, `meshcore power <dBm>`,
+`meshcore chan [add <#name | name key> | del <n>]`, `meshcore log`; `meshcore selftest` checks AES-128
+(FIPS-197), HMAC-SHA256 (RFC 4231), the public channel's hash (0x11), the key of `#test` against the value
+MeshCore publishes, a whole group message built by an independent implementation, an Ed25519 key from its
+seed (against pycryptodome) and the pair key of MeshCore's own test key and another (against an
+independent computation). Ed25519 comes from the `rweather/Crypto` library (MIT), a build dependency of
+the display board.
+
+Not done: repeating (on purpose), logins to repeaters and room servers, requests (status, telemetry),
+traces, and checking the signature of the adverts heard.
 
 Tested against a Heltec WiFi LoRa 32 V3 running the official MeshCore companion firmware 1.19.0 (EU/UK
-Narrow) at a few metres: its flood advert filled the node list - name, type, key, position, its clock -
-at -47 dBm, SNR 11; its messages on the public channel, on `#test` and on a `#mantis` channel added from
-the touchscreen were decrypted and shown in the chat; a direct message it sent to another contact appeared
-in the traffic with the sender's name and the receiver's hash.
+Narrow) at a few metres:
+
+- reading: its adverts (name, type, key, position, its clock; -47 dBm, SNR 11) and its messages on the
+  public channel, on `#test` and on a `#mantis` channel added from the touchscreen;
+- the node accepted the Mantis's signed advert and added it as a contact;
+- channel messages both ways;
+- direct messages both ways: the node's to the Mantis decrypted, and acknowledged by the Mantis with the
+  returned path - the node received the very ack it expected; the Mantis's to the node received, and its
+  returned path with the ack marked it "delivered".
 
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
-[responsible use](../responsible-use.md): passive monitoring and detection, and two-way use only with
-your **own** devices, respecting the ~1% duty-cycle limit on 868 MHz. Jamming, flooding a mesh and
-spoofing other people's nodes are deliberately out of scope.
+[responsible use](../responsible-use.md): passive monitoring and detection, two-way use with your own
+devices, and taking part in the public meshes as an ordinary node under its own name, respecting the
+duty cycle of the 868 MHz band. Jamming, flooding a mesh and spoofing other people's nodes are
+deliberately out of scope.
 
 **Receive only (passive):**
 
@@ -422,19 +505,16 @@ spoofing other people's nodes are deliberately out of scope.
    **Done** (see [Range test](#range-test)).
 9. **Test beacon** - send a known test frame periodically on a private channel for the range test.
 
-**Mesh-network interoperability (own nodes only; the largest efforts, built last).** All three are LoRa
-mesh stacks; with raw access to the SX1262 Mantis can detect them passively and, on your own network,
-take part. Built detector-first, then messaging:
+**Mesh-network interoperability (the largest efforts, built last).** All three are LoRa mesh stacks;
+with raw access to the SX1262 Mantis can detect them passively and take part as a node. Built
+detector-first, then messaging:
 
-10. **Meshtastic** - detect nodes and read the public channel: **done** (see [Meshtastic](#meshtastic)).
-    Still to build: **messaging**: join as a node on your own channel to
-    send and receive text and read the node database. Feasible because we drive the radio directly (the
-    reason an AT-command module was rejected); the heaviest piece is the Meshtastic stack itself - the
-    exact LoRa PHY per region/preset, the AES-encrypted packet format, protobufs and the flood routing.
-11. **MeshCore** - detect its nodes and read the public and known channels: **done** (see
-    [MeshCore](#meshcore)). Still to build: take part on your own MeshCore network (its own routing and
-    packet format, Ed25519 identities and per-contact encryption; lighter than Meshtastic but still a
-    full stack).
+10. **Meshtastic** - detect the nodes, read the known channels, and take part as a node: channel messages,
+    direct messages encrypted with the pair's key and acknowledged, node info, position. **Done** (see
+    [Meshtastic](#meshtastic)); it never relays.
+11. **MeshCore** - detect the nodes, read the known channels, and take part as a chat node: signed adverts,
+    channel messages, direct messages with the returned path and the ack. **Done** (see
+    [MeshCore](#meshcore)); it never repeats.
 12. **Reticulum (RNode)** - act as an **RNode-compatible LoRa interface**: speak the RNode serial
     protocol so a host running Reticulum (RNS) uses Mantis as its radio, and/or detect Reticulum LoRa
     traffic. This turns Mantis into a Reticulum radio rather than a standalone node.

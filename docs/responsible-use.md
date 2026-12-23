@@ -73,6 +73,28 @@ networks the data is encrypted; on **open** networks it is readable. So:
 
 The detection of attacks does not need a capture: the monitor alone raises the alerts.
 
+## LoRa (868 MHz)
+
+The [LoRa tools](tools/lora.md) listen to the 868 MHz band, and some transmit:
+
+- **Messaging** and the **Range test** talk only with other Mantis units, on a channel of your own.
+- **Meshtastic** and **MeshCore** take part in those meshes the way an ordinary node does: under an
+  identity made on the device and a name of their own, on the public channels and on your own. They
+  never relay or repeat other nodes' packets, never send in another node's name, and announce themselves
+  at the pace of the firmware (Meshtastic node info every three hours; a MeshCore advert to the
+  neighbours when the tool starts, through the whole mesh only when you ask).
+- Every send keeps the band's **duty cycle** (counted on the C5 per sub-band: 1 % of the hour on most of
+  the band, 10 % on 869.4-869.65 MHz) and **listens before talking**, so it does not start over a packet
+  already on the air.
+- A public channel is public: what you write there is read by every node in range and can be carried
+  further (by repeaters, and by gateways to the internet). A direct message is encrypted between two
+  devices, not hidden from their owners.
+- Reading a channel whose key you were given is what every node of that channel does; adding the key of a
+  private channel you were not given is not.
+
+Jamming the band, flooding a mesh with packets and impersonating other nodes are left out, as everywhere
+else in Mantis.
+
 ## The law
 
 Laws differ from country to country, and this is not legal advice. In general:

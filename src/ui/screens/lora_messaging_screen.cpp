@@ -1,9 +1,10 @@
 // Mantis - screen "Messaging": short text between Mantis units over LoRa, on a private encrypted channel
-// (the loramsg tool; the SX1262 is on the C5, driven over the link). The chat shows the messages, newest
-// at the bottom: ours with their state (sending, delivered with the signal of the reply, no reply, no
-// airtime left), the others' with the sender's name and signal. Write opens the keyboard; Setup sets this
-// unit's name, the channel, its key and the frequency - units read each other with the same three. While
-// the screen is open the receive runs; leaving stops it. Fourth of the LoRa tools (see docs/tools/lora.md).
+// (the loramsg tool; the SX1262 is on the C5, driven over the link). The chat shows the messages as cards,
+// newest at the bottom (the shared chat look, ui/chat.h): ours with their state (sending, delivered with
+// the signal of the reply, no reply, no airtime left), the others' with the sender's name and signal. The
+// compose bar opens the keyboard; the sliders button opens Setup - this unit's name, the channel, its key and
+// the frequency - units read each other with the same three. While the screen is open the receive runs;
+// leaving stops it. Fourth of the LoRa tools (see docs/tools/lora.md).
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -16,6 +17,7 @@
 
 #include "hal/hal.h"
 #include "tools/loramsg/loramsg.h"
+#include "ui/chat.h"
 #include "ui/draw.h"
 #include "ui/keyboard.h"
 #include "ui/screen.h"
@@ -28,37 +30,6 @@ namespace {
 namespace msg = ::mantis::messaging;
 
 constexpr int16_t kLineH = 16;  // the small font's line pitch
-constexpr int kMaxLines = 10;
-
-// Word-wrap `text` to `maxW` pixels with the current font: the start and length of each line.
-int wrapLines(Gfx& g, const char* text, int16_t maxW, const char* starts[], int lens[], int maxLines) {
-    int n = 0;
-    const char* p = text;
-    char buf[160];
-    while (*p != '\0' && n < maxLines) {
-        while (*p == ' ') ++p;
-        if (*p == '\0') break;
-        int len = 0, lastSpace = -1;
-        for (;;) {  // grow the line while it fits
-            if (p[len] == '\0') break;
-            const int next = len + 1;
-            if (next >= static_cast<int>(sizeof(buf))) break;
-            memcpy(buf, p, next);
-            buf[next] = '\0';
-            if (g.textWidth(buf) > maxW) break;
-            if (p[len] == ' ') lastSpace = len;
-            len = next;
-        }
-        if (len == 0) len = 1;  // a single character wider than the line: take it anyway
-        else if (p[len] != '\0' && p[len] != ' ' && lastSpace > 0) len = lastSpace;  // break at a word
-        starts[n] = p;
-        lens[n] = len;
-        ++n;
-        p += len;
-    }
-    return n;
-}
-
 class LoraMessagingScreen : public Screen {
 public:
     const char* title() const override { return "Messaging"; }
@@ -108,73 +79,47 @@ public:
             drawSetup(g, a);
             return;
         }
-        const int16_t x = static_cast<int16_t>(a.x + 12);
-        const int16_t bw = static_cast<int16_t>(a.w - 24);
-        const int16_t rx = static_cast<int16_t>(a.x + a.w - 12);
         const msg::Settings& s = msg::settings();
-        char buf[64];
-
-        // Header: channel and frequency, then this unit's name and the airtime left this hour.
-        g.setFont(theme::kFontBold);
-        g.setTextColor(theme::kAccent);
-        g.setTextDatum(lgfx::textdatum_t::top_left);
-        snprintf(buf, sizeof(buf), "#%s", s.channel);
-        draw::fitted(g, buf, x, static_cast<int16_t>(a.y + 4), static_cast<int16_t>(bw - 90));
-        g.setFont(theme::kFontSmall);
-        g.setTextColor(theme::kTextDim);
-        g.setTextDatum(lgfx::textdatum_t::top_right);
-        snprintf(buf, sizeof(buf), "%.3f MHz", msg::freqAt(s.freqIdx) / 1000000.0);
-        g.drawString(buf, rx, static_cast<int16_t>(a.y + 6));
-        g.setTextDatum(lgfx::textdatum_t::top_left);
+        char title[24], sub[64];
+        snprintf(title, sizeof(title), "#%s", s.channel);
         if (note_[0] != '\0') {
-            g.setTextColor(theme::kWarning);
-            strlcpy(buf, note_, sizeof(buf));
+            strlcpy(sub, note_, sizeof(sub));
         } else if (!msg::radioUp()) {
-            g.setTextColor(theme::kWarning);
-            strlcpy(buf, "Starting the radio...", sizeof(buf));
+            strlcpy(sub, "Starting the radio...", sizeof(sub));
         } else {
             const uint32_t budget = msg::dutyBudgetMs(), used = msg::dutyUsedMs();
             const uint32_t left = budget > used ? budget - used : 0;
-            g.setTextColor(theme::kTextDim);
-            snprintf(buf, sizeof(buf), "%s  -  air left %lu.%lu s", s.name, static_cast<unsigned long>(left / 1000),
-                     static_cast<unsigned long>((left % 1000) / 100));
+            snprintf(sub, sizeof(sub), "%.3f MHz, air %lu s", msg::freqAt(s.freqIdx) / 1000000.0,
+                     static_cast<unsigned long>(left / 1000));
         }
-        draw::fitted(g, buf, x, static_cast<int16_t>(a.y + 26), bw);
-        g.drawFastHLine(x, static_cast<int16_t>(a.y + 44), bw, theme::kSeparator);
+        chat::drawHeader(g, static_cast<int16_t>(a.x + 12), static_cast<int16_t>(a.y + 4),
+                         static_cast<int16_t>(a.w - 132), title, sub, theme::kAccent);
+        // the setup button (sliders) and the scroll arrows
+        const Rect su = hdrSetup(a);
+        draw::addControl(su);
+        g.drawRoundRect(su.x, su.y, su.w, su.h, 5, theme::kAccent);
+        draw::icon(g, "system", static_cast<int16_t>(su.x + su.w / 2), static_cast<int16_t>(su.y + su.h / 2), 8, theme::kAccent);
 
-        // The chat, newest at the bottom, from the scroll position up.
-        const Rect list = listArea(a);
+        // The chat, newest at the bottom, as cards (the shared chat look).
+        const Rect list = threadArea(a);
         const int n = msg::count();
         canUp_ = false;
         if (n == 0) {
+            g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
             draw::wrapped(g, "No messages yet. Write one: every Mantis on the same channel, key and frequency "
                              "reads it, and answers so you see it delivered.",
-                          x, list.y, bw, kLineH);
+                          static_cast<int16_t>(a.x + 12), static_cast<int16_t>(list.y + 8),
+                          static_cast<int16_t>(a.w - 24), kLineH);
+        } else {
+            if (scroll_ > n - 1) scroll_ = n - 1;
+            CardCtx ctx;
+            canUp_ = chat::drawThread(g, list, n, scroll_, &cardFor, &ctx);
         }
-        int16_t bottom = static_cast<int16_t>(list.y + list.h);
-        for (int i = n - 1 - scroll_; i >= 0; --i) {
-            const msg::Message& m = msg::at(i);
-            const char* starts[kMaxLines];
-            int lens[kMaxLines];
-            g.setFont(theme::kFontSmall);
-            const int lines = wrapLines(g, m.text, bw, starts, lens, kMaxLines);
-            const int16_t h = static_cast<int16_t>(kLineH * (1 + lines) + 6);
-            if (bottom - h < list.y) {
-                canUp_ = true;  // older messages above
-                break;
-            }
-            bottom = static_cast<int16_t>(bottom - h);
-            drawMessage(g, m, x, bottom, bw, starts, lens, lines);
-            if (i == 0) canUp_ = false;
-        }
-
-        // Footer: scroll, Write, Setup.
-        const Btns b = btns(a);
-        draw::arrowButton(g, b.up, true, canUp_);
-        draw::arrowButton(g, b.down, false, scroll_ > 0);
-        draw::button(g, b.write, "Write", !msg::sending());
-        draw::button(g, b.setup, "Setup", true);
+        draw::arrowButton(g, hdrUp(a), true, canUp_);
+        draw::arrowButton(g, hdrDown(a), false, scroll_ > 0);
+        chat::drawComposer(g, composer(a), msg::sending() ? "Sending..." : "Type a message...", !msg::sending());
     }
 
     bool tap(int16_t tx, int16_t ty, const Rect& a) override {
@@ -185,25 +130,24 @@ public:
             return true;
         }
         if (setup_) return tapSetup(tx, ty, a);
-        const Btns b = btns(a);
-        if (b.up.contains(tx, ty)) {
+        if (hdrUp(a).contains(tx, ty)) {
             if (canUp_) ++scroll_;
             return true;
         }
-        if (b.down.contains(tx, ty)) {
+        if (hdrDown(a).contains(tx, ty)) {
             if (scroll_ > 0) --scroll_;
             return true;
         }
-        if (b.write.contains(tx, ty)) {
+        if (composer(a).contains(tx, ty)) {
             if (msg::sending()) {
                 note("Wait: a message is still being sent");
             } else {
                 typing_ = Typing::Message;
-                kb_.open("Message to the channel", "", 150);
+                kb_.open("Message to the channel", "", 128);
             }
             return true;
         }
-        if (b.setup.contains(tx, ty)) {
+        if (hdrSetup(a).contains(tx, ty)) {
             setup_ = true;
             return true;
         }
@@ -244,76 +188,59 @@ public:
 private:
     enum class Typing : uint8_t { None, Message, Name, Channel, Key };
 
-    struct Btns { Rect up, down, write, setup; };
-    static Btns btns(const Rect& a) {
-        const int16_t m = 8, gap = 6, bh = 40, arrow = 40;
-        const int16_t y = static_cast<int16_t>(a.y + a.h - 6 - bh);
-        const int16_t wide = static_cast<int16_t>((a.w - 2 * m - 2 * arrow - 3 * gap) / 2);
-        Btns b;
-        b.up = {static_cast<int16_t>(a.x + m), y, arrow, bh};
-        b.down = {static_cast<int16_t>(a.x + m + arrow + gap), y, arrow, bh};
-        b.write = {static_cast<int16_t>(a.x + m + 2 * (arrow + gap)), y, wide, bh};
-        b.setup = {static_cast<int16_t>(a.x + m + 2 * (arrow + gap) + wide + gap), y, wide, bh};
-        return b;
+    Rect hdrSetup(const Rect& a) const { return {static_cast<int16_t>(a.x + a.w - 112), static_cast<int16_t>(a.y + 4), 32, 30}; }
+    Rect hdrUp(const Rect& a) const { return {static_cast<int16_t>(a.x + a.w - 76), static_cast<int16_t>(a.y + 4), 32, 30}; }
+    Rect hdrDown(const Rect& a) const { return {static_cast<int16_t>(a.x + a.w - 40), static_cast<int16_t>(a.y + 4), 32, 30}; }
+    Rect threadArea(const Rect& a) const {
+        return {a.x, static_cast<int16_t>(a.y + 40), a.w, static_cast<int16_t>(a.h - 40 - 44)};
     }
-    static Rect listArea(const Rect& a) {
-        return {static_cast<int16_t>(a.x + 12), static_cast<int16_t>(a.y + 50), static_cast<int16_t>(a.w - 24),
-                static_cast<int16_t>(a.h - 50 - 52)};
+    Rect composer(const Rect& a) const {
+        return {static_cast<int16_t>(a.x + 6), static_cast<int16_t>(a.y + a.h - 40), static_cast<int16_t>(a.w - 12), 34};
     }
 
-    void drawMessage(Gfx& g, const msg::Message& m, int16_t x, int16_t y, int16_t bw, const char* starts[],
-                     const int lens[], int lines) {
-        char head[64], state[40];
-        uint16_t stateColor = theme::kTextDim;
+    struct CardCtx {
+        char status[4][40];
+        int slot = 0;
+    };
+
+    static void cardFor(int i, chat::Card& c, void* vctx) {
+        CardCtx& t = *static_cast<CardCtx*>(vctx);
+        const msg::Message& m = msg::at(i);
+        char* state = t.status[t.slot];
+        t.slot = (t.slot + 1) % 4;
         const bool mine = m.state != msg::State::Received;
-        if (!mine) {
-            snprintf(head, sizeof(head), "%s  %s", m.name[0] ? m.name : "?", m.time);
-            snprintf(state, sizeof(state), "%d dBm", m.rssi);
-        } else {
-            snprintf(head, sizeof(head), "me  %s", m.time);
-            switch (m.state) {
-            case msg::State::Delivered:
-                stateColor = theme::kAccent;
-                if (m.acks > 1) snprintf(state, sizeof(state), "delivered x%u  %d dBm", m.acks, m.rssi);
-                else snprintf(state, sizeof(state), "delivered  %d dBm", m.rssi);
-                break;
-            case msg::State::NoReply:
-                stateColor = theme::kWarning;
-                strlcpy(state, "no reply", sizeof(state));
-                break;
-            case msg::State::DutyCycle:
-                stateColor = theme::kWarning;
-                snprintf(state, sizeof(state), "no airtime: wait %lu min",
-                         static_cast<unsigned long>((m.waitMs + 59999) / 60000));
-                break;
-            case msg::State::Failed:
-                stateColor = theme::kError;
-                strlcpy(state, "not sent", sizeof(state));
-                break;
-            case msg::State::Waiting:
-                strlcpy(state, "sent, waiting...", sizeof(state));
-                break;
-            default:
-                strlcpy(state, "sending...", sizeof(state));
-                break;
-            }
+        c.name = mine ? msg::settings().name : (m.name[0] ? m.name : "?");
+        c.text = m.text;
+        c.time = m.time;
+        c.mine = mine;
+        c.rssi = m.rssi;
+        c.snr = m.snr;
+        c.showSignal = !mine;
+        if (!mine) return;
+        uint16_t colour = 0;
+        switch (m.state) {
+        case msg::State::Delivered:
+            colour = theme::kAccent;
+            if (m.acks > 1) snprintf(state, 40, "delivered x%u  %d dBm", m.acks, m.rssi);
+            else snprintf(state, 40, "delivered  %d dBm", m.rssi);
+            break;
+        case msg::State::NoReply:
+            colour = theme::kWarning;
+            strlcpy(state, "no reply", 40);
+            break;
+        case msg::State::DutyCycle:
+            colour = theme::kWarning;
+            snprintf(state, 40, "no airtime: wait %lu min", static_cast<unsigned long>((m.waitMs + 59999) / 60000));
+            break;
+        case msg::State::Failed:
+            colour = theme::kError;
+            strlcpy(state, "not sent", 40);
+            break;
+        case msg::State::Waiting: strlcpy(state, "sent, waiting...", 40); break;
+        default: strlcpy(state, "sending...", 40); break;
         }
-        g.setFont(theme::kFontSmall);
-        g.setTextDatum(lgfx::textdatum_t::top_right);
-        g.setTextColor(stateColor);
-        g.drawString(state, static_cast<int16_t>(x + bw), y);
-        const int16_t sw = static_cast<int16_t>(g.textWidth(state) + 8);
-        g.setTextDatum(lgfx::textdatum_t::top_left);
-        g.setTextColor(theme::kTextDim);
-        draw::fitted(g, head, x, y, static_cast<int16_t>(bw - sw));
-        g.setTextColor(mine ? theme::kAccent : theme::kText);
-        char line[160];
-        for (int i = 0; i < lines; ++i) {
-            const int n = lens[i] < static_cast<int>(sizeof(line)) - 1 ? lens[i] : static_cast<int>(sizeof(line)) - 1;
-            memcpy(line, starts[i], n);
-            line[n] = '\0';
-            g.drawString(line, x, static_cast<int16_t>(y + kLineH * (1 + i)));
-        }
+        c.status = state;
+        c.statusColor = colour;
     }
 
     // ---- Setup: name, channel, key, frequency ----

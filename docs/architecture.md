@@ -24,7 +24,7 @@ The layers below describe one board's firmware; both boards build from this same
  │ board profiles, SD card,     │ command line, attack detection  │
  │ I2C, RTC, battery            │                                 │
  ├──────────────────────────────┴────────────────────────────────┤
- │ Arduino core 3.3 / ESP-IDF 5.5, LovyanGFX                      │
+│ Arduino core 3.3 / ESP-IDF 5.5, LovyanGFX, Crypto (Ed25519)     │
  └───────────────────────────────────────────────────────────────┘
 ```
 

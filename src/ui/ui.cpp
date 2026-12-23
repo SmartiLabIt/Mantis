@@ -829,8 +829,9 @@ void onButtons(uint8_t fired) {
                     }
                 }
                 g_dirty = true;
-            } else if (fired & hal::BtnBack) {
-                showMenu();
+            } else if (fired & hal::BtnBack) {  // one step back, like the back button: a sub-view first
+                if (g_screen == nullptr || !g_screen->back()) showMenu();
+                else g_dirty = true;
             }
             break;
         }

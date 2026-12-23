@@ -15,6 +15,8 @@
 #include <Arduino.h>
 
 #include <cstdlib>
+#include <cstring>
+#include <esp_random.h>
 
 #include "core/log.h"
 #include "core/tool.h"
@@ -89,7 +91,16 @@ bool g_rxOn = false;          // the radio is receiving: RSSI reads are valid on
 // transmit (Messaging): one packet at a time, then back to receiving
 uint16_t g_preamble = 8;      // set by start(): 8 for most networks, 16 for Meshtastic
 lora::DutyCycle g_duty;       // airtime spent in the last hour (the sub-band's permille is set per send)
-bool g_txBusy = false;
+bool g_txBusy = false;        // a send is queued or on the air
+bool g_txOnAir = false;       // ... and it is on the air now
+// Listen before talk: a queued packet waits a random few slots and goes out when no packet is being
+// received at our SF (a preamble or a header heard lately); after kLbtMaxMs it goes out anyway.
+uint8_t g_txBuf[255];
+uint8_t g_txLen = 0;
+int8_t g_txDbm = 0;
+uint32_t g_txQueuedMs = 0, g_txDueMs = 0;
+uint32_t g_rxBusyUntil = 0;   // a packet is being received until then (millis), as far as we know
+constexpr uint32_t kLbtMaxMs = 4000;
 uint32_t g_txStartMs = 0, g_txExpectMs = 0;
 uint32_t g_txSeq = 0, g_txAirMs = 0, g_txWaitMs = 0;
 TxResult g_txResult = TxResult::Sent;
@@ -116,6 +127,7 @@ void imageBytes(uint32_t hz, uint8_t& f1, uint8_t& f2) {
 void endTx(TxResult r) {  // a send is over (or refused): publish its result
     g_txResult = r;
     g_txBusy = false;
+    g_txOnAir = false;
     ++g_txSeq;
 }
 
@@ -252,7 +264,9 @@ uint32_t bwHz(uint8_t code) {
 void armFixedRx() {  // the fixed-SF receive: decode packets with the sync word (after start or a transmit)
     sx::setPacketParamsLora(g_preamble, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
     sx::setBufferBaseAddress(0, 0);
-    sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
+    // Preamble and header too: they say a packet is arriving, for the listen-before-talk of a send.
+    sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr | sx::kIrqPreambleDetected |
+                            sx::kIrqHeaderValid,
                         sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
     sx::clearIrqStatus(0xFFFF);
     sx::setRxen(true);
@@ -270,6 +284,37 @@ void pollTx() {
     g_duty.record(g_txStartMs, done ? g_txAirMs : g_txExpectMs);  // a timeout still used the air
     armFixedRx();
     endTx(done ? TxResult::Sent : TxResult::Timeout);
+}
+
+uint32_t symbolUs() { return static_cast<uint32_t>((1000000ull << g_sf) / bwHz(g_bw)); }
+
+// A random wait of up to 8 slots of 2.5 symbols before talking, the way the mesh stacks spread their
+// transmissions so two nodes that waited for the same packet do not start together.
+uint32_t lbtDelayMs() {
+    const uint32_t slotMs = symbolUs() * 5 / 2 / 1000 + 1;
+    return esp_random() % (8 * slotMs + 1);
+}
+
+// Put the queued packet on the air: RX off, TX on (DIO2 drives the switch), TxDone ends it in pollTx().
+void startTx() {
+    const uint32_t bw = bwHz(g_bw);
+    const bool ldro = lora::ldroRequired(g_sf, bw);
+    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, g_preamble, g_txLen, true, true, ldro) / 1000u + 1u;
+    g_rxOn = false;
+    const uint8_t rc = sx::kStandbyRc;
+    sx::command(sx::kCmdSetStandby, &rc, 1);
+    sx::setRxen(false);  // the RX side of the RF switch off; DIO2 raises TXEN during the transmit
+    sx::setTxPowerDbm(g_txDbm);
+    sx::setBufferBaseAddress(0, 0);
+    sx::setPacketParamsLora(g_preamble, 1, g_txLen, 1, 0);
+    sx::writeTxBuffer(g_txBuf, g_txLen);
+    sx::setDioIrqParams(sx::kIrqTxDone | sx::kIrqTimeout, sx::kIrqTxDone | sx::kIrqTimeout, 0, 0);
+    sx::clearIrqStatus(0xFFFF);
+    g_txExpectMs = airMs;
+    // Timeout: the airtime plus a second, in 15.625 us steps (64 per ms).
+    sx::setTx((airMs + 1000u) * 64u);
+    g_txStartMs = millis();
+    g_txOnAir = true;
 }
 
 }  // namespace
@@ -342,13 +387,14 @@ void stop() { stopRadio(); }
 
 void poll() {
     if (g_mode != Mode::Run) return;
-    if (g_txBusy) {  // sending: nothing else until it ends
+    if (g_txOnAir) {  // transmitting: nothing else until it ends
         pollTx();
         return;
     }
     sampleEnergy();  // energy at any SF (RSSI is independent of the modem config)
 
     if (g_sf != 0) {  // fixed SF: pull packets
+        const uint32_t now = millis();
         const uint16_t irq = sx::getIrqStatus();
         if (irq & (sx::kIrqRxDone | sx::kIrqCrcErr)) {
             g_pktLen = sx::readRxPacket(g_pkt, sizeof(g_pkt));
@@ -357,8 +403,26 @@ void poll() {
             ++g_pktCount;
             ++g_pktSeq;
             sx::clearIrqStatus(0xFFFF);
+            g_rxBusyUntil = 0;
         } else if (irq & sx::kIrqHeaderErr) {
             sx::clearIrqStatus(0xFFFF);
+            g_rxBusyUntil = 0;
+        } else if (irq & (sx::kIrqPreambleDetected | sx::kIrqHeaderValid)) {
+            // A packet is arriving: busy for a preamble-and-header's time, or a whole packet once its
+            // header is valid; RxDone or a header error ends it sooner.
+            uint32_t ms = symbolUs() * (g_preamble + 24u) / 1000u + 1u;
+            if (irq & sx::kIrqHeaderValid) {
+                const uint32_t bw = bwHz(g_bw);
+                ms = lora::airtimeUs(g_sf, bw, 1, g_preamble, 255, true, true, lora::ldroRequired(g_sf, bw)) / 1000u;
+            }
+            if (static_cast<int32_t>(now + ms - g_rxBusyUntil) > 0) g_rxBusyUntil = now + ms;
+            sx::clearIrqStatus(sx::kIrqPreambleDetected | sx::kIrqHeaderValid);
+        }
+        if (g_txBusy && static_cast<int32_t>(now - g_txDueMs) >= 0) {  // a queued send is due
+            if (static_cast<int32_t>(g_rxBusyUntil - now) > 0 && now - g_txQueuedMs < kLbtMaxMs)
+                g_txDueMs = g_rxBusyUntil + lbtDelayMs();  // someone is talking: wait for the end, then a few slots
+            else
+                startTx();
         }
         return;
     }
@@ -457,21 +521,14 @@ TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
     const int8_t cap = lora::maxPowerDbmFor(g_freqHz);
     if (dbm > cap) dbm = cap;
     if (dbm > 22) dbm = 22;  // the SX1262's own maximum
-    g_rxOn = false;
-    const uint8_t rc = sx::kStandbyRc;
-    sx::command(sx::kCmdSetStandby, &rc, 1);
-    sx::setRxen(false);  // the RX side of the RF switch off; DIO2 raises TXEN during the transmit
-    sx::setTxPowerDbm(dbm);
-    sx::setBufferBaseAddress(0, 0);
-    sx::setPacketParamsLora(g_preamble, 1, len, 1, 0);
-    sx::writeTxBuffer(data, len);
-    sx::setDioIrqParams(sx::kIrqTxDone | sx::kIrqTimeout, sx::kIrqTxDone | sx::kIrqTimeout, 0, 0);
-    sx::clearIrqStatus(0xFFFF);
-    g_txExpectMs = airMs;
-    // Timeout: the airtime plus a second, in 15.625 us steps (64 per ms).
-    sx::setTx((airMs + 1000u) * 64u);
-    g_txStartMs = now;
+    // Queue it: poll() puts it on the air after a random few slots, once no packet is being received.
+    memcpy(g_txBuf, data, len);
+    g_txLen = len;
+    g_txDbm = dbm;
+    g_txQueuedMs = now;
+    g_txDueMs = now + lbtDelayMs();
     g_txWaitMs = 0;
+    g_txOnAir = false;
     g_txBusy = true;
     return TxResult::Sent;
 }

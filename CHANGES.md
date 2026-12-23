@@ -445,3 +445,24 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   icons on the right take room; a tap anywhere on it goes back. With the joystick the back button is part
   of the focus round of a screen's buttons: Down past the last button lands on it, OK goes back (out of a
   sub-view first), Down again starts over.
+- LoRa **Meshtastic** and **MeshCore** completed: each is now a node on the device, not only a reader.
+  Meshtastic: a node number, names and a Curve25519 key pair kept on the device; node info at start, every
+  three hours and on request; text to the public channel and to up to three channels of your own (name and
+  PSK); direct messages encrypted with the pair's key (X25519, AES-256-CCM), acknowledged and retried, with
+  the ack proof of the current firmware; acks of the received ones (and of the acks that ask for one); the
+  keys learned kept for 16 nodes; optional position (rounded or precise, never from inside an exclusion
+  zone); role CLIENT_MUTE, it never relays. MeshCore: an Ed25519 identity kept on the device (rweather/Crypto
+  for Ed25519, a new dependency of the display board); signed adverts (zero hop at start, flood on request,
+  optional position); channel messages; direct messages with the pair key (X25519 from the two Ed25519 keys),
+  acknowledged through the returned path, retried; acks of the received ones; 24 contacts kept; it never
+  repeats. Both: power 10-22 dBm, `mesh` / `meshcore` console commands to send and set up, packet logs, and
+  self-tests against RFC 7748, FIPS-197, RFC 4231 and vectors from independent implementations. Tested both
+  ways against official firmware on a Heltec V3: Meshtastic 2.7.26 (channel and direct messages delivered
+  and acknowledged, node info and keys exchanged) and the MeshCore companion 1.19.0 (signed advert accepted,
+  channel and direct messages both ways, the expected acks).
+- LoRa: the C5 now listens before talking - a queued send waits a random few slots and for the end of a
+  packet being received (at most 4 s) - for every tool that transmits.
+- UI: one chat look for the messaging tools (`ui/chat.h`): message cards with initials avatars, coloured
+  names, signal bars or delivery state, a compose bar with a send button, conversation rows with a new-messages
+  badge - used by Messaging, Meshtastic and MeshCore (their screens rebuilt around Nodes, Chats and Setup).
+  The joystick's Back now steps out of a sub-view first, like the back button.

@@ -183,7 +183,10 @@ bool parseUser(const uint8_t* in, size_t len, User& u) {
         else if (f == 3 && wt == 2) copyString(p, n, u.shortName, sizeof(u.shortName));
         else if (f == 5 && wt == 0) u.hwModel = static_cast<uint32_t>(v);
         else if (f == 7 && wt == 0) u.role = static_cast<uint32_t>(v);
-        else if (f == 8 && wt == 2) u.hasPublicKey = n > 0;
+        else if (f == 8 && wt == 2) {
+            u.hasPublicKey = n == 32;
+            if (u.hasPublicKey) memcpy(u.publicKey, p, 32);
+        }
     }
     return r.ok() && (u.longName[0] || u.shortName[0] || u.id[0]);
 }
@@ -292,6 +295,217 @@ const char* hwModelName(uint32_t hw) {
     case 50: return "T-Deck";
     default: return "";
     }
+}
+
+// ---- sending -----------------------------------------------------------------------------------
+
+uint8_t makeFlags(uint8_t hopLimit, bool wantAck, uint8_t hopStart) {
+    return static_cast<uint8_t>((hopLimit & 0x07) | (wantAck ? 0x08 : 0) | ((hopStart & 0x07) << 5));
+}
+
+void writeHeader(const Header& h, uint8_t out[16]) {
+    put32(out, h.dest);
+    put32(out + 4, h.from);
+    put32(out + 8, h.id);
+    out[12] = h.flags;
+    out[13] = h.channel;
+    out[14] = h.nextHop;
+    out[15] = h.relayNode;
+}
+
+void PbWriter::raw(uint8_t b) {
+    if (n_ >= cap_) {
+        ok_ = false;
+        return;
+    }
+    buf_[n_++] = b;
+}
+
+void PbWriter::rawVarint(uint64_t v) {
+    do {
+        uint8_t b = static_cast<uint8_t>(v & 0x7F);
+        v >>= 7;
+        if (v) b |= 0x80;
+        raw(b);
+    } while (v);
+}
+
+void PbWriter::varint(uint32_t field, uint64_t v) {
+    rawVarint(static_cast<uint64_t>(field) << 3 | 0);
+    rawVarint(v);
+}
+
+void PbWriter::fixed32(uint32_t field, uint32_t v) {
+    rawVarint(static_cast<uint64_t>(field) << 3 | 5);
+    for (int i = 0; i < 4; ++i) raw(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+void PbWriter::bytes(uint32_t field, const uint8_t* d, size_t n) {
+    rawVarint(static_cast<uint64_t>(field) << 3 | 2);
+    rawVarint(n);
+    for (size_t i = 0; i < n; ++i) raw(d[i]);
+}
+
+void PbWriter::string(uint32_t field, const char* s) {
+    bytes(field, reinterpret_cast<const uint8_t*>(s), s ? strlen(s) : 0);
+}
+
+size_t encodeData(const DataOut& d, uint8_t* out, size_t cap) {
+    PbWriter w(out, cap);
+    w.varint(1, d.portnum);
+    if (d.payloadLen) w.bytes(2, d.payload, d.payloadLen);
+    if (d.wantResponse) w.varint(3, 1);
+    if (d.requestId) w.fixed32(6, d.requestId);
+    if (d.wantResponse) w.varint(9, 2);  // bitfield: bit 1 mirrors want_response
+    return w.ok() ? w.length() : 0;
+}
+
+size_t encodeUser(uint32_t nodeNum, const char* longName, const char* shortName, uint32_t hwModel, uint32_t role,
+                  const uint8_t* publicKey, uint8_t* out, size_t cap) {
+    char id[12];
+    static const char hex[] = "0123456789abcdef";
+    id[0] = '!';
+    for (int i = 0; i < 8; ++i) id[1 + i] = hex[(nodeNum >> (28 - 4 * i)) & 15];
+    id[9] = '\0';
+    PbWriter w(out, cap);
+    w.string(1, id);
+    w.string(2, longName);
+    w.string(3, shortName);
+    w.varint(5, hwModel);
+    if (role) w.varint(7, role);
+    if (publicKey) w.bytes(8, publicKey, 32);
+    return w.ok() ? w.length() : 0;
+}
+
+int32_t reducePrecision(int32_t v, uint32_t bits) {
+    if (bits == 0 || bits >= 32) return v;
+    uint32_t u = static_cast<uint32_t>(v) & (0xFFFFFFFFu << (32 - bits));
+    u += 1u << (31 - bits);
+    return static_cast<int32_t>(u);
+}
+
+size_t encodePosition(int32_t latI, int32_t lonI, int32_t altitude, uint32_t time, uint32_t precisionBits,
+                      uint8_t* out, size_t cap) {
+    PbWriter w(out, cap);
+    w.sfixed32(1, latI);
+    w.sfixed32(2, lonI);
+    if (altitude) w.varint(3, static_cast<uint64_t>(static_cast<int64_t>(altitude)));
+    if (time) w.fixed32(4, time);
+    w.varint(5, 2);  // location source: internal (the device's own GPS)
+    if (precisionBits) w.varint(23, precisionBits);
+    return w.ok() ? w.length() : 0;
+}
+
+size_t encodeRouting(uint32_t errorReason, const uint8_t* proof, size_t proofLen, uint8_t* out, size_t cap) {
+    PbWriter w(out, cap);
+    w.varint(3, errorReason);  // a oneof member: written even when NONE (0)
+    if (proof && proofLen) w.bytes(4, proof, proofLen);
+    return w.ok() ? w.length() : 0;
+}
+
+bool parseRouting(const uint8_t* in, size_t len, uint32_t& errorReason) {
+    errorReason = 0;
+    PbReader r(in, len);
+    uint32_t f;
+    uint8_t wt;
+    uint64_t v;
+    const uint8_t* p;
+    size_t n;
+    bool have = false;
+    while (r.next(f, wt, v, p, n)) {
+        if (f == 3 && wt == 0) {
+            errorReason = static_cast<uint32_t>(v);
+            have = true;
+        }
+    }
+    return r.ok() && have;
+}
+
+void ccmNonce(uint32_t packetId, uint32_t from, uint32_t extraNonce, uint8_t nonce[13]) {
+    memset(nonce, 0, 13);
+    put32(nonce, packetId);
+    put32(nonce + 4, extraNonce);
+    put32(nonce + 8, from);
+}
+
+size_t ackProofInput(uint32_t from, uint32_t to, uint32_t requestId, const uint8_t* routing, size_t routingLen,
+                     uint8_t* out, size_t cap) {
+    const size_t n = 3 + 12 + routingLen;
+    if (n > cap) return 0;
+    memcpy(out, "ack", 3);
+    put32(out + 3, from);
+    put32(out + 7, to);
+    put32(out + 11, requestId);
+    if (routingLen) memcpy(out + 15, routing, routingLen);
+    return n;
+}
+
+size_t expandPsk(const uint8_t* psk, size_t pskLen, uint8_t key[32]) {
+    memset(key, 0, 32);
+    if (psk == nullptr || pskLen == 0) return 0;
+    if (pskLen == 1) {
+        if (psk[0] == 0) return 0;
+        defaultKey(key);
+        key[15] = static_cast<uint8_t>(key[15] + psk[0] - 1);
+        return 16;
+    }
+    const size_t n = pskLen > 32 ? 32 : pskLen;
+    memcpy(key, psk, n);
+    return n <= 16 ? 16 : 32;
+}
+
+size_t decodePsk(const char* text, uint8_t out[32]) {
+    if (text == nullptr) return 0;
+    const size_t n = strlen(text);
+    if (n == 0) return 0;
+    auto hexv = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    bool hex = n % 2 == 0 && n <= 64 && (n == 2 || n == 32 || n == 64);
+    for (size_t i = 0; hex && i < n; ++i) hex = hexv(text[i]) >= 0;
+    if (hex) {
+        for (size_t i = 0; i < n / 2; ++i) out[i] = static_cast<uint8_t>(hexv(text[2 * i]) << 4 | hexv(text[2 * i + 1]));
+        return n / 2;
+    }
+    auto b64 = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+' || c == '-') return 62;
+        if (c == '/' || c == '_') return 63;
+        return -1;
+    };
+    uint32_t acc = 0;
+    int bits = 0;
+    size_t k = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (text[i] == '=') {
+            for (size_t j = i; j < n; ++j)
+                if (text[j] != '=') return 0;
+            break;
+        }
+        const int v = b64(text[i]);
+        if (v < 0) return 0;
+        acc = (acc << 6) | static_cast<uint32_t>(v);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            if (k >= 32) return 0;
+            out[k++] = static_cast<uint8_t>(acc >> bits);
+        }
+    }
+    return k;
+}
+
+uint8_t hopLimitForResponse(uint8_t hopStart, uint8_t hopLimit, uint8_t configured) {
+    if (hopStart == 0 || hopLimit > hopStart) return configured;  // hops unknown (older firmware)
+    const int used = hopStart - hopLimit;
+    if (used > configured) return static_cast<uint8_t>(used);
+    if (used + 2 < configured) return static_cast<uint8_t>(used + 2);
+    return configured;
 }
 
 }  // namespace mantis::mesh

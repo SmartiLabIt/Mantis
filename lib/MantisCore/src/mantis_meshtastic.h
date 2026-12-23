@@ -95,6 +95,7 @@ struct User {
     uint32_t hwModel = 0;
     uint32_t role = 0;
     bool hasPublicKey = false;
+    uint8_t publicKey[32] = {};  // its Curve25519 key, for direct messages (when hasPublicKey)
 };
 bool parseUser(const uint8_t* in, size_t len, User& u);
 
@@ -134,5 +135,89 @@ constexpr uint32_t kPortTelemetry = 67;
 constexpr uint32_t kPortTraceroute = 70;
 constexpr uint32_t kPortNeighborInfo = 71;
 constexpr uint32_t kPortMapReport = 73;
+
+// ---- sending -----------------------------------------------------------------------------------
+//
+// What a node puts on the air, as the Meshtastic firmware does: the 16-byte header (the originator sets
+// hop start = hop limit, next hop 0 = no preference, relay node = the last byte of its own number), then
+// the Data protobuf encrypted with the channel key (AES-CTR, nonceFor) - or, for a direct message to a
+// node whose key is known, with the pair's Curve25519 key (AES-256-CCM, 8-byte tag, then the 4-byte
+// extra nonce: 12 bytes more).
+
+constexpr uint8_t kDefaultHopLimit = 3;
+constexpr size_t kPkiOverhead = 12;    // CCM tag 8 + extra nonce 4
+constexpr size_t kMaxLoraPayload = 255;
+constexpr uint32_t kHwPrivate = 255;   // HardwareModel PRIVATE_HW
+constexpr uint32_t kRoleClientMute = 1;  // a client that does not rebroadcast
+constexpr uint32_t kRoutingNone = 0;   // Routing.Error NONE: the ack
+constexpr uint32_t kRoutingPkiUnknownPubkey = 35;
+
+// Header flags: hop limit (3 bits), want-ack, hop start (3 bits).
+uint8_t makeFlags(uint8_t hopLimit, bool wantAck, uint8_t hopStart);
+void writeHeader(const Header& h, uint8_t out[16]);
+
+// A minimal protobuf writer into a fixed buffer; ok() turns false if it ran out of room.
+class PbWriter {
+public:
+    PbWriter(uint8_t* buf, size_t cap) : buf_(buf), cap_(cap) {}
+    void varint(uint32_t field, uint64_t v);
+    void fixed32(uint32_t field, uint32_t v);
+    void sfixed32(uint32_t field, int32_t v) { fixed32(field, static_cast<uint32_t>(v)); }
+    void bytes(uint32_t field, const uint8_t* d, size_t n);
+    void string(uint32_t field, const char* s);
+    size_t length() const { return n_; }
+    bool ok() const { return ok_; }
+
+private:
+    void raw(uint8_t b);
+    void rawVarint(uint64_t v);
+    uint8_t* buf_;
+    size_t cap_;
+    size_t n_ = 0;
+    bool ok_ = true;
+};
+
+// Data: portnum, payload, want_response, request_id (an answer: the id it answers), bitfield (bit 1
+// mirrors want_response). Returns the length, 0 if it does not fit.
+struct DataOut {
+    uint32_t portnum = 0;
+    const uint8_t* payload = nullptr;
+    size_t payloadLen = 0;
+    bool wantResponse = false;
+    uint32_t requestId = 0;
+};
+size_t encodeData(const DataOut& d, uint8_t* out, size_t cap);
+// User (node info): "!xxxxxxxx", long and short name, hardware, role, public key (32 bytes or none).
+size_t encodeUser(uint32_t nodeNum, const char* longName, const char* shortName, uint32_t hwModel, uint32_t role,
+                  const uint8_t* publicKey, uint8_t* out, size_t cap);
+// Position: latitude / longitude (1e-7 degrees), altitude, time, and how many bits of precision are kept.
+size_t encodePosition(int32_t latI, int32_t lonI, int32_t altitude, uint32_t time, uint32_t precisionBits,
+                      uint8_t* out, size_t cap);
+// Keeps the top `bits` of a coordinate and centres it in the cell, as the firmware does before sending
+// a position on a channel with reduced precision (32 = unchanged).
+int32_t reducePrecision(int32_t v, uint32_t bits);
+// Routing: the error reason (NONE = an ack), optionally the ack proof.
+size_t encodeRouting(uint32_t errorReason, const uint8_t* proof, size_t proofLen, uint8_t* out, size_t cap);
+bool parseRouting(const uint8_t* in, size_t len, uint32_t& errorReason);
+
+// The AES-CCM nonce of a direct message (13 bytes): packet id, extra nonce, sender (all LE), a zero.
+void ccmNonce(uint32_t packetId, uint32_t from, uint32_t extraNonce, uint8_t nonce[13]);
+// The input of an ack proof (HMAC-SHA256 under the pair key, first kAckProofLen bytes): "ack", the ack's
+// from, to and request id (LE), then the encoded Routing without its proof. Returns the length.
+constexpr size_t kAckProofLen = 8;
+size_t ackProofInput(uint32_t from, uint32_t to, uint32_t requestId, const uint8_t* routing, size_t routingLen,
+                     uint8_t* out, size_t cap);
+
+// A channel key from its PSK, as the firmware expands it: none (0 bytes) = no encryption, one byte = the
+// default key numbered (1 = the default itself), a short key padded with zeros to 16, then 16 or 32.
+// Returns the key length (0 = no encryption).
+size_t expandPsk(const uint8_t* psk, size_t pskLen, uint8_t key[32]);
+// A PSK as the apps show it - base64 ("AQ==") - or in hex, 1 to 32 bytes. Returns its length, 0 if the
+// text is not one.
+size_t decodePsk(const char* text, uint8_t out[32]);
+// The hop limit of an answer (an ack): the hops the request took, with a margin of two, within the
+// configured limit - or that many if the request took more; the configured limit when the request does
+// not say (hop start 0, older firmware).
+uint8_t hopLimitForResponse(uint8_t hopStart, uint8_t hopLimit, uint8_t configured = kDefaultHopLimit);
 
 }  // namespace mantis::mesh
