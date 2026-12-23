@@ -219,6 +219,49 @@ void setCadParams(uint8_t symbols, uint8_t detPeak, uint8_t detMin, uint8_t exit
 
 void setCad() { command(kCmdSetCad, nullptr, 0); }
 
+void setDio2AsRfSwitchCtrl(bool on) {
+    const uint8_t p = on ? 0x01 : 0x00;
+    command(kCmdSetDio2AsRfSwitchCtrl, &p, 1);
+}
+
+void setTxPowerDbm(int8_t dbm) {
+    if (dbm > 22) dbm = 22;
+    if (dbm < -9) dbm = -9;
+    // SetPaConfig (paDutyCycle, hpMax, deviceSel 0 = SX1262, paLut 1). For 22, 20, 17 and 14 dBm the
+    // datasheet's optimal settings, with 22 in SetTxParams; for any other level the full-power settings
+    // with the level itself in SetTxParams (correct output, a little less efficient).
+    uint8_t duty = 0x04, hpMax = 0x07, power = static_cast<uint8_t>(dbm);
+    if (dbm == 22) { duty = 0x04; hpMax = 0x07; power = 22; }
+    else if (dbm == 20) { duty = 0x03; hpMax = 0x05; power = 22; }
+    else if (dbm == 17) { duty = 0x02; hpMax = 0x03; power = 22; }
+    else if (dbm == 14) { duty = 0x02; hpMax = 0x02; power = 22; }
+    const uint8_t pa[4] = {duty, hpMax, 0x00, 0x01};
+    command(kCmdSetPaConfig, pa, 4);
+    const uint8_t ocp = 0x38;  // over-current protection 140 mA (the SX1262 value after SetPaConfig)
+    writeRegister(0x08E7, &ocp, 1);
+    const uint8_t tx[2] = {power, 0x04};  // ramp time 200 us
+    command(kCmdSetTxParams, tx, 2);
+}
+
+void writeTxBuffer(const uint8_t* data, uint8_t len) {
+    if (!g_busUp || g_spi == nullptr) return;
+    waitBusy(20);
+    g_spi->beginTransaction(SPISettings(kSpiHz, MSBFIRST, SPI_MODE0));
+    digitalWrite(g_nss, LOW);
+    g_spi->transfer(kCmdWriteBuffer);
+    g_spi->transfer(0x00);  // offset: the TX base address (0)
+    for (uint8_t i = 0; i < len; ++i) g_spi->transfer(data[i]);
+    digitalWrite(g_nss, HIGH);
+    g_spi->endTransaction();
+}
+
+void setTx(uint32_t timeout24) {
+    const uint8_t params[3] = {static_cast<uint8_t>((timeout24 >> 16) & 0xFF),
+                               static_cast<uint8_t>((timeout24 >> 8) & 0xFF),
+                               static_cast<uint8_t>(timeout24 & 0xFF)};
+    command(kCmdSetTx, params, 3);
+}
+
 int rssiInstDbm() {
     if (!g_busUp || g_spi == nullptr) return 0;
     waitBusy(20);

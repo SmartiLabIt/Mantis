@@ -391,3 +391,17 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   jamming indicator: 120-134 with the W5500 running, 12-16 in reset. A wired tool brings the link up when
   it needs it, and leaving a tool of the Ethernet interface takes it down again, unless a wired job keeps
   running (ARP guard, neighbour watch, ARP MITM). The status-bar LAN icon shows only while the link is up.
+- LoRa **Messaging** (Modules → LoRa → Messaging, tool `loramsg`, console `msg`): short text between
+  Mantis units on a private channel, the first LoRa tool that transmits. Units with the same channel name,
+  key and frequency read each other; the body is encrypted and authenticated with AES-128-GCM (key: the
+  SHA-256 of the channel and the key), the sender's id is random, not derived from the MAC. A receiver
+  answers with an acknowledgement, so the sender sees "delivered" with the signal of the reply, or "no
+  reply" after a second try. SF9 / 125 kHz / sync 0x12 / 14 dBm, 868.5 MHz by default; history of 30
+  messages and a chat log in `/mantis/lora/chat-<date>.txt`. Setup (name, channel, key, frequency) on the
+  screen with the keyboard; `msg selftest` checks the encryption.
+- LoRa transmit on the C5: the SX1262 driver can send (PA and power, TX buffer, DIO2 as the RF switch's TX
+  side), `loratool::send` checks the ETSI duty cycle of the sub-band over a rolling hour (1 % on
+  868.0-868.6 MHz, 10 % on 869.4-869.65, 0.1 % on 868.7-869.2) and caps the power to its limit, then goes
+  back to receiving. New link command and LoraTx answer; the LoRa status carries the airtime used and
+  allowed. Console `lora tx` and `lora status` on the C5. Time on air and duty cycle in
+  `lib/MantisCore/mantis_lora_airtime`, the Messaging frame in `mantis_loramsg`, both with host tests.

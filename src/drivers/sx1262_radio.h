@@ -44,7 +44,13 @@ constexpr uint8_t kCmdGetRxBufferStatus   = 0x13;
 constexpr uint8_t kCmdReadBuffer          = 0x1E;
 constexpr uint8_t kCmdSetCadParams        = 0x88;
 constexpr uint8_t kCmdSetCad              = 0xC5;
+constexpr uint8_t kCmdSetPaConfig         = 0x95;
+constexpr uint8_t kCmdSetTxParams         = 0x8E;
+constexpr uint8_t kCmdWriteBuffer         = 0x0E;
+constexpr uint8_t kCmdSetTx               = 0x83;
+constexpr uint8_t kCmdSetDio2AsRfSwitchCtrl = 0x9D;
 
+constexpr uint16_t kIrqTxDone           = 0x0001;  // a packet was sent
 constexpr uint16_t kIrqRxDone           = 0x0002;  // a packet was demodulated
 constexpr uint16_t kIrqPreambleDetected = 0x0004;  // a LoRa preamble was seen (independent of the sync word)
 constexpr uint16_t kIrqHeaderValid      = 0x0010;  // a LoRa explicit header decoded
@@ -146,6 +152,17 @@ uint8_t readRxPacket(uint8_t* buf, uint8_t maxLen);  // reads the last received 
 // detPeak/detMin are the correlation thresholds (Semtech AN1200.48); timeout24 is used only by CAD_RX.
 void setCadParams(uint8_t symbols, uint8_t detPeak, uint8_t detMin, uint8_t exitMode, uint32_t timeout24);
 void setCad();
+
+// LoRa transmit. The Core1262 routes the RF switch's TX side (TXEN) to DIO2, so setDio2AsRfSwitchCtrl(true)
+// lets the chip raise it during TX by itself; the RX side (RXEN) is ours and must be low while sending.
+// setTxPowerDbm sets the PA (the SX1262 high-power PA) and the output power, -9..22 dBm, with the PA
+// settings of the datasheet table for that level and the over-current limit at 140 mA. writeTxBuffer
+// loads the payload at the TX base address 0; setTx starts the transmission (timeout24 in 15.625 us
+// steps, 0 = none); TxDone (or Timeout) comes back in the IRQ status.
+void setDio2AsRfSwitchCtrl(bool on);
+void setTxPowerDbm(int8_t dbm);
+void writeTxBuffer(const uint8_t* data, uint8_t len);
+void setTx(uint32_t timeout24);
 
 uint8_t lastStatus();                // the status byte read during the last present() probe
 void lastReadback(uint8_t out[2]);   // the two bytes read back during the last present() probe

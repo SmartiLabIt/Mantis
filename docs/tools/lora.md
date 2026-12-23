@@ -4,15 +4,18 @@ A Semtech **SX1262** long-range radio (a Waveshare **Core1262-868M** module) for
 Mantis the radio is on the **ESP32-C5**, on the SPI backbone it shares with the W5500, the nRF24 and the
 CC1101 (see [Notes](#notes) and the [wiring map](../hardware/wiring.md#lora-core1262-868m)); the
 tool runs on the C5 and the S3 drives it over the board link, so the screen on the S3 renders the C5's
-data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the Logger that writes on the
-S3's SD card, [`src/tools/loralog/`](../../src/tools/loralog/); the low-level SX126x access is in
-[`src/drivers/sx1262_radio`](../../src/drivers/).
+data unchanged. Source: [`src/tools/lora/`](../../src/tools/lora/) and, for the tools that run on the S3,
+[`src/tools/loralog/`](../../src/tools/loralog/) (the Logger) and
+[`src/tools/loramsg/`](../../src/tools/loramsg/) (Messaging); the low-level SX126x access is in
+[`src/drivers/sx1262_radio`](../../src/drivers/), the time on air and the duty cycle in
+[`lib/MantisCore/src/mantis_lora_airtime`](../../lib/MantisCore/src/) and the Messaging frame in
+[`mantis_loramsg`](../../lib/MantisCore/src/), both with host tests.
 
-Three tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
+Four tools work today, as screens under Modules → LoRa: the **Monitor**, to look at a frequency and
 find which spreading factor a transmission uses; the **Sniffer**, to read the packets once you know it
-and record them on the SD card; and the **Logger**, to record the activity with the GPS position as you
-move, for a map of where a network is heard. More LoRa tools are planned (see
-[Planned tools](#planned-tools)).
+and record them on the SD card; the **Logger**, to record the activity with the GPS position as you
+move, for a map of where a network is heard; and **Messaging**, short encrypted text between Mantis
+units - the first tool that transmits. More LoRa tools are planned (see [Planned tools](#planned-tools)).
 
 ## How it works
 
@@ -63,6 +66,8 @@ the plain `lora` on the C5's own console.
 | `lora rx [MHz] [SF]` | Runs the receive mode for about 5 seconds at a frequency and SF (default 868.3 MHz, SF7) and prints the energy figures and the packets counted |
 | `lora scan [MHz] [secs]` | Runs the Monitor's SF sweep (default 868.3 MHz, 20 s, at most 40) and lists, per SF, the preambles heard, those confirmed by a CAD, the headers and the packets decoded with sync 0x12 |
 | `lora sniff [MHz] [SF] [BW] [secs]` | Captures LoRa packets at a frequency and modem config (SF 5-12, BW 62.5 / 125 / 250 / 500 kHz, sync 0x12) for up to 20 s and prints each one - the bench form of the Sniffer, and the way to try another bandwidth |
+| `lora tx <MHz> <SF> <text...>` | Sends one test packet (BW 125 kHz, sync 0x12, 14 dBm) if the duty cycle allows it, and reports the result, the airtime and the airtime used in the last hour - your own devices only |
+| `lora status` | What the radio is doing: receiving or stopped, frequency, SF, RSSI, packets, the last send and the airtime used |
 | `lora pins` | Checks for solder/wire bridges between the LoRa and shared-bus pins (IO1/8/9/27/28) |
 
 ```
@@ -89,7 +94,7 @@ that strong SF7 signal, and the CAD rejected them.
 ## Screen
 
 **Modules → LoRa** is a page that lists the LoRa tools, each its own screen: the **Monitor**, the
-**Sniffer** and the **Logger**, which work, and the planned **Messaging**, **Range test**,
+**Sniffer**, the **Logger** and **Messaging**, which work, and the planned **Range test**,
 **Meshtastic**, **MeshCore** and **Reticulum**, each a page that says what it will do, marked "planned"
 until it is built (see [Planned tools](#planned-tools)).
 
@@ -174,6 +179,59 @@ utc,latitude,longitude,altitude_m,satellites,type,freq_mhz,sf,sync,rssi_dbm,floo
   radio record is kept anyway, so the Logger also works indoors. Inside a GPS
   [exclusion zone](gps.md#exclusion-zones) the position is left out (only the satellite count stays).
 
+### Messaging
+
+Short text between Mantis units, off-grid, on a channel of your own. Units read each other when they
+share the **channel name**, the **key** and the **frequency**; messages are encrypted and authenticated
+with the key, so another network, or someone without it, sees an unreadable frame and cannot forge one.
+The first LoRa tool that transmits: your own devices only.
+
+The screen shows the channel and its frequency, this unit's name and the **airtime left** this hour, then
+the chat, newest at the bottom: your messages with their state, the others' with the sender's name and
+signal. **Write** opens the keyboard (up to 150 characters); the arrows scroll the history; **Setup**
+sets your name (sent with each message), the channel, the key (empty = none: the channel name alone makes
+the key) and the frequency (the same presets as the other tools; 868.5 MHz by default, away from
+869.525 MHz, where Meshtastic and many private networks sit). While the screen is open the receive runs;
+leaving it stops.
+
+| State of a message of yours | Meaning |
+|------|---------|
+| sending... / sent, waiting... | handed to the radio / on the air, waiting for an acknowledgement |
+| delivered, -80 dBm | at least one unit acknowledged it; the signal of the best reply (x2, x3 for more units) |
+| no reply | sent twice, nobody acknowledged it (no unit on the channel in range, or a different key) |
+| no airtime: wait N min | the duty cycle of the last hour is used up; it was not sent |
+| not sent | the radio did not send it |
+
+How it works:
+
+- **Radio**: SF9, 125 kHz, coding rate 4/5, sync word 0x12, 14 dBm (25 mW, the limit of most of the
+  868 MHz band; the C5 caps the power to the sub-band's limit).
+- **Duty cycle**: the C5 counts the airtime of every send over a rolling hour, per the ETSI sub-band of the
+  frequency - 1 % (36 s an hour) on 868.0-868.6 MHz, 10 % on 869.4-869.65 MHz, 0.1 % on 868.7-869.2 MHz -
+  and refuses a send that does not fit. A 40-byte message takes about 0.3 s at SF9. The count is kept in
+  the C5's memory: a restart of the C5 starts the hour afresh.
+- **Frame**: `'M' 'X'`, version, type (text or acknowledgement), a one-byte channel id, the sender's id
+  and a random nonce, all in clear and authenticated; then the body encrypted with **AES-128-GCM** and an
+  8-byte tag. The key is the SHA-256 of the channel name and the key, cut to 128 bits. The sender's id is
+  random, made once per unit and kept on the device - not derived from its MAC. A text body is the
+  sender's name and the message (at most 187 bytes in all).
+- **Delivery**: a unit that receives a message answers with an acknowledgement after a short random
+  delay (so two receivers do not collide). With none after 3 seconds the sender sends it once more,
+  then marks it "no reply". A repeat is acknowledged again but shown once.
+- **History**: the last 30 messages in memory, and every one appended to
+  `/mantis/lora/chat-<date>.txt` on the SD card (time, sender, text, signal or final state).
+
+Console, on the S3: `msg` shows the settings, the airtime and the last messages; `msg start` / `stop`,
+`msg send <text>`, `msg name <name>`, `msg chan <name> [key]`, `msg freq <MHz>`; `msg selftest`
+encrypts a frame and reads it back, and checks that a changed byte and a wrong key are refused.
+
+Checked on the bench: the encryption self-test passes; a message goes out (42 bytes in 316 ms at SF9),
+the duty cycle counts it and the C5 goes back to receiving; with no other unit in range it ends "no
+reply" after the second try. The exchange was tested against a second radio - a Heltec WiFi LoRa 32 V3
+(SX1262) running a test peer built on RadioLib and the same frame code - in both directions: it decoded
+and decrypted the Mantis messages and acknowledged them (the Mantis showed "delivered", -55 dBm at a few
+metres), and its own messages appeared in the Mantis chat and were acknowledged in turn.
+
 ## Planned tools
 
 The LoRa module is built up one tool at a time, passive first. Everything below stays within
@@ -202,7 +260,7 @@ spoofing other people's nodes are deliberately out of scope.
 **Two-way, own devices only (transmit, duty-cycle aware):**
 
 7. **Mantis ↔ Mantis messaging** - short text between two Mantis units on a private channel (off-grid),
-   a small protocol of our own.
+   a small protocol of our own. **Done** (see [Messaging](#messaging)).
 8. **Range test** - ping/echo between two units showing RSSI/SNR against distance, a field tool.
 9. **Test beacon** - send a known test frame periodically on a private channel for the range test.
 
@@ -227,7 +285,7 @@ used, so it comes first; MeshCore and Reticulum follow by demand.
 
 On the C5 the SX1262 shares the one SPI host with the W5500 Ethernet controller, the nRF24 and the
 CC1101, and only one driver can own it. So the LoRa tools and the [wired Ethernet](ethernet.md) (and the
-2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor, the Sniffer or the Logger takes
+2.4 GHz and Sub-GHz radios) are mutually exclusive: opening the Monitor, the Sniffer, the Logger or Messaging takes
 the bus (the wired link goes down, its status-bar icon disappears). Leaving the screen does not bring
 the Ethernet back: it stays down, with the W5500 in reset (its clock disturbs the GPS), until a wired
 tool needs it (see [Ethernet](ethernet.md#only-while-a-wired-tool-is-in-use)).

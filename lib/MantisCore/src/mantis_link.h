@@ -71,6 +71,7 @@ enum Type : uint8_t {
     SubghzCapEnd = 0x5F,   // slave -> master, the capture transfer is complete: total edge count(2)
     LoraSnap = 0x60,       // slave -> master, the LoRa (SX1262) receive snapshot (LoraStatus): energy + SF scan
     LoraPkt = 0x61,        // slave -> master, one captured LoRa packet: rssi(int8) snr(int8) crcOk(1) len(1) payload[len]
+    LoraTx = 0x62,         // slave -> master, the end of a LoRa send: result(1) airMs(2) waitMs(4), all LE
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -143,6 +144,8 @@ struct SubghzStatus {
 // ordered uint32 -> int8 -> uint8 so the layout has no padding and matches on both boards (same toolchain).
 struct LoraStatus {
     uint32_t freqHz;      // the frequency being received
+    uint32_t dutyUsedMs;   // transmit airtime spent in the last hour on this sub-band (the duty cycle)
+    uint32_t dutyBudgetMs; // the airtime the sub-band allows in an hour (1 % = 36000)
     int8_t rssiNow;       // current instantaneous RSSI, dBm; 0 = no reading yet (just started; a real one is < 0)
     int8_t rssiFloor;     // rolling minimum over the window (the noise floor), dBm
     int8_t rssiPeak;      // rolling maximum over the window (peak activity), dBm

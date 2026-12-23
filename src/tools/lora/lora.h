@@ -60,6 +60,24 @@ bool pktCrcOk();
 // whole packet decoded with the sync word and a good CRC. sfCount() is the set size; sfAt(i) its SF;
 // sfRssi(i) the RSSI last seen there (0 = never). The counts since start() are for the console: preambles
 // heard, of those confirmed by a CAD (another network), headers with the sync word, packets decoded.
+// Transmit (own devices only, duty-cycle aware), for the Messaging tool. send() sends one LoRa packet on
+// the receive's frequency, spreading factor, bandwidth and sync word - the radio must be running on a
+// fixed SF - then goes back to receiving. It first checks the ETSI duty cycle of that sub-band over the
+// last hour (1 % on most of 868 MHz, 10 % on 869.4-869.65) and caps the power at the band's limit. Non-
+// blocking: poll() finishes it. txSeq() increments when a send ends (sent, refused or failed); txResult(),
+// txAirMs() and txWaitMs() describe the last one. dutyUsedMs()/dutyBudgetMs(): the airtime spent in the
+// last hour on the current sub-band, and what it allows.
+enum class TxResult : uint8_t { Sent = 0, Busy = 1, DutyCycle = 2, NotRunning = 3, TooLong = 4, Timeout = 5 };
+TxResult send(const uint8_t* data, uint8_t len, int8_t dbm);  // Sent = started (the end comes via txSeq)
+bool txBusy();
+uint32_t txSeq();
+TxResult txResult();
+uint32_t txAirMs();     // the measured airtime of the last packet sent, ms
+uint32_t txWaitMs();    // after a DutyCycle refusal: how long until it would fit, ms
+uint32_t dutyUsedMs();
+uint32_t dutyBudgetMs();
+const char* txResultText(TxResult r);
+
 int scanSfCount();
 uint8_t scanSfAt(int i);
 uint8_t scanCurSf();

@@ -31,7 +31,7 @@ with a **single tool** opens that tool directly too, so System lists System info
 bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
 Defense → Threats. **Modules** gathers the add-on radios and the device settings: GPS, nRF24 (Scan +
 Mousejack), NFC, Infrared, Sub-GHz (Read / Replay, Frequency scan, Saved signals), LoRa (Monitor,
-Sniffer, Logger, and the planned tools listed as pages), and the Storage (SD card), Battery, Display (with
+Sniffer, Logger, Messaging, and the planned tools listed as pages), and the Storage (SD card), Battery, Display (with
 touch calibration) and Clock pages. The Ethernet tools
 run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
@@ -173,7 +173,8 @@ keys are sized for a resistive panel, and each key's touch area reaches into the
 edge keys to the panel edge) so there is no dead space between keys; with a joystick, Up/Down walk the
 keys and OK presses the selected one. It is used by the NFC **Write → NDEF URL / text**, by the **Save**
 on the IR and Sub-GHz screens (naming a signal), by the Mousejack keystroke-injection text, by the LoRa
-Sniffer's **Rec** (naming a capture) and by the GPS exclusion zones (naming a zone).
+Sniffer's **Rec** (naming a capture), by the GPS exclusion zones (naming a zone) and by LoRa Messaging
+(writing a message, and the name, channel and key in its Setup).
 
 ## Screenshots
 

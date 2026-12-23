@@ -20,6 +20,7 @@
 #include "core/tool.h"
 #include "drivers/sx1262_radio.h"
 #include "hal/hal.h"
+#include "mantis_lora_airtime.h"
 #include "tools/link/link.h"  // c5::available() - on the S3 the radio is on the C5 (drive it over the link)
 
 namespace mantis {
@@ -84,6 +85,14 @@ uint32_t g_scanSfHdrN[kScanNSf];    // ... headers with the sync word ...
 uint32_t g_scanSfDecN[kScanNSf];    // ... and packets decoded with a good CRC
 uint8_t g_curSf = 0;
 bool g_rxOn = false;          // the radio is receiving: RSSI reads are valid only then, not during a CAD
+
+// transmit (Messaging): one packet at a time, then back to receiving
+constexpr uint16_t kPreamble = 8;
+lora::DutyCycle g_duty;       // airtime spent in the last hour (the sub-band's permille is set per send)
+bool g_txBusy = false;
+uint32_t g_txStartMs = 0, g_txExpectMs = 0;
+uint32_t g_txSeq = 0, g_txAirMs = 0, g_txWaitMs = 0;
+TxResult g_txResult = TxResult::Sent;
 constexpr uint32_t kScanDecayMs = 4000;  // a cell clears if nothing is seen there for this long, so the
                                          // grid shows the current state and stray detections do not linger
 constexpr uint32_t kFocusMs = 2000;      // after activity at an SF, stay on it this long
@@ -104,7 +113,16 @@ void imageBytes(uint32_t hz, uint8_t& f1, uint8_t& f2) {
 
 // The bus arbiter calls this when another radio (W5500 / nRF24 / CC1101) takes the shared SPI host:
 // just mark us stopped - the bus is already being handed over, so do not touch SPI here.
-void onYield() { g_mode = Mode::Off; }
+void endTx(TxResult r) {  // a send is over (or refused): publish its result
+    g_txResult = r;
+    g_txBusy = false;
+    ++g_txSeq;
+}
+
+void onYield() {
+    g_mode = Mode::Off;
+    if (g_txBusy) endTx(TxResult::NotRunning);  // a transmit cut short by another radio taking the bus
+}
 
 // Shared RF bring-up to a frequency: take the bus, TCXO on, LoRa packet type, set frequency, image cal.
 void setupRf(uint32_t hz) {
@@ -113,6 +131,7 @@ void setupRf(uint32_t hz) {
     sx::setDio3AsTcxoCtrl(sx::kTcxo1_8V, 0x000140);  // 1.8 V TCXO (validated)
     sx::clearDeviceErrors();
     sx::setPacketTypeLora();
+    sx::setDio2AsRfSwitchCtrl(true);  // DIO2 raises TXEN during a transmit (bridged on the Core1262)
     sx::setRfFrequency(hz);
     uint8_t f1, f2;
     imageBytes(hz, f1, f2);
@@ -163,6 +182,7 @@ void stopRadio() {
     sx::command(sx::kCmdSetStandby, &rc, 1);  // low-power standby
     sx::release(&onYield);                    // free the shared bus
     g_rxOn = false;
+    if (g_txBusy) endTx(TxResult::NotRunning);
     g_mode = Mode::Off;
 }
 
@@ -220,6 +240,38 @@ void nextStep(uint32_t now) {  // stay on the focused SF until its time is up, e
     g_scanArmed = false;
 }
 
+uint32_t bwHz(uint8_t code) {
+    switch (code) {
+    case 0x03: return 62500u;
+    case 0x05: return 250000u;
+    case 0x06: return 500000u;
+    default: return 125000u;
+    }
+}
+
+void armFixedRx() {  // the fixed-SF receive: decode packets with the sync word (after start or a transmit)
+    sx::setPacketParamsLora(kPreamble, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
+    sx::setBufferBaseAddress(0, 0);
+    sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
+                        sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
+    sx::clearIrqStatus(0xFFFF);
+    sx::setRxen(true);
+    sx::setRx(0xFFFFFF);
+    g_rxOn = true;
+}
+
+// A transmit in progress: wait for TxDone (or its time is long over), account the airtime, receive again.
+void pollTx() {
+    const uint32_t now = millis();
+    const uint16_t irq = sx::getIrqStatus();
+    const bool done = (irq & sx::kIrqTxDone) != 0;
+    if (!done && !(irq & sx::kIrqTimeout) && now - g_txStartMs < g_txExpectMs + 1500u) return;
+    g_txAirMs = now - g_txStartMs;
+    g_duty.record(g_txStartMs, done ? g_txAirMs : g_txExpectMs);  // a timeout still used the air
+    armFixedRx();
+    endTx(done ? TxResult::Sent : TxResult::Timeout);
+}
+
 }  // namespace
 
 void begin() {
@@ -273,18 +325,12 @@ void start(uint32_t hz, uint8_t sf, uint8_t bw, uint8_t sync) {
         g_scanSfDecN[i] = 0;
     }
 
+    g_txBusy = false;
     if (sf != 0) {  // fixed SF: park and decode (energy + packets)
-        const uint8_t ldro = (sf >= 11) ? 1 : 0;
+        const uint8_t ldro = lora::ldroRequired(sf, bwHz(bw)) ? 1 : 0;
         sx::setModulationParamsLora(sf, bw, sx::kLoraCr45, ldro);
-        sx::setPacketParamsLora(8, 1 /*explicit header*/, 255, 1 /*CRC on*/, 0 /*std IQ*/);
         sx::setSyncWordLora(sync);
-        sx::setBufferBaseAddress(0, 0);
-        sx::setDioIrqParams(sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr,
-                            sx::kIrqRxDone | sx::kIrqCrcErr | sx::kIrqHeaderErr, 0, 0);
-        sx::clearIrqStatus(0xFFFF);
-        sx::setRxen(true);
-        sx::setRx(0xFFFFFF);
-        g_rxOn = true;
+        armFixedRx();
     } else {  // Auto: sweep the SFs (the poll arms each one in turn; CAD needs the RX path too)
         sx::setRxen(true);
     }
@@ -295,6 +341,10 @@ void stop() { stopRadio(); }
 
 void poll() {
     if (g_mode != Mode::Run) return;
+    if (g_txBusy) {  // sending: nothing else until it ends
+        pollTx();
+        return;
+    }
     sampleEnergy();  // energy at any SF (RSSI is independent of the modem config)
 
     if (g_sf != 0) {  // fixed SF: pull packets
@@ -383,6 +433,72 @@ void poll() {
 }
 
 bool running() { return g_mode == Mode::Run; }
+
+TxResult send(const uint8_t* data, uint8_t len, int8_t dbm) {
+    if (g_txBusy) return TxResult::Busy;
+    if (g_mode != Mode::Run || g_sf == 0) {
+        endTx(TxResult::NotRunning);
+        return TxResult::NotRunning;
+    }
+    if (data == nullptr || len == 0) {
+        endTx(TxResult::TooLong);
+        return TxResult::TooLong;
+    }
+    const uint32_t bw = bwHz(g_bw);
+    const bool ldro = lora::ldroRequired(g_sf, bw);
+    const uint32_t airMs = lora::airtimeUs(g_sf, bw, 1, kPreamble, len, true, true, ldro) / 1000u + 1u;
+    g_duty.setPermille(lora::dutyPermilleFor(g_freqHz));
+    const uint32_t now = millis();
+    if (!g_duty.canSend(now, airMs, &g_txWaitMs)) {
+        endTx(TxResult::DutyCycle);
+        return TxResult::DutyCycle;
+    }
+    const int8_t cap = lora::maxPowerDbmFor(g_freqHz);
+    if (dbm > cap) dbm = cap;
+    if (dbm > 22) dbm = 22;  // the SX1262's own maximum
+    g_rxOn = false;
+    const uint8_t rc = sx::kStandbyRc;
+    sx::command(sx::kCmdSetStandby, &rc, 1);
+    sx::setRxen(false);  // the RX side of the RF switch off; DIO2 raises TXEN during the transmit
+    sx::setTxPowerDbm(dbm);
+    sx::setBufferBaseAddress(0, 0);
+    sx::setPacketParamsLora(kPreamble, 1, len, 1, 0);
+    sx::writeTxBuffer(data, len);
+    sx::setDioIrqParams(sx::kIrqTxDone | sx::kIrqTimeout, sx::kIrqTxDone | sx::kIrqTimeout, 0, 0);
+    sx::clearIrqStatus(0xFFFF);
+    g_txExpectMs = airMs;
+    // Timeout: the airtime plus a second, in 15.625 us steps (64 per ms).
+    sx::setTx((airMs + 1000u) * 64u);
+    g_txStartMs = now;
+    g_txWaitMs = 0;
+    g_txBusy = true;
+    return TxResult::Sent;
+}
+
+bool txBusy() { return g_txBusy; }
+uint32_t txSeq() { return g_txSeq; }
+TxResult txResult() { return g_txResult; }
+uint32_t txAirMs() { return g_txAirMs; }
+uint32_t txWaitMs() { return g_txWaitMs; }
+uint32_t dutyUsedMs() {
+    g_duty.setPermille(lora::dutyPermilleFor(g_freqHz));
+    return g_duty.usedMs(millis());
+}
+uint32_t dutyBudgetMs() {
+    g_duty.setPermille(lora::dutyPermilleFor(g_freqHz));
+    return g_duty.budgetMs();
+}
+const char* txResultText(TxResult r) {
+    switch (r) {
+    case TxResult::Sent: return "sent";
+    case TxResult::Busy: return "busy (a send is in progress)";
+    case TxResult::DutyCycle: return "duty cycle: no airtime left";
+    case TxResult::NotRunning: return "the radio is not receiving on a fixed SF";
+    case TxResult::TooLong: return "empty or too long";
+    case TxResult::Timeout: return "no TxDone (timeout)";
+    }
+    return "?";
+}
 int rssiNow() { return g_rssiNow; }
 int rssiFloor() { return g_rssiFloor; }
 int rssiPeak() { return g_rssiPeak; }
@@ -651,6 +767,56 @@ void cmdLora(int argc, const char* const argv[], Output& out, void*) {
         loratool::stop();
         return;
     }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "status")) {  // what the receive is doing now (e.g. for the S3)
+        out.printf("  %s, %.3f MHz SF%u sync 0x%02X; RSSI %d (floor %d); packets %lu; sends %lu (last: %s, %lu ms); "
+                   "airtime %lu of %lu ms in the last hour\r\n",
+                   loratool::running() ? "receiving" : "stopped", loratool::freqHz() / 1000000.0, loratool::sf(),
+                   loratool::sync(), loratool::rssiNow(), loratool::rssiFloor(),
+                   static_cast<unsigned long>(loratool::pktCount()), static_cast<unsigned long>(loratool::txSeq()),
+                   loratool::txResultText(loratool::txResult()), static_cast<unsigned long>(loratool::txAirMs()),
+                   static_cast<unsigned long>(loratool::dutyUsedMs()), static_cast<unsigned long>(loratool::dutyBudgetMs()));
+        return;
+    }
+    if (argc >= 2 && equalsIgnoreCase(argv[1], "tx")) {
+        // Send one packet (own devices only): lora tx <MHz> <SF> <text...> [at 14 dBm, sync 0x12, BW125].
+        // Starts the receive on that config if it is not running there, sends, waits for the end.
+        if (argc < 5) {
+            out.println("usage: lora tx <MHz> <SF 7-12> <text...>");
+            return;
+        }
+        const uint32_t hz = static_cast<uint32_t>(strtod(argv[2], nullptr) * 1000000.0);
+        const uint8_t sf = static_cast<uint8_t>(strtol(argv[3], nullptr, 10));
+        char text[200];
+        size_t k = 0;
+        for (int i = 4; i < argc && k < sizeof(text) - 1; ++i) {
+            if (i > 4 && k < sizeof(text) - 1) text[k++] = ' ';
+            for (const char* c = argv[i]; *c && k < sizeof(text) - 1; ++c) text[k++] = *c;
+        }
+        text[k] = '\0';
+        const bool wasRunning = loratool::running();
+        if (!wasRunning || loratool::freqHz() != hz || loratool::sf() != sf)
+            loratool::start(hz, sf, sx::kLoraBw125, 0x12);
+        const uint32_t seq = loratool::txSeq();
+        const loratool::TxResult r = loratool::send(reinterpret_cast<const uint8_t*>(text), static_cast<uint8_t>(k), 14);
+        if (r == loratool::TxResult::Sent) {
+            const uint32_t until = millis() + 5000;
+            while (loratool::txSeq() == seq && static_cast<int32_t>(until - millis()) > 0) {
+                loratool::poll();
+                delay(2);
+            }
+        }
+        const loratool::TxResult end = loratool::txSeq() != seq ? loratool::txResult() : r;
+        out.printf("  %u bytes at %.3f MHz SF%u: %s", static_cast<unsigned>(k), hz / 1000000.0, sf,
+                   loratool::txResultText(end));
+        if (end == loratool::TxResult::Sent) out.printf(", airtime %lu ms", static_cast<unsigned long>(loratool::txAirMs()));
+        if (end == loratool::TxResult::DutyCycle)
+            out.printf(", wait %lu s", static_cast<unsigned long>(loratool::txWaitMs() / 1000));
+        out.printf("; duty %lu of %lu ms used in the last hour\r\n", static_cast<unsigned long>(loratool::dutyUsedMs()),
+                   static_cast<unsigned long>(loratool::dutyBudgetMs()));
+        out.printf("  device errors 0x%04X\r\n", sx::getDeviceErrors());
+        if (!wasRunning) loratool::stop();
+        return;
+    }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "scan")) {
         // Run the Monitor's SF sweep on a frequency and report, per SF, what it found over the whole run:
         // preambles heard, of those confirmed by a channel-activity detection (LoRa at this SF, another
@@ -724,8 +890,9 @@ public:
             MLOGI("lora", "LoRa radio is on the C5 (driven over the link)");
         else
             MLOGI("lora", loratool::detected() ? "SX1262 present (LoRa ready)" : "no SX1262 on SPI (check wiring)");
-        commands.add({"lora", "[probe | osc | rssi | rx | sniff | scan | pins]",
-                      "LoRa SX1262: probe, receive (energy+packets), sniff, scan SFs", cmdLora, this});
+        commands.add({"lora", "[probe | osc | rssi | rx | sniff | scan | tx | status | pins]",
+                      "LoRa SX1262: probe, receive (energy+packets), sniff, scan SFs, send a test packet",
+                      cmdLora, this});
     }
 
     void loop() override { loratool::poll(); }  // service the receive mode when running

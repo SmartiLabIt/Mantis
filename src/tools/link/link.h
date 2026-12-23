@@ -217,6 +217,21 @@ const LoraPktInfo& loraRecent(int i);     // i = 0 is the newest
 using LoraPacketSink = void (*)(const LoraPktInfo& pkt, const uint8_t* payload, uint8_t len);
 void setLoraPacketSink(LoraPacketSink sink);
 
+// Send one LoRa packet from the C5 (own devices only), for the Messaging tool. The receive must be running
+// on a fixed SF: the packet goes out on its frequency, SF, bandwidth and sync word, at dbm (the C5 caps it
+// to the sub-band's limit) if the duty cycle of the last hour allows it, and the C5 goes back to
+// receiving. Its answer is cached here: loraTxSeq() increments when it arrives, loraTxInfo() holds it
+// (result: the loratool::TxResult code - 0 sent, 1 busy, 2 duty cycle, 3 not receiving, 4 bad length,
+// 5 timeout; the airtime; with the duty cycle, how long until it would fit).
+struct LoraTxInfo {
+    uint8_t result;
+    uint32_t airMs;
+    uint32_t waitMs;
+};
+void loraTx(const uint8_t* data, uint8_t len, int8_t dbm);
+uint32_t loraTxSeq();
+const LoraTxInfo& loraTxInfo();
+
 // Record every captured packet (full payload) to `path` (e.g. /mantis/lora/<label>.txt) on the S3's SD
 // card, for later analysis. loraLogStart opens the file (false if no SD); loraLogStop closes it.
 bool loraLogStart(const char* path);

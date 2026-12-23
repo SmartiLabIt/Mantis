@@ -1,5 +1,5 @@
 // Mantis - the planned LoRa tools, under Modules -> LoRa, each its own page. The Monitor
-// (lora_monitor_screen), Sniffer (lora_sniffer_screen) and Logger (lora_logger_screen) are built; these
+// (lora_monitor_screen), Sniffer, Logger and Messaging (their own screens) are built; these
 // list the rest of the LoRa
 // roadmap (see docs/tools/lora.md) so
 // the menu shows the whole set and each becomes a real tool in turn. Receive-only tools come first, then
@@ -48,19 +48,9 @@ public:
     virtual const char* about() const { return ""; }
 };
 
-// Sniffer (lora_sniffer_screen, order 151) and Logger (lora_logger_screen, order 153) are real tools now -
-// no placeholders here. The old Scan tool is folded into the Monitor (its SF sweep runs there), so there
+// Sniffer (lora_sniffer_screen, order 151), Logger (lora_logger_screen, order 153) and Messaging
+// (lora_messaging_screen, order 154) are real tools now - no placeholders here. The old Scan tool is folded into the Monitor (its SF sweep runs there), so there
 // is no separate Scan page.
-
-class LoraMessaging : public LoraPlanned {
-    const char* title() const override { return "Messaging"; }
-    const char* subtitle() const override { return "Mantis to Mantis text"; }
-    uint16_t order() const override { return 154; }
-    const char* about() const override {
-        return "Short text between two Mantis units on a private channel, off-grid. Your own devices "
-               "only; transmits within the 868 duty-cycle limit.";
-    }
-};
 
 class LoraRange : public LoraPlanned {
     const char* title() const override { return "Range test"; }
@@ -106,12 +96,10 @@ class LoraReticulum : public LoraPlanned {
 
 }  // namespace mantis::ui
 
-using mantis::ui::LoraMessaging;
 using mantis::ui::LoraRange;
 using mantis::ui::LoraMeshtastic;
 using mantis::ui::LoraMeshCore;
 using mantis::ui::LoraReticulum;
-MANTIS_SCREEN(LoraMessaging)
 MANTIS_SCREEN(LoraRange)
 MANTIS_SCREEN(LoraMeshtastic)
 MANTIS_SCREEN(LoraMeshCore)

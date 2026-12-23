@@ -112,6 +112,7 @@ constexpr uint8_t kCmdSubghzGetCap = 0x36; // Cmd payload[0]: "stream me your la
 constexpr uint8_t kCmdSubghzPutCap = 0x37; // Cmd: [1,2]=offset LE, then edges(uint16 LE): "load these edges"
 constexpr uint8_t kCmdLoraStart = 0x38;    // Cmd: [1..4]=freq Hz LE,[5]=SF (0=Auto),[6]=BW code,[7]=sync: "receive LoRa, stream it"
 constexpr uint8_t kCmdLoraStop = 0x39;     // Cmd payload[0]: "stop the LoRa receive, free the radio"
+constexpr uint8_t kCmdLoraTx = 0x3A;       // Cmd: [1]=dBm (int8), [2..]=payload: "send this LoRa packet"
 
 link::Parser g_parser;
 HardwareSerial* g_port = nullptr;  // the UART named by the board profile (not fixed to Serial1)
@@ -146,6 +147,9 @@ uint32_t g_loraPktCount = 0;           // total captured packets received (maste
 uint32_t g_loraPktMs = 0;              // when the last one arrived (0 = never)
 c5::LoraPacketSink g_loraSink = nullptr;  // master: gets every packet with its whole payload (the Logger)
 uint32_t g_lastPktSeq = 0;             // slave: the packet sequence last streamed
+uint32_t g_lastTxSeq = 0;              // slave: the transmit sequence last answered
+c5::LoraTxInfo g_loraTx {};            // master: the last LoRa send result from the C5
+uint32_t g_loraTxSeq = 0;              // master: increments when one arrives
 uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (master side; 0 = never)
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
 uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
@@ -657,6 +661,8 @@ void streamMouse() {
 void streamLora() {
     link::LoraStatus s{};
     s.freqHz = loratool::freqHz();
+    s.dutyUsedMs = loratool::dutyUsedMs();
+    s.dutyBudgetMs = loratool::dutyBudgetMs();
     s.rssiNow = static_cast<int8_t>(loratool::rssiNow());
     s.rssiFloor = static_cast<int8_t>(loratool::rssiFloor());
     s.rssiPeak = static_cast<int8_t>(loratool::rssiPeak());
@@ -670,6 +676,16 @@ void streamLora() {
     s.present = loratool::present() ? 1 : 0;
     s.running = loratool::running() ? 1 : 0;
     sendFrame(link::LoraSnap, reinterpret_cast<const uint8_t*>(&s), sizeof(s));
+}
+
+// Answer a LoRa send: result(1) airMs(2) waitMs(4), little endian.
+void streamLoraTx(uint8_t result) {
+    const uint32_t air = loratool::txAirMs(), wait = loratool::txWaitMs();
+    const uint8_t p[7] = {result,
+                          static_cast<uint8_t>(air), static_cast<uint8_t>(air >> 8),
+                          static_cast<uint8_t>(wait), static_cast<uint8_t>(wait >> 8),
+                          static_cast<uint8_t>(wait >> 16), static_cast<uint8_t>(wait >> 24)};
+    sendFrame(link::LoraTx, p, sizeof(p));
 }
 
 // Stream one captured LoRa packet to the master: rssi(int8) snr(int8) crcOk(1) len(1) payload[len].
@@ -1008,6 +1024,13 @@ void handleCmd(uint8_t cmd) {
         }
     } else if (cmd == kCmdLoraStop) {
         loratool::stop();
+    } else if (cmd == kCmdLoraTx) {
+        const uint8_t* p = g_parser.payload();
+        if (g_parser.length() >= 3) {
+            const loratool::TxResult r = loratool::send(p + 2, static_cast<uint8_t>(g_parser.length() - 2),
+                                                        static_cast<int8_t>(p[1]));
+            if (r == loratool::TxResult::Busy) streamLoraTx(static_cast<uint8_t>(r));  // no sequence step for it
+        }
     }
 }
 
@@ -1108,6 +1131,10 @@ void linkPoll() {
             g_lastLoraSend = now;
             streamLora();
         }
+        if (loratool::txSeq() != g_lastTxSeq) {  // a LoRa send ended (sent, refused or failed): answer it
+            g_lastTxSeq = loratool::txSeq();
+            streamLoraTx(static_cast<uint8_t>(loratool::txResult()));
+        }
         if (loratool::running() && loratool::pktSeq() != g_lastPktSeq) {  // a new captured packet (fixed SF)
             g_lastPktSeq = loratool::pktSeq();
             streamLoraPkt();
@@ -1192,6 +1219,15 @@ void linkPoll() {
                 if (g_parser.length() == sizeof(link::LoraStatus)) {
                     memcpy(&g_loraStatus, g_parser.payload(), sizeof(g_loraStatus));
                     g_loraStatusMs = now;
+                }
+            } else if (t == link::LoraTx && l.master) {  // the end of a LoRa send on the C5
+                const uint8_t* p = g_parser.payload();
+                if (g_parser.length() >= 7) {
+                    g_loraTx.result = p[0];
+                    g_loraTx.airMs = static_cast<uint32_t>(p[1]) | (static_cast<uint32_t>(p[2]) << 8);
+                    g_loraTx.waitMs = static_cast<uint32_t>(p[3]) | (static_cast<uint32_t>(p[4]) << 8) |
+                                      (static_cast<uint32_t>(p[5]) << 16) | (static_cast<uint32_t>(p[6]) << 24);
+                    ++g_loraTxSeq;
                 }
             } else if (t == link::LoraPkt && l.master) {  // one captured LoRa packet from the C5
                 const uint8_t* p = g_parser.payload();
@@ -1950,6 +1986,16 @@ uint32_t loraStatusMs() { return g_loraStatusMs; }
 
 bool loraLogStart(const char* path) { return openLoraCaptureFile(path); }
 void setLoraPacketSink(LoraPacketSink sink) { g_loraSink = sink; }
+void loraTx(const uint8_t* data, uint8_t len, int8_t dbm) {
+    uint8_t p[2 + 251];
+    if (len > 251) len = 251;
+    p[0] = kCmdLoraTx;
+    p[1] = static_cast<uint8_t>(dbm);
+    memcpy(p + 2, data, len);
+    sendFrame(link::Cmd, p, static_cast<uint8_t>(2 + len));
+}
+uint32_t loraTxSeq() { return g_loraTxSeq; }
+const LoraTxInfo& loraTxInfo() { return g_loraTx; }
 void loraLogStop() {
     if (g_loraCapOpen) {
         g_loraCapFile.flush();
