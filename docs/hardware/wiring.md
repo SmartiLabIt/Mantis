@@ -23,8 +23,8 @@ Italian version: [mantis-wiring.png](../images/mantis-wiring.png).
 [![Pins in use and shared pins: which wires go from one module to the next, and which go to one module only](../images/mantis-shared-pins-en.png)](../images/mantis-shared-pins-en.png)
 
 The same wiring, seen as a soldering plan: a wire shared by several modules goes from the board to the
-first module, from that one to the second, and so on. No junction boards are needed. Italian version:
-[mantis-pin-condivisi.png](../images/mantis-pin-condivisi.png).
+first module, from that one to the second, and so on. No junction boards are needed. Full size:
+[mantis-shared-pins-en.png](../images/mantis-shared-pins-en.png).
 
 ### Wire colours
 
@@ -58,6 +58,11 @@ Reading the diagram:
 
 The shield makes the 5 V and turns it on and off with its key K1; one diode per board stops a USB cable
 from powering the other board, the shield or the PC.
+
+[![Complete Mantis power wiring: the 2 × 18650 shield, one diode per board, the ESP32-S3 and the ESP32-C5 with their 5V, GND and 3V3 pins marked, the ON/OFF button and the battery divider](../images/mantis-power-en.png)](../images/mantis-power-en.png)
+
+Open the image for full size (5520 × 4400 px). The boards are drawn from the component side: check each
+pin against the silkscreen of your board before soldering.
 
 ```
 Shield 2 × 18650 (V8) ──5V──┬──► D1 SS34 ──► 5V-S3   S3 5V pin, about 4.7 V
@@ -586,8 +591,8 @@ After assembly: first with the multimeter and no boards fitted, then from the co
 
 **With the multimeter**
 
-- Without the boards, shield on: output about 5.1 V, after D1 and D2 about 4.7 V. Cells between 3.0 and
-  4.2 V.
+- Without the boards, shield on: output about 5.1 V, after D1 and D2 slightly less (about 4.7 V only
+  once the boards are running). Cells between 3.0 and 4.2 V.
 - With the boards: 3V3 present on the S3 and on the C5, but the two 3V3 NOT connected to each other.
 - S3 GPIO 1 between about 1.5 and 2.1 V.
 
