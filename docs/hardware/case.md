@@ -125,7 +125,9 @@ width (positive towards the left side, looking at the screen), **Y** upwards, **
 | Lid screws | X ±29 · Y 61, X ±31.5 · Y −22.5, X ±20 · Y −88.6 | M2.5, M2.5, M2 | — |
 | Handle screws | top, X ±21 · Z 13.8 | M2.5 | — |
 
-The second USB-C of the C5 is closed: only the one in use has an opening. Labels are engraved 0.6 mm.
+The C5's opening is for its "USB" port, the chip's own USB, where the firmware installs from the
+browser ([install](../install.md)); its "UART" port (CH343, the console used in development) stays
+closed. Labels are engraved 0.6 mm.
 
 <img src="../images/case-head.png" alt="Head of the Mantide case: handle, antenna sockets, eyes, IR hole on the shoulder" width="560">
 
