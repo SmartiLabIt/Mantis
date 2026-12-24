@@ -243,7 +243,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; exclusion zones where the tools log no position; wardriving to a WiGLE CSV, with points of interest; the position of the LoRa Logger's rows | Available |
 | Update over the air from smartilab.it, both boards, over the Wi-Fi or the cable on the C5: a signed ticket, the version and the partition table checked, the previous version back if the new one does not start | [Available](docs/tools/update.md) |
-| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis), both boards | Available |
+| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#mantis), both boards | [Available](docs/install.md) |
 
 </details>
 
@@ -256,8 +256,8 @@ time, how to assemble it. An ESP32-S3 Nano with the display is enough to start.
 ## Quick start
 
 The firmware installs from the browser with the Web Flasher, with nothing to set up, at
-[smartilab.it/firmware](https://smartilab.it/firmware/#/mantis): choose the board, connect the cable,
-install - the S3 and the C5 one after the other. After that, the device updates itself over Wi-Fi or the
+[smartilab.it/firmware](https://smartilab.it/firmware/#mantis): choose the board, connect the cable,
+install - the C5 first, then the S3 ([step by step](docs/install.md)). After that, the device updates itself over Wi-Fi or the
 cable from System → Updates ([update](docs/tools/update.md)); without internet on the device, the Web Flasher
 in the browser is always there. The project page
 [smartilab.it/mantis](https://smartilab.it/mantis/) gathers everything — the source, the 3D model and a

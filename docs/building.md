@@ -1,5 +1,7 @@
 # Building and flashing
 
+To install the released firmware without building it, use the browser: [Install from the browser](install.md).
+
 ## What you need
 
 - [PlatformIO](https://platformio.org/): the extension for Visual Studio Code, or PlatformIO Core
