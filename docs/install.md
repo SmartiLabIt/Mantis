@@ -22,8 +22,8 @@ device has no internet, or when an update says "Install it from the PC".
 
 | Board | Bare board | In the case |
 |-------|------------|-------------|
-| ESP32-C5 | the right USB-C, marked **UART** (a CH343 chip) | right side, marked `C5` (the same port) |
-| ESP32-S3 | its only USB-C | left side, marked `S3` |
+| ESP32-C5 | the right USB-C, marked **UART** (a CH343 chip) | right side of the case, marked `C5` (the same port) |
+| ESP32-S3 | its only USB-C, in the middle | left side of the case, marked `S3` |
 
 The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART**, goes through a
 CH343 chip and carries the serial console as well. It is the one for installing and for development,

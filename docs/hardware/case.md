@@ -108,7 +108,7 @@ Three lengths are upper limits, not suggestions:
 | Display window | front | 50.5 × 70.8 | frame inlay |
 | Joystick | front, below the display | Ø11.4 with a countersink | ring with four arrows |
 | Eyes | front, above the display | 18 × 14.5, flange 3 wide and 1.4 thick | — |
-| S3 USB-C | left side | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `S3` |
+| S3 USB-C (its only port) | left side | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `S3` |
 | Power button | left side | Ø6 | `PWR` |
 | RJ45 | left side, up to the lid | 16.6 wide, closed by a tab of the lid | `LAN` |
 | Charging USB-C | lower left side | 9.4 × 3.6 slot at the bottom of a 13.2 × 7.8 pocket | `USB 5V` |
