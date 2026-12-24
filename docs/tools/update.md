@@ -4,7 +4,7 @@ Installs the version of Mantis released on [smartilab.it](https://smartilab.it/f
 both boards, without a cable to the PC: the C5 first, then the S3, which restarts last. It needs a
 network with internet: the S3's Wi-Fi (the network saved on the device) or a cable on the C5's
 Ethernet (W5500), as the user chooses. Without either there is no check and no update over the air -
-but a version can always be installed from a PC instead, from the browser at
+but a version can always be installed from a PC instead, with the Web Flasher in the browser at
 [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis), with the boards on the PC's USB.
 
 Screen: System → Updates. Console: `update` (S3). Source:

@@ -111,7 +111,7 @@ small, and they tell you whether the screw holes suit your printer. Parts, orien
 
 Flash the boards **before** wiring them, each with its own USB cable and nothing else connected.
 
-- **From the browser** — at [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis): choose
+- **From the browser** — with the Web Flasher at [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis): choose
   the board, connect the cable, install. Nothing to set up on the PC. Later versions install from the
   device itself, over Wi-Fi or the cable (System → Updates, see [update](tools/update.md)).
 - **From the source** — with PlatformIO, one environment per board:

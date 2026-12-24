@@ -255,11 +255,11 @@ time, how to assemble it. An ESP32-S3 Nano with the display is enough to start.
 
 ## Quick start
 
-The firmware installs from the browser, with nothing to set up, at
+The firmware installs from the browser with the Web Flasher, with nothing to set up, at
 [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis): choose the board, connect the cable,
 install - the S3 and the C5 one after the other. After that, the device updates itself over Wi-Fi or the
-cable from System → Updates ([update](docs/tools/update.md)); without internet on the device, the browser
-install is always there. The project page
+cable from System → Updates ([update](docs/tools/update.md)); without internet on the device, the Web Flasher
+in the browser is always there. The project page
 [smartilab.it/mantis](https://smartilab.it/mantis/) gathers everything — the source, the 3D model and a
 ready-made device to order.
 
