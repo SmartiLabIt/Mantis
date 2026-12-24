@@ -30,6 +30,7 @@
 #define MANTIS_MESHCORE_TALK 0
 #endif
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/tool.h"
@@ -77,11 +78,11 @@ int g_dbm = 20;
 
 uint32_t g_packets = 0, g_decoded = 0, g_notMc = 0;
 uint32_t g_typeCount[kTypes] = {};
-Node g_nodes[kMaxNodes];
+PsramArray<Node, kMaxNodes> g_nodes;  // in PSRAM (core/psram.h)
 int g_nodeN = 0;
 int g_order[kMaxNodes];  // indexes into g_nodes, most recently heard first
 bool g_orderDirty = true;
-ChatLine g_chat[kMaxChat];
+PsramArray<ChatLine, kMaxChat> g_chat;  // in PSRAM (core/psram.h)
 int g_chatN = 0, g_chatHead = 0;
 uint32_t g_chatSeq = 0;
 Channel g_channels[kMaxChannels];
@@ -98,7 +99,7 @@ struct Contact {
     uint8_t key[32] = {};
     char name[24] = "";
 };
-Contact g_contacts[kKeys];
+Contact g_contacts[kKeys];  // internal RAM: saved to the NVS (the flash) straight from here
 int g_contactN = 0;
 
 // What goes out. A direct message keeps its text: each try is built again (the attempt number changes
@@ -118,7 +119,7 @@ struct Out {
     uint8_t refusals = 0;
     uint32_t dueMs = 0;
 };
-Out g_q[kQueue];
+PsramArray<Out, kQueue> g_q;  // in PSRAM (core/psram.h)
 bool g_inFlight = false;
 int g_inFlightIdx = -1;
 uint32_t g_txSeqAt = 0;
@@ -1651,6 +1652,9 @@ public:
     ToolCategory category() const override { return ToolCategory::Radio; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
     void begin(CommandTable& commands) override {
+        meshcoretool::g_chat.data();  // the table in PSRAM, before any other task can touch it
+        meshcoretool::g_nodes.data();  // the table in PSRAM, before any other task can touch it
+        meshcoretool::g_q.data();  // the table in PSRAM, before any other task can touch it
         if (!c5::available()) return;  // runs on the board that drives the C5
         commands.add({"meshcore", "[start | stop | preset | send | dm | name | advert | chan | log | selftest ...]",
                       "MeshCore: the nodes, the chat, the traffic; send to a channel or a node", cmdMeshCore, this});

@@ -93,6 +93,8 @@ drive the C5 from the S3 with `c5 ...` or the `c5wifi` / `c5track` / `c5cap` hel
 | `i2c` | S3 | List the devices on the I2C bus | `i2c` |
 | `totp [add <name> <secret> \| del <name> \| clear]` | S3 + C5 | Two-factor (TOTP) codes from a shared secret | `totp add mail JBSWY3DPEHPK3PXP` |
 | `qr <text>` | S3 | Show a QR code on the screen (URL, Wi-Fi, a note) | `qr https://example.com` |
+| `update [check [wifi \| lan] \| install \| net wifi\|lan \| auto on\|off \| slots \| linktest [KB]]` | S3 | Update over the air from smartilab.it, both boards: check, install, the network, the check at start; details in [update](tools/update.md) | `update check lan` |
+| `update` | C5 | The C5's app slots, version and partition-table hash | `c5 update` |
 
 For the time zone string use a POSIX TZ, e.g. `time zone CET-1CEST,M3.5.0,M10.5.0/3`, or `time zones`
 to list the presets and `time zone <n>` to pick one.
@@ -215,7 +217,7 @@ or from the S3 with `c5 lora …`.
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `sd [mount \| unmount \| ls \| cat <file> \| get <file> \| format yes \| probe]` | S3 | SD card: info, mount, list, show, send, erase, check wiring | `sd ls` |
+| `sd [mount \| unmount \| ls \| cat <file> \| get <file> \| format yes \| probe]` | S3 | SD card: info, mount, list, show, send, format, check wiring | `sd ls` |
 | `webshare [start \| stop \| status]` | S3 | SD card over Wi-Fi: opens the access point and the web file browser and shows the network, the password and the address; details in [webshare](tools/webshare.md) | `webshare start` |
 
 `sd get <file>` sends a file to the PC, read by `tools/sdget.py`. `sd probe` checks the slot

@@ -85,7 +85,7 @@ public:
 private:
     void startScan() {
         if (!netscan::hasCreds()) {
-            snprintf(message_, sizeof(message_), "Set network: console 'netscan net'");
+            snprintf(message_, sizeof(message_), "Set the network: System > Updates");
             messageAt_ = millis();
             return;
         }

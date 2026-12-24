@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/files.h"
 #include "core/log.h"
@@ -31,7 +32,7 @@ constexpr uint32_t kGapMs = 100;     // pause between two passes
 
 uint32_t g_dwellMs = kDefaultDwellMs;
 
-Network g_nets[kMaxNetworks];
+PsramArray<Network, kMaxNetworks> g_nets;  // in PSRAM (core/psram.h)
 int g_order[kMaxNetworks];
 int g_count = 0;
 bool g_running = false;
@@ -322,6 +323,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        wifiscan::g_nets.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"wifi", "[scan | start | stop | save | clear | dwell [ms]]",
                       "Wi-Fi networks around (passive scan)", cmdWifi, this});
     }

@@ -1,4 +1,4 @@
-// Mantis - on-screen touch keyboard. See keyboard.h.
+// Mantis - on-screen keyboard. See keyboard.h.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "hal/hal.h"
 #include "ui/draw.h"
 #include "ui/theme.h"
 #include "ui/ui.h"  // navByButtons()
@@ -17,18 +18,16 @@ namespace mantis::ui {
 
 namespace {
 
-// The character rows (letters are lower-case; shift upper-cases them). The function row (mode/space/
-// Done) and the edge keys (shift, backspace) are added around these in buildRow().
-constexpr const char* kLettersRow0 = "qwertyuiop";
-constexpr const char* kLettersRow1 = "asdfghjkl";
-constexpr const char* kLettersRow2 = "zxcvbnm";
-constexpr const char* kSymbolsRow0 = "1234567890";
-constexpr const char* kSymbolsRow1 = "@#$_&-+()/";
-constexpr const char* kSymbolsRow2 = ".,:;!?=%";
+// The character rows of each page (letters lower-case; shift upper-cases them). Row 2 has shift (or the
+// symbol-page key) and Del around it, row 3 is the function row; both are added in buildRow(). With "-"
+// and "_" in the function row, every printable ASCII character is on one of the pages.
+constexpr const char* kLetters[3] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+constexpr const char* kSymbols[3] = {"1234567890", "@#$%&*()'\"", "!?:;/,."};
+constexpr const char* kSymbols2[3] = {"[]{}<>\\|~^", "`+=", ""};
 
-constexpr int16_t kGap = 3;
-constexpr int16_t kFieldTop = 4;   // the prompt line
-constexpr int16_t kFieldY = 24;    // the text field, below the prompt and clear of the cancel X (ends at 21)
+constexpr int16_t kGap = 2;
+constexpr int16_t kFieldTop = 4;  // the prompt line
+constexpr int16_t kFieldY = 22;   // the text field, below the prompt and clear of the cancel X
 constexpr int16_t kFieldH = 30;
 
 char toUpperAscii(char c) { return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 32) : c; }
@@ -47,103 +46,70 @@ void Keyboard::open(const char* prompt, const char* initial, size_t maxLen, bool
     mode_ = Mode::Lower;
     mask_ = mask;
     hex_ = hex;
-    sel_ = 0;
+    selRow_ = 0;
+    selCol_ = 0;
 }
 
 int Keyboard::buildRow(int row, Key out[12]) const {
     int n = 0;
-    if (hex_) {  // a compact hex keypad: 0-7, 8-F, then backspace and OK
+    if (hex_) {  // the hex keypad: 0-7, 8-F, then backspace and OK
         if (row == 0) {
-            for (char c = '0'; c <= '7'; ++c) out[n++] = {Char, c, 1};
+            for (char c = '0'; c <= '7'; ++c) out[n++] = {Char, c, 2};
         } else if (row == 1) {
-            for (const char* s = "89ABCDEF"; *s != '\0'; ++s) out[n++] = {Char, *s, 1};
+            for (const char* s = "89ABCDEF"; *s != '\0'; ++s) out[n++] = {Char, *s, 2};
         } else if (row == 2) {
-            out[n++] = {Back, 0, 1};
-            out[n++] = {Done, 0, 1};
+            out[n++] = {Back, 0, 8};
+            out[n++] = {Done, 0, 8};
         }
         return n;  // row 3 stays empty
     }
-    auto addChars = [&](const char* s, bool letters) {
-        for (const char* p = s; *p != '\0'; ++p) {
-            char c = *p;
-            if (letters && mode_ == Mode::Upper) c = toUpperAscii(c);
-            out[n++] = {Char, c, 1};
-        }
-    };
-    const bool letters = (mode_ != Mode::Symbols);
-    if (row == 0) {
-        addChars(letters ? kLettersRow0 : kSymbolsRow0, letters);
-    } else if (row == 1) {
-        addChars(letters ? kLettersRow1 : kSymbolsRow1, letters);
-    } else if (row == 2) {
-        if (letters) out[n++] = {Shift, 0, 2};
-        addChars(letters ? kLettersRow2 : kSymbolsRow2, letters);
-        out[n++] = {Back, 0, 2};
-    } else {  // function row, same shape in every mode
-        out[n++] = {ModeSwap, 0, 2};
-        out[n++] = {Char, '/', 1};
-        out[n++] = {Space, ' ', 5};
-        out[n++] = {Char, '.', 1};
-        out[n++] = {Done, 0, 2};
+    if (row == 3) {  // the function row: letters/digits, "_", space, "-", OK
+        out[n++] = {ModeSwap, 0, 3};
+        out[n++] = {Char, '_', 2};
+        out[n++] = {Space, ' ', 8};
+        out[n++] = {Char, '-', 2};
+        out[n++] = {Done, 0, 5};
+        return n;
     }
+    const char* chars = mode_ == Mode::Symbols ? kSymbols[row] : mode_ == Mode::Symbols2 ? kSymbols2[row] : kLetters[row];
+    if (row == 2) out[n++] = {Shift, 0, 3};  // shift on the letters, the other symbol page on the symbols
+    for (const char* p = chars; *p != '\0'; ++p) out[n++] = {Char, mode_ == Mode::Upper ? toUpperAscii(*p) : *p, 2};
+    if (row == 2) out[n++] = {Back, 0, 3};
     return n;
 }
 
-int Keyboard::keyCount() const {
-    int total = 0;
-    Key keys[12];
-    for (int r = 0; r < 4; ++r) total += buildRow(r, keys);
-    return total;
-}
-
-// The key at flat index `flat` in reading order (row 0 left-to-right, then row 1, ...). Fills its
-// row, column and the key itself.
-bool Keyboard::locate(int flat, int& row, int& col, Key& k) const {
-    Key keys[12];
-    int seen = 0;
-    for (int r = 0; r < 4; ++r) {
-        const int n = buildRow(r, keys);
-        if (flat < seen + n) {
-            row = r;
-            col = flat - seen;
-            k = keys[col];
-            return true;
-        }
-        seen += n;
-    }
-    return false;
-}
-
 Rect Keyboard::fieldRect(const Rect& a) const {
-    return {static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + kFieldY),
-            static_cast<int16_t>(a.w - 16), kFieldH};
+    return {static_cast<int16_t>(a.x + 6), static_cast<int16_t>(a.y + kFieldY), static_cast<int16_t>(a.w - 12),
+            kFieldH};
 }
 
 Rect Keyboard::cancelRect(const Rect& a) const {
-    return {static_cast<int16_t>(a.x + a.w - 36), static_cast<int16_t>(a.y + 1), 34, 20};
+    return {static_cast<int16_t>(a.x + a.w - 38), static_cast<int16_t>(a.y + 1), 36, 19};
 }
 
-// The four key rows sit below the field. Row heights are equal, but capped so the keys do not stretch
-// into tall thin bars when the area is large - a tall key is as hard to aim at as a narrow one.
+// The four rows below the field share the height left, each at most 52 pixels: tall keys are easier to hit.
 Rect Keyboard::rowRect(const Rect& a, int row) const {
-    const int16_t top = static_cast<int16_t>(a.y + kFieldY + kFieldH + 6);
-    const int16_t bottom = static_cast<int16_t>(a.y + a.h - 4);
-    int16_t h = static_cast<int16_t>((bottom - top - 3 * kGap) / 4);
-    constexpr int16_t kMaxRowH = 46;  // keys stay a sensible height; extra space is left below
-    if (h > kMaxRowH) h = kMaxRowH;
+    const int16_t top = static_cast<int16_t>(a.y + kFieldY + kFieldH + 5);
+    const int16_t bottom = static_cast<int16_t>(a.y + a.h - 3);
+    int16_t h = static_cast<int16_t>((bottom - top - (kRows - 1) * kGap) / kRows);
+    if (h > 52) h = 52;
     return {a.x, static_cast<int16_t>(top + row * (h + kGap)), a.w, h};
 }
 
-// The i-th key in a row, widths proportional to the keys' weights.
+// The i-th key of a row: widths in half columns of a ten-column grid, edge to edge (no side margins: every
+// pixel of the width goes to the keys). A shorter row is centred, as on a phone (the "asdf" row sits half a
+// key in); a wider one shares the width.
 Rect Keyboard::keyRect(const Rect& rowR, const Key keys[], int n, int i) {
-    int total = 0;
-    for (int k = 0; k < n; ++k) total += keys[k].weight;
-    const int16_t avail = static_cast<int16_t>(rowR.w - 2 * kGap - (n - 1) * kGap);
-    int16_t x = static_cast<int16_t>(rowR.x + kGap);
-    for (int k = 0; k < i; ++k) {
-        x = static_cast<int16_t>(x + avail * keys[k].weight / total + kGap);
+    int total = 0, before = 0;
+    for (int k = 0; k < n; ++k) {
+        if (k < i) before += keys[k].weight;
+        total += keys[k].weight;
     }
-    const int16_t w = static_cast<int16_t>(avail * keys[i].weight / total);
+    const int grid = total < 2 * kCols ? 2 * kCols : total;
+    const int lead = (grid - total) / 2;  // half columns left empty on each side of a short row
+    const int span = rowR.w + kGap;       // each key gives one gap back on its right
+    const int16_t x = static_cast<int16_t>(rowR.x + (lead + before) * span / grid);
+    const int16_t w = static_cast<int16_t>(keys[i].weight * span / grid - kGap);
     return {x, rowR.y, w, rowR.h};
 }
 
@@ -162,49 +128,117 @@ Keyboard::Result Keyboard::apply(const Key& k) {
         case Back:
             if (len_ > 0) buf_[--len_] = '\0';
             return Result::Changed;
-        case Shift:
-            mode_ = (mode_ == Mode::Upper) ? Mode::Lower : Mode::Upper;
+        case Shift:  // letters: upper/lower case; symbols: the other page
+            if (mode_ == Mode::Lower) mode_ = Mode::Upper;
+            else if (mode_ == Mode::Upper) mode_ = Mode::Lower;
+            else mode_ = mode_ == Mode::Symbols ? Mode::Symbols2 : Mode::Symbols;
+            clampSelection();
             return Result::Changed;
         case ModeSwap:
-            mode_ = (mode_ == Mode::Symbols) ? Mode::Lower : Mode::Symbols;
+            mode_ = (mode_ == Mode::Lower || mode_ == Mode::Upper) ? Mode::Symbols : Mode::Lower;
+            clampSelection();
             return Result::Changed;
         case Done: return Result::Done;
     }
     return Result::None;
 }
 
+// After a page change: keep the cursor on a key that exists.
+void Keyboard::clampSelection() {
+    if (selRow_ < 0) return;
+    Key keys[12];
+    int n = buildRow(selRow_, keys);
+    while (n == 0 && selRow_ > 0) n = buildRow(--selRow_, keys);
+    if (selCol_ >= n) selCol_ = n > 0 ? n - 1 : 0;
+}
+
+// Up/down to the key whose middle is nearest the current one's, skipping empty rows; above the top row is
+// the X. Positions in half columns, a short (centred) row's lead included.
 void Keyboard::moveSelection(int delta) {
-    const int n = keyCount();
-    if (n <= 0) return;
-    sel_ = ((sel_ + delta) % n + n) % n;
+    if (delta == 0) return;
+    Key keys[12];
+    auto leadOf = [&](int n) {
+        int total = 0;
+        for (int k = 0; k < n; ++k) total += keys[k].weight;
+        return total < 2 * kCols ? (2 * kCols - total) / 2 : 0;
+    };
+    int mid = 2 * kCols - 1;  // the X is at the right
+    if (selRow_ >= 0) {
+        const int n = buildRow(selRow_, keys);
+        int at = leadOf(n);
+        for (int k = 0; k < selCol_ && k < n; ++k) at += keys[k].weight;
+        mid = at + (selCol_ < n ? keys[selCol_].weight : 2) / 2;
+    }
+    int row = selRow_;
+    for (int step = 0; step < kRows + 1; ++step) {
+        row += delta > 0 ? 1 : -1;
+        if (row >= kRows) row = -1;  // wrap through the X
+        if (row < -1) row = kRows - 1;
+        if (row == -1) {
+            selRow_ = -1;
+            selCol_ = 0;
+            return;
+        }
+        const int n = buildRow(row, keys);
+        if (n == 0) continue;
+        int best = 0, bestDist = 1000, at = leadOf(n);
+        for (int k = 0; k < n; ++k) {
+            const int center = at + keys[k].weight / 2;
+            const int d = center > mid ? center - mid : mid - center;
+            if (d < bestDist) {
+                bestDist = d;
+                best = k;
+            }
+            at += keys[k].weight;
+        }
+        selRow_ = row;
+        selCol_ = best;
+        return;
+    }
+}
+
+void Keyboard::moveLeft() {
+    if (selRow_ < 0) return;
+    Key keys[12];
+    const int n = buildRow(selRow_, keys);
+    if (n == 0) return;
+    selCol_ = selCol_ > 0 ? selCol_ - 1 : n - 1;  // from the first key to the last
 }
 
 Keyboard::Result Keyboard::activate() {
-    int row, col;
-    Key k;
-    if (!locate(sel_, row, col, k)) return Result::None;
-    const Result r = apply(k);
-    // A mode/shift change reshapes the layout; keep the cursor in range.
-    const int n = keyCount();
-    if (n > 0 && sel_ >= n) sel_ = n - 1;
-    return r;
+    if (selRow_ < 0) return Result::Cancel;  // the X
+    Key keys[12];
+    const int n = buildRow(selRow_, keys);
+    if (selCol_ >= n) return Result::None;
+    return apply(keys[selCol_]);
+}
+
+Keyboard::Result Keyboard::buttons(uint8_t fired) {
+    if (fired & hal::BtnUp) moveSelection(-1);
+    if (fired & hal::BtnDown) moveSelection(+1);
+    if (fired & hal::BtnBack) moveLeft();
+    if (fired & hal::BtnOk) return activate();
+    return Result::Changed;  // the cursor moved: draw again
 }
 
 void Keyboard::draw(Gfx& g, const Rect& a) {
+    const bool showCursor = navByButtons();
+
     // Prompt and cancel.
     g.setFont(theme::kFontSmall);
     g.setTextColor(theme::kTextDim);
     g.setTextDatum(lgfx::textdatum_t::top_left);
-    draw::fitted(g, prompt_, static_cast<int16_t>(a.x + 8), static_cast<int16_t>(a.y + kFieldTop),
-                 static_cast<int16_t>(a.w - 44));
+    draw::fitted(g, prompt_, static_cast<int16_t>(a.x + 6), static_cast<int16_t>(a.y + kFieldTop),
+                 static_cast<int16_t>(a.w - 48));
     const Rect cr = cancelRect(a);
     g.fillRoundRect(cr.x, cr.y, cr.w, cr.h, 4, theme::kError);  // a solid red button - clearly "cancel"
+    if (showCursor && selRow_ < 0) g.drawRoundRect(cr.x - 2, cr.y - 1, cr.w + 4, cr.h + 2, 5, theme::kAccent);
     g.setFont(theme::kFontBold);
     g.setTextColor(theme::kBackground);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
     g.drawString("X", static_cast<int16_t>(cr.x + cr.w / 2), static_cast<int16_t>(cr.y + cr.h / 2 + 1));
 
-    // Text field: show the tail so the caret at the end is always visible. A dotted mask for passwords.
+    // Text field: the tail, so the caret at the end is always in sight. Stars for a password.
     const Rect f = fieldRect(a);
     g.drawRoundRect(f.x, f.y, f.w, f.h, 5, theme::kSeparator);
     char shown[kMax];
@@ -219,7 +253,7 @@ void Keyboard::draw(Gfx& g, const Rect& a) {
     g.setTextDatum(lgfx::textdatum_t::middle_left);
     const int16_t fieldInner = static_cast<int16_t>(f.w - 16);
     const char* start = shown;
-    while (*start != '\0' && g.textWidth(start) > fieldInner - 6) ++start;  // scroll to the tail
+    while (*start != '\0' && g.textWidth(start) > fieldInner - 6) ++start;
     g.setTextColor(theme::kText);
     g.drawString(start, static_cast<int16_t>(f.x + 8), static_cast<int16_t>(f.y + f.h / 2));
     const int16_t caretX = static_cast<int16_t>(f.x + 8 + g.textWidth(start));
@@ -227,33 +261,46 @@ void Keyboard::draw(Gfx& g, const Rect& a) {
                     static_cast<int16_t>(f.y + 6), static_cast<int16_t>(f.h - 12), theme::kAccent);
 
     // Keys.
-    const bool showCursor = navByButtons();
-    int flat = 0;
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < kRows; ++r) {
         Key keys[12];
         const int n = buildRow(r, keys);
         const Rect rowR = rowRect(a, r);
-        for (int i = 0; i < n; ++i, ++flat) {
+        for (int i = 0; i < n; ++i) {
             const Rect k = keyRect(rowR, keys, n, i);
-            const bool active = keys[i].type == Shift && mode_ == Mode::Upper;
-            const bool selected = showCursor && flat == sel_;
-            uint16_t border = theme::kTextDim;
+            const bool on = keys[i].type == Shift && mode_ == Mode::Upper;  // capitals on
+            const bool letters = mode_ == Mode::Lower || mode_ == Mode::Upper;
+            const bool selected = showCursor && r == selRow_ && i == selCol_;
+            uint16_t border = theme::kTextFaint;
             uint16_t textc = theme::kText;
-            if (keys[i].type == Done) { border = theme::kAccent; textc = theme::kAccent; }
-            if (active) { border = theme::kAccent; textc = theme::kAccent; }
+            if (keys[i].type == Done || on) {
+                border = theme::kAccent;
+                textc = theme::kAccent;
+            }
             g.fillRoundRect(k.x, k.y, k.w, k.h, 5, selected ? theme::kPanelSel : theme::kPanel);
             g.drawRoundRect(k.x, k.y, k.w, k.h, 5, selected ? theme::kAccent : border);
             if (selected) g.drawRoundRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2, 4, theme::kAccent);
-            char label[6];
+            if (keys[i].type == Shift && letters) {  // the shift arrow, filled while the capitals are on
+                const int16_t cx = static_cast<int16_t>(k.x + k.w / 2), cy = static_cast<int16_t>(k.y + k.h / 2);
+                if (on) {
+                    g.fillTriangle(cx, cy - 9, cx - 9, cy + 1, cx + 9, cy + 1, textc);
+                    g.fillRect(cx - 4, cy + 1, 9, 8, textc);
+                } else {
+                    g.drawTriangle(cx, cy - 9, cx - 9, cy + 1, cx + 9, cy + 1, textc);
+                    g.drawRect(cx - 4, cy + 1, 9, 8, textc);
+                    g.drawFastHLine(cx - 3, cy + 1, 7, theme::kPanel);
+                }
+                continue;
+            }
+            char label[8];
             switch (keys[i].type) {
-                case Shift: snprintf(label, sizeof(label), "%s", "Sh"); break;
-                case Back: snprintf(label, sizeof(label), "%s", "<-"); break;
-                case ModeSwap: snprintf(label, sizeof(label), "%s", mode_ == Mode::Symbols ? "abc" : "123"); break;
+                case Shift: snprintf(label, sizeof(label), "%s", mode_ == Mode::Symbols ? "#+=" : "123"); break;
+                case Back: snprintf(label, sizeof(label), "%s", "Del"); break;
+                case ModeSwap: snprintf(label, sizeof(label), "%s", letters ? "123" : "abc"); break;
                 case Space: snprintf(label, sizeof(label), "%s", "space"); break;
                 case Done: snprintf(label, sizeof(label), "%s", "OK"); break;
                 default: snprintf(label, sizeof(label), "%c", keys[i].ch); break;
             }
-            g.setFont(keys[i].type == Char ? theme::kFontText : theme::kFontBold);
+            g.setFont(theme::kFontBold);
             g.setTextColor(textc);
             g.setTextDatum(lgfx::textdatum_t::middle_center);
             g.drawString(label, static_cast<int16_t>(k.x + k.w / 2), static_cast<int16_t>(k.y + k.h / 2 + 1));
@@ -263,14 +310,11 @@ void Keyboard::draw(Gfx& g, const Rect& a) {
 
 Keyboard::Result Keyboard::tap(int16_t x, int16_t y, const Rect& a) {
     if (cancelRect(a).contains(x, y)) return Result::Cancel;
-    int flat = 0;
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < kRows; ++r) {
         Key keys[12];
         const int n = buildRow(r, keys);
         const Rect rowR = rowRect(a, r);
-        // Gap-free hit testing: accept a tap in the inter-row gap (grab the nearer row) and, within a
-        // row, grab the key whose cell - extended into the gaps on both sides - holds x. The 3 px gaps
-        // between keys are no longer dead bands, which is what made the keys feel unclickable.
+        // No dead bands: a tap in the gap between rows or keys goes to the nearer key.
         if (y >= rowR.y - kGap && y < rowR.y + rowR.h + kGap) {
             for (int i = 0; i < n; ++i) {
                 const Rect k = keyRect(rowR, keys, n, i);
@@ -278,12 +322,12 @@ Keyboard::Result Keyboard::tap(int16_t x, int16_t y, const Rect& a) {
                 const int16_t right = (i == n - 1) ? static_cast<int16_t>(rowR.x + rowR.w)
                                                    : static_cast<int16_t>(k.x + k.w + kGap);
                 if (x >= left && x < right) {
-                    sel_ = flat + i;  // keep the joystick cursor on the key just tapped
+                    selRow_ = r;  // keep the joystick cursor on the key just tapped
+                    selCol_ = i;
                     return apply(keys[i]);
                 }
             }
         }
-        flat += n;
     }
     return Result::None;
 }

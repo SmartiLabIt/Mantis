@@ -252,7 +252,7 @@ public:
             if (fired & hal::BtnUp) kb_.moveSelection(-1);
             if (fired & hal::BtnDown) kb_.moveSelection(+1);
             if (fired & hal::BtnOk) handleKeyResult(kb_.activate());
-            if (fired & hal::BtnBack) naming_ = false;
+            if (fired & hal::BtnBack) kb_.moveLeft();  // along the row; the X (Up from the top row) cancels
             return true;
         }
         if (detail_) {

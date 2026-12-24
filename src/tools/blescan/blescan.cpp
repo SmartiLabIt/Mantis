@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/files.h"
 #include "core/log.h"
@@ -42,7 +43,7 @@ struct RawAdv {
     uint8_t data[62];
 };
 
-Device g_devs[kMaxDevices];
+PsramArray<Device, kMaxDevices> g_devs;  // in PSRAM (core/psram.h)
 int g_order[kMaxDevices];
 int g_count = 0;
 bool g_running = false;
@@ -528,6 +529,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapBle; }
 
     void begin(CommandTable& commands) override {
+        blescan::g_devs.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"ble", "[scan [seconds] | start | stop | save | clear]",
                       "Bluetooth LE devices and trackers around (passive scan)", cmdBle, this});
     }

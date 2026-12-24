@@ -28,8 +28,9 @@ with one button to start or stop.
 
 The page shows the space used on the card, the folder open (with **Up** to go back) and what it holds,
 folders first: tap a folder to open it, **Get** to download a file, the bin to delete a file or a
-folder with everything in it, and **Format** to erase the whole card. Delete and Format ask first, in
-the page.
+folder with everything in it, and **Format** for the whole card - a real format: a new, empty FAT file system, which also frees the space that deleting files cannot (clusters
+left taken by writes cut short, such as a restart in the middle of a recording). Delete and Format ask
+first, in the page.
 
 ## Access
 
@@ -45,6 +46,8 @@ the page.
 ## How it works
 
 - The server runs on its own task, so a download never blocks the interface.
+- The server's task keeps its 10 KB stack in PSRAM: with the access point up the Wi-Fi driver takes much
+  of the S3's internal RAM, and the page needs what is left to load.
 - While sharing is active, the server owns the card: the SD card screen on the device steps aside
   ("Shared over Wi-Fi") until you stop sharing, so the card is never read from two places at once.
 - A path must start with `/` and cannot hold `..`; the root of the card cannot be deleted (Format erases

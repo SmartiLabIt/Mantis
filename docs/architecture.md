@@ -97,6 +97,12 @@ MANTIS_TOOL(WifiScanTool)
   needs in `requiredCaps()` and reads pins from `hal::board()`.
 - **Never block `loop()`.** Long work is split into steps or moved to a FreeRTOS task, so the
   console and the other tools stay responsive.
+- **Big tables in PSRAM.** A table of results (networks, devices, nodes, messages) is declared as
+  `PsramArray<T, N>` (or one object as `PsramBox<T>`, `src/core/psram.h`) instead of `T table[N]`, and
+  touched in `begin()`: on the S3 it lives in PSRAM and the internal RAM stays free for the Wi-Fi, the
+  Bluetooth, the network stack and the tasks. Not for data that the NVS (the flash) is written from, an
+  interrupt handler or DMA touches. The tool registry holds up to 80 tools; a full one is reported at
+  start.
 - **One page of documentation per tool** in `docs/tools/`, with its commands.
 
 ## Console

@@ -199,6 +199,10 @@ public:
     // sub-view (via back(), which on the base view lets the UI leave the screen). Mirrors the touch.
     bool buttons(uint8_t fired) override {
         if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_ || pwdWriting_) return true;
+        if (typing_ && (fired & hal::BtnBack)) {  // the keyboard: Back moves along the row
+            kb_.moveLeft();
+            return true;
+        }
         if (fired & hal::BtnBack) return back();  // sub-view back, or false to leave the screen
         if (emulating_) {
             if (fired & hal::BtnOk) stopEmulating();  // OK or Back (above) stops emulating

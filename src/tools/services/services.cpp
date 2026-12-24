@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "core/worker.h"
@@ -46,7 +47,7 @@ const Query kQueries[] = {
     {"_workstation", "Host"},{"_hap", "HomeKit"},
 };
 
-Service g_svc[kMax];
+PsramArray<Service, kMax> g_svc;  // in PSRAM (core/psram.h)
 int g_count = 0;
 
 void say(char* status, size_t statusSize, const char* s) {
@@ -317,6 +318,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapEthernet; }
 
     void begin(CommandTable& commands) override {
+        services::g_svc.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"services", "[scan]",
                       "Discover devices on the wired network (mDNS, SSDP/UPnP, NetBIOS)", cmdServices,
                       this});

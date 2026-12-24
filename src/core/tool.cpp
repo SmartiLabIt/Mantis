@@ -24,7 +24,8 @@ namespace tools {
 
 namespace {
 
-constexpr int kMaxTools = 48;
+// Every tool must fit: a full table drops the ones that register last, silently but for the boot log.
+constexpr int kMaxTools = 80;
 
 struct Entry {
     Tool* tool;
@@ -40,15 +41,26 @@ Entry* table(int** countOut) {
     return entries;
 }
 
+int& droppedCount() {
+    static int n = 0;  // a function-local static, like the table: safe during static initialisation
+    return n;
+}
+
 }  // namespace
 
 bool add(Tool* tool) {
     int* n;
     Entry* e = table(&n);
-    if (*n >= kMaxTools || tool == nullptr) return false;
+    if (tool == nullptr) return false;
+    if (*n >= kMaxTools) {
+        ++droppedCount();
+        return false;
+    }
     e[(*n)++] = {tool, false};
     return true;
 }
+
+int dropped() { return droppedCount(); }
 
 int count() {
     int* n;
@@ -76,6 +88,8 @@ bool started(const Tool& tool) {
 void beginAll(CommandTable& commands) {
     int* n;
     Entry* e = table(&n);
+    if (droppedCount() > 0)
+        MLOGE("tools", "%d tool(s) did not register (kMaxTools is full): raise it", droppedCount());
     for (int i = 0; i < *n; ++i) {
         Tool& t = *e[i].tool;
         if (!available(t)) {

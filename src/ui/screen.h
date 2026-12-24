@@ -64,6 +64,8 @@ public:
     // the screen. Return false to let the UI leave the screen to the menu. Default: leave. Lets a
     // screen with internal levels unwind one at a time instead of jumping straight to the menu.
     virtual bool back() { return false; }
+    // The control the joystick focus ring starts on when the screen opens (its draw order; 0 = the first).
+    virtual uint8_t initialFocus() const { return 0; }
     // True while the screen shows one of its internal levels (a detail view, a keyboard), where back()
     // unwinds inside the screen: the footer then says "back", not "return to menu".
     virtual bool subView() const { return false; }

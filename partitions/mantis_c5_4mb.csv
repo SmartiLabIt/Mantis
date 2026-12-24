@@ -1,0 +1,9 @@
+# Mantis - ESP32-C5 "mini" boards with 4 MB flash: a single 2.5 MB app, 1.375 MB LittleFS, core dump.
+# The C5 image (Wi-Fi 6 / 5 GHz stack, RISC-V code) does not fit two app slots in 4 MB, so these boards
+# have no over-the-air update: they are flashed from the PC. Boards with 8 MB or more use
+# mantis_c5_8mb.csv.
+# Name,    Type, SubType,  Offset,   Size
+nvs,       data, nvs,      0x9000,   0x5000
+app0,      app,  factory,  0x10000,  0x280000
+spiffs,    data, spiffs,   0x290000, 0x160000
+coredump,  data, coredump, 0x3F0000, 0x10000

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/files.h"
 #include "core/log.h"
@@ -47,7 +48,7 @@ struct Obs {
     char probe[33];
 };
 
-Station g_st[kMaxStations];
+PsramArray<Station, kMaxStations> g_st;  // in PSRAM (core/psram.h)
 int g_order[kMaxStations];
 int g_count = 0;
 bool g_running = false;
@@ -359,6 +360,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        stations::g_st.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"stations", "[scan | start | stop | save | clear]",
                       "Wi-Fi devices (clients) around and what they look for (passive)", cmdStations, this});
     }

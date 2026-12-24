@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "tools/wifiscan/wifiscan.h"
@@ -20,7 +21,7 @@ namespace wps {
 namespace {
 
 constexpr int kMax = 32;
-Ap g_aps[kMax];
+PsramArray<Ap, kMax> g_aps;  // in PSRAM (core/psram.h)
 int g_count = 0;
 
 }  // namespace
@@ -91,6 +92,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        wps::g_aps.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"wps", "[start | stop]", "List the access points that leave WPS on (passive)", cmdWps, this});
     }
 };

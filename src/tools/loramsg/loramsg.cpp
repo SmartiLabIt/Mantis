@@ -16,6 +16,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/files.h"
 #include "core/log.h"
@@ -52,7 +53,7 @@ bool g_loaded = false;
 bool g_running = false;
 uint32_t g_lastStartMs = 0;
 
-Message g_msgs[kMaxMessages];
+PsramArray<Message, kMaxMessages> g_msgs;  // in PSRAM (core/psram.h)
 int g_n = 0, g_head = 0;  // ring: g_head is the next slot; the oldest is g_head - g_n
 uint32_t g_changes = 0;
 fr::Dedup g_dedup;
@@ -623,6 +624,7 @@ public:
     ToolCategory category() const override { return ToolCategory::Radio; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
     void begin(CommandTable& commands) override {
+        messaging::g_msgs.data();  // the table in PSRAM, before any other task can touch it
         if (!c5::available()) return;  // the screen and the protocol live on the board that drives the C5
         commands.add({"msg", "[start | stop | send <text> | name <n> | chan <name> [key] | freq <MHz> | selftest]",
                       "LoRa Messaging: text on a private, encrypted channel between Mantis units", cmdMsg, this});

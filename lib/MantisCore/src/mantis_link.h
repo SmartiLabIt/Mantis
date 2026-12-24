@@ -76,6 +76,8 @@ enum Type : uint8_t {
                            // the LoraPkt that follows carries the full len and the rest of the payload
     LoraBand = 0x64,       // slave -> master, one row of the Waterfall's band sweep: n(1) sweeps(1) then n bins,
                            // each the strongest reading as -dBm (0 = no reading)
+    Ota = 0x70,            // both ways, the update over the air: payload[0] is the operation. FROZEN, see
+                           // mantis_otalink.h - every version keeps it, so any S3 can update any C5
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.

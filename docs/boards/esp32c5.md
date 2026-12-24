@@ -20,7 +20,7 @@ home and office networks today run on 5 GHz, invisible to the ESP32-S3.
 
 | | |
 |---|---|
-| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM in use** (~85 KB free heap): the Waveshare module carries PSRAM (IO15), but the `esp32c5` environment targets the DevKitC-1 profile without it |
+| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM in use** (about 65 KB free heap at rest, under 40 KB with the Ethernet up). The chip on the Waveshare board (ESP32-C5HR8) has 8 MB of PSRAM inside, but the Arduino core's libraries do not start it ("PSRAM chip is not connected, or wrong PSRAM line mode", also when started by hand after boot). So the C5 runs no TLS: for the [update over the air](../tools/update.md) over the cable it only carries the bytes, and the S3 encrypts |
 | Radios | Wi-Fi 6 (802.11 ax) at 2.4 GHz and 5 GHz, Bluetooth LE 5 |
 | USB | USB Serial/JTAG of the chip |
 
@@ -126,17 +126,23 @@ IO25, 5V, GND, VBAT. The use of every pad of P1 and P2 is in the
 ## Build and flash
 
 ```sh
-pio run -e esp32c5 -t upload
-pio device monitor
+pio run -e esp32c5 -t upload --upload-port <C5 port>
+pio device monitor --port <C5 port>
 ```
 
-The environment uses [`partitions/mantis_c5.csv`](../../partitions/mantis_c5.csv), a **single-app**
-table (2.5 MB app, 1.375 MB LittleFS, no OTA) because the C5 image is larger; it is sized for the
-4 MB boards and the same image runs on 8 or 16 MB.
+| Environment | Flash | Partition table |
+|-------------|-------|-----------------|
+| `esp32c5` | 8 MB or more: the DevKitC-1, the Waveshare board | [`mantis_c5_8mb.csv`](../../partitions/mantis_c5_8mb.csv): two 3.9 MB app slots, for the update over the air |
+| `esp32c5_mini` | 4 MB: the "mini" boards | [`mantis_c5_4mb.csv`](../../partitions/mantis_c5_4mb.csv): one 2.5 MB app slot, updated from the PC only |
 
-The console runs on the USB of the chip (`ARDUINO_USB_CDC_ON_BOOT=1`). Boards that have a USB to
-serial chip (CH340, CP2102) and wire the console to it need `-DARDUINO_USB_CDC_ON_BOOT=0` in
-`boards/esp32c5.ini`.
+`esp32c5` declares 8 MB also on the 32 MB Waveshare board: the image is the same and the rest of the
+flash stays unused. The C5 keeps no files, so neither table has a large filesystem. A board that ran
+the older single-app table is flashed once from the PC with the whole set (`-t upload` writes the
+bootloader, the partition table, the otadata partition and the app); its settings are kept.
+
+The console is on UART0, which the Waveshare board brings to its "UART" USB-C through a CH343 USB to
+serial chip (`ARDUINO_USB_CDC_ON_BOOT=0`). On a board without such a chip, set
+`-DARDUINO_USB_CDC_ON_BOOT=1` in `boards/esp32c5.ini` to have the console on the chip's own USB.
 
 ## Check
 

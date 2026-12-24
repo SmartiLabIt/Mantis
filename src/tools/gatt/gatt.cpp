@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "hal/hal.h"
@@ -25,7 +26,7 @@ namespace {
 constexpr int kMaxNodes = 48;
 constexpr uint32_t kConnectMs = 6000;
 
-Node g_nodes[kMaxNodes];
+PsramArray<Node, kMaxNodes> g_nodes;  // in PSRAM (core/psram.h)
 int g_count = 0;
 bool g_busy = false;
 BLEClient* g_client = nullptr;
@@ -167,6 +168,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapBle; }
 
     void begin(CommandTable& commands) override {
+        gatt::g_nodes.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"gatt", "<address>", "Connect to a BLE device and list its GATT services", cmdGatt, this});
     }
 };

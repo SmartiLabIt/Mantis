@@ -45,6 +45,7 @@ namespace tools {
 bool add(Tool* tool);
 int count();
 Tool* at(int index);
+int dropped();  // tools refused because the registry was full (kMaxTools)
 // True if the board has every capability the tool requires.
 bool available(const Tool& tool);
 // True if the tool has begun.

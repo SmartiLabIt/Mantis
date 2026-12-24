@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
@@ -56,7 +57,7 @@ std::atomic<uint8_t> g_channelNow {1};
 std::atomic<uint32_t> g_drops {0};
 
 // Written and read only by the main loop.
-Handshakes g_hs;
+PsramBox<Handshakes> g_hs;  // in PSRAM (core/psram.h)
 bool g_running = false;
 bool g_hopping = true;
 int g_index = 0;
@@ -66,7 +67,7 @@ uint32_t g_dwellStart = 0;
 // the hc22000 is generated there on save). These mirror what the screen shows.
 bool g_remote = false;
 constexpr int kRemoteMax = 16;
-Handshakes::Record g_remoteRecs[kRemoteMax];
+PsramArray<Handshakes::Record, kRemoteMax> g_remoteRecs;  // in PSRAM (core/psram.h)
 int g_remoteCount = 0;
 
 void onFrame(void* buf, wifi_promiscuous_pkt_type_t type) {
@@ -210,7 +211,7 @@ void poll() {
             if (!kf.valid) continue;
             wifiscan::Network net;
             const char* essid = (wifiscan::find(e.ap, net) && net.ssid[0] != '\0') ? net.ssid : "";
-            const int idx = g_hs.add(e.ap, e.sta, essid, e.channel, kf, e.bytes, e.len);
+            const int idx = g_hs->add(e.ap, e.sta, essid, e.channel, kf, e.bytes, e.len);
             if (idx >= 0) {
                 MLOGI("eapol", "EAPOL M%u from %02X:%02X:%02X:%02X:%02X:%02X on channel %u", kf.message, e.ap[0],
                       e.ap[1], e.ap[2], e.ap[3], e.ap[4], e.ap[5], e.channel);
@@ -222,11 +223,11 @@ void poll() {
 }
 
 void clearCaptures() {
-    g_hs.reset();
+    g_hs->reset();
     g_remoteCount = 0;
 }
-int captureCount() { return g_remote ? g_remoteCount : g_hs.count(); }
-const Handshakes::Record& capture(int i) { return g_remote ? g_remoteRecs[i] : g_hs.at(i); }
+int captureCount() { return g_remote ? g_remoteCount : g_hs->count(); }
+const Handshakes::Record& capture(int i) { return g_remote ? g_remoteRecs[i] : g_hs->at(i); }
 uint32_t eapolFrames() { return g_frames.load(); }
 
 int crackableCount() {
@@ -236,8 +237,8 @@ int crackableCount() {
             if (Handshakes::crackable(g_remoteRecs[i])) ++n;
         return n;
     }
-    for (int i = 0; i < g_hs.count(); ++i) resolveEssid(const_cast<Handshakes::Record&>(g_hs.at(i)));
-    return g_hs.crackableCount();
+    for (int i = 0; i < g_hs->count(); ++i) resolveEssid(const_cast<Handshakes::Record&>(g_hs->at(i)));
+    return g_hs->crackableCount();
 }
 
 // The master fills a record summary from the C5's stream (no crypto material: that stays on the C5).
@@ -281,8 +282,8 @@ bool save(char* path, size_t size) {
     if (!f) return false;
     char line[2 * Handshakes::kMaxEapol + 256];
     int written = 0;
-    for (int i = 0; i < g_hs.count(); ++i) {
-        const int n = Handshakes::toHc22000(g_hs.at(i), line, sizeof(line));
+    for (int i = 0; i < g_hs->count(); ++i) {
+        const int n = Handshakes::toHc22000(g_hs->at(i), line, sizeof(line));
         if (n > 0) {
             f.print(line);
             written += n;
@@ -395,6 +396,8 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        eapol::g_remoteRecs.data();  // the table in PSRAM, before any other task can touch it
+        eapol::g_hs.get();  // in PSRAM, before any other task can touch it
         commands.add({"eapol", "[start [channel] | stop | save | clear]",
                       "Sniff WPA handshakes and PMKIDs, save for hashcat (receive only)", cmdEapol, this});
     }

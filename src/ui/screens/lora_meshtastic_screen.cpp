@@ -136,7 +136,7 @@ public:
                 const Keyboard::Result r = kb_.activate();
                 if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
             }
-            if (fired & hal::BtnBack) finishTyping(Keyboard::Result::Cancel);
+            if (fired & hal::BtnBack) kb_.moveLeft();  // along the row; the X (Up from the top row) cancels
             return true;
         }
         return false;

@@ -12,6 +12,17 @@
 
 #include "mantis_link.h"  // link::PeerInfo
 
+namespace mantis::linkota {
+
+// The update over the air's frames (link type Ota, see mantis_otalink.h), on both boards. send() puts one
+// on the link to the other board (safe from any task); the handler gets every one that arrives, from the
+// task that runs the link (the main loop) - it must not block.
+using Handler = void (*)(const uint8_t* payload, uint8_t len);
+void send(const uint8_t* payload, uint8_t len);
+void setHandler(Handler handler);
+
+}  // namespace mantis::linkota
+
 namespace mantis::c5 {
 
 // True when this board is the link master and the C5 is wired (CapLink): the screens should source

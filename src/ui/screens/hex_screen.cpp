@@ -6,6 +6,7 @@
 
 #include <Arduino.h>
 #include <SD.h>
+#include <esp_heap_caps.h>
 
 #include <cstdio>
 #include <cstring>
@@ -71,6 +72,9 @@ private:
 
     void readDir() {
         count_ = 0;
+        if (entries_ == nullptr)  // in PSRAM, on first use: the S3's internal RAM is full
+            entries_ = static_cast<Entry*>(heap_caps_malloc(sizeof(Entry) * kMax, MALLOC_CAP_SPIRAM));
+        if (entries_ == nullptr) return;
         File d = SD.open(path_);
         if (d && d.isDirectory()) {
             for (File f = d.openNextFile(); f && count_ < kMax; f = d.openNextFile()) {
@@ -250,7 +254,7 @@ private:
     }
 
     static constexpr int kMax = 64;
-    Entry entries_[kMax];
+    Entry* entries_ = nullptr;  // kMax of them
     int count_ = 0;
     char path_[128] = "/";
     ListLayout list_;

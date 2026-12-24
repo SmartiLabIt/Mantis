@@ -27,8 +27,8 @@ The menu has up to three levels:
 3. **Tool**.
 
 An interface with a single function skips the function level and shows its tools directly. A function
-with a **single tool** opens that tool directly too, so System lists System info, Diagnostics and I2C
-bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
+with a **single tool** opens that tool directly too, so System lists System info, Diagnostics, Updates and
+I2C bus as one-tap entries. The deauth tool is Wi-Fi → Attack → Deauth and the threat dashboard is Wi-Fi →
 Defense → Threats. **Modules** gathers the add-on radios and the device settings: GPS, nRF24 (Scan +
 Mousejack), NFC, Infrared, Sub-GHz (Read / Replay, Frequency scan, Saved signals), LoRa (Monitor,
 Sniffer, Scanner, Waterfall, Logger, Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum), and the Storage (SD card), Battery, Display (with
@@ -36,7 +36,8 @@ touch calibration) and Clock pages. The Ethernet tools
 run on the C5, where the W5500 is, and the S3 shows them. The SD card can also be
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
 access point and a web file browser, to download or manage the card from a phone or PC — see
-[webshare](tools/webshare.md).
+[webshare](tools/webshare.md). System → Updates installs the version released on smartilab.it on both
+boards, over the Wi-Fi or the cable on the C5 — see [update](tools/update.md).
 
 - **Open**: tap an interface, then a function, then a tool.
 - **Back**: the back button at the top left - the arrow and the name, in one outline like the other
@@ -189,11 +190,15 @@ different, because it sits rotated in the case. LEFT is Back. See the
 itself, so a field feature never needs the console. A screen owns a `Keyboard`, opens it with a
 prompt and an initial value, draws it in its content area and feeds it taps (and joystick moves);
 `tap()` / `activate()` return `Done` when the user confirms and `Cancel` when they back out, and the
-screen then reads `text()`. It is a QWERTY grid with a letter ⟷ symbol toggle (`123`/`abc`), a shift
-(`Sh`), space, backspace (`<-`) and `OK`, a cancel `X` at the top, and an optional password mask. The
-keys are sized for a resistive panel, and each key's touch area reaches into the gaps around it (the
-edge keys to the panel edge) so there is no dead space between keys; with a joystick, Up/Down walk the
-keys and OK presses the selected one. It is used by the NFC **Write → NDEF URL / text**, by the **Save**
+screen then reads `text()`. The layout is QWERTY, with the keys as big as the 240-pixel-wide resistive
+screen allows: edge to edge, no side margins, 52-pixel rows. The shift arrow and `Del` sit around
+`zxcvbnm`; `123` opens a page of digits and common symbols, and `#+=` there a second page with the rarer
+ones; the bottom row has `123`, `_`, space, `-` and `OK`; a red `X` at the top cancels; a password shows
+as stars.
+Each key's touch area reaches into the gaps around it, so there is no dead space between keys. With the
+joystick, Up and Down move to the key above or below, Left moves along the row (from the first key to
+the last) and OK types; the `X` is above the top row. It is used by the Updates screen (a Wi-Fi
+password), by the NFC **Write → NDEF URL / text**, by the **Save**
 on the IR and Sub-GHz screens (naming a signal), by the Mousejack keystroke-injection text, by the LoRa
 Sniffer's **Rec** (naming a capture), by the GPS exclusion zones (naming a zone) and by LoRa Messaging
 (writing a message, and the name, channel and key in its Setup).

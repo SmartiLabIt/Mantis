@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
@@ -38,7 +39,7 @@ int g_logged = 0;
 uint32_t g_lastPass = 0;      // last wifiscan pass swept (local radio)
 uint32_t g_lastC5Done = 0;    // last C5 scan completion swept (c5::wifiDoneMs)
 uint32_t g_lastFlushMs = 0;
-uint8_t g_seen[kMaxLogged][6];
+PsramArray<uint8_t[6], kMaxLogged> g_seen;  // in PSRAM (core/psram.h)
 int g_seenCount = 0;
 
 // Inside a GPS exclusion zone (tools/gps/zones) no access point is logged (privacy).
@@ -226,6 +227,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24 | hal::CapGps | hal::CapSdCard; }
 
     void begin(CommandTable& commands) override {
+        wardrive::g_seen.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"wardrive", "[stop | poi [label]]",
                       "Log Wi-Fi access points with GPS position (WiGLE CSV)", cmdWardrive, this});
     }

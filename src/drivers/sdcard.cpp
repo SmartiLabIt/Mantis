@@ -5,6 +5,8 @@
 #include <Arduino.h>
 #include <SD.h>
 #include <SPI.h>
+#include <esp_heap_caps.h>
+#include <ff.h>  // FatFs, under the SD library
 
 #include <algorithm>
 
@@ -112,8 +114,8 @@ void releaseBus() {
 
 namespace {
 
-// Deletes a path and, for a folder, its contents. Collects each folder's children before deleting,
-// so iteration is never disturbed by the deletions. Depth on a Mantis card is 1-2 levels.
+// Deletes a path and, for a folder, its contents: a page of entries at a time, again and again until the
+// folder is empty (a folder of a long-used card holds hundreds of files), then the folder itself.
 void removeRecursive(const char* path, int depth) {
     File e = SD.open(path);
     if (!e) return;
@@ -122,44 +124,84 @@ void removeRecursive(const char* path, int depth) {
         SD.remove(path);
         return;
     }
-    char children[20][96];
-    bool dirs[20];
-    int n = 0;
-    for (File c = e.openNextFile(); c && n < 20; c = e.openNextFile()) {
-        strlcpy(children[n], c.path(), sizeof(children[n]));
-        dirs[n] = c.isDirectory();
-        ++n;
-        c.close();
-    }
     e.close();
-    for (int i = 0; i < n; ++i) {
-        if (dirs[i] && depth < 6) removeRecursive(children[i], depth + 1);
-        else if (!dirs[i]) SD.remove(children[i]);
+    char children[16][96];
+    bool dirs[16];
+    for (int round = 0; round < 1000; ++round) {
+        File d = SD.open(path);
+        if (!d) break;
+        int n = 0;
+        for (File c = d.openNextFile(); c && n < 16; c = d.openNextFile()) {
+            strlcpy(children[n], c.path(), sizeof(children[n]));
+            dirs[n] = c.isDirectory();
+            ++n;
+            c.close();
+        }
+        d.close();
+        if (n == 0) break;
+        int removed = 0;
+        for (int i = 0; i < n; ++i) {
+            if (dirs[i] && depth < 6) {
+                removeRecursive(children[i], depth + 1);
+                if (!SD.exists(children[i])) ++removed;
+            } else if (!dirs[i] && SD.remove(children[i])) {
+                ++removed;
+            }
+        }
+        if (removed == 0) break;  // what is left cannot be deleted ("System Volume Information")
     }
-    SD.rmdir(path);
+    if (strcmp(path, "/") != 0) SD.rmdir(path);
+}
+
+// The FatFs drive of the card: the SD library takes the first free one, and the card is the only FAT
+// volume on the device; checked against the size the library reports. Empty if not found.
+bool cardDrive(char drv[3]) {
+    for (char d = '0'; d <= '3'; ++d) {
+        drv[0] = d;
+        drv[1] = ':';
+        drv[2] = '\0';
+        FATFS* fs = nullptr;
+        DWORD freeClusters = 0;
+        if (f_getfree(drv, &freeClusters, &fs) != FR_OK || fs == nullptr) continue;
+#if FF_MAX_SS != FF_MIN_SS
+        const uint64_t sector = fs->ssize;
+#else
+        const uint64_t sector = FF_MAX_SS;
+#endif
+        const uint64_t total = static_cast<uint64_t>(fs->n_fatent - 2) * fs->csize * sector;
+        if (total == SD.totalBytes()) return true;
+    }
+    drv[0] = '\0';
+    return false;
 }
 
 }  // namespace
 
 bool eraseAll() {
     if (!g_mounted) return false;
-    File root = SD.open("/");
-    if (!root) return false;
-    char top[24][96];
-    bool dirs[24];
-    int n = 0;
-    for (File c = root.openNextFile(); c && n < 24; c = root.openNextFile()) {
-        strlcpy(top[n], c.path(), sizeof(top[n]));
-        dirs[n] = c.isDirectory();
-        ++n;
-        c.close();
+    char drv[3];
+    if (cardDrive(drv)) {
+        const UINT len = 32 * 1024;  // the bigger, the fewer writes
+        void* work = heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (work == nullptr) work = malloc(FF_MAX_SS);
+        if (work != nullptr) {
+            const MKFS_PARM opt = {FM_FAT | FM_FAT32, 2, 0, 0, 0};  // FAT16/32 as the size calls for, two FATs
+            const FRESULT r = f_mkfs(drv, &opt, work, heap_caps_get_allocated_size(work) >= len ? len : FF_MAX_SS);
+            free(work);
+            // The SD library's view of the old file system is gone: mount the new one.
+            SD.end();
+            g_mounted = false;
+            const bool remounted = mount();
+            if (r == FR_OK && remounted) {
+                MLOGI("sd", "formatted the card (new FAT file system on %s)", drv);
+                return true;
+            }
+            MLOGW("sd", "format failed (FatFs %d): deleting the files instead", static_cast<int>(r));
+            if (!remounted) return false;
+        }
     }
-    root.close();
-    for (int i = 0; i < n; ++i) {
-        if (dirs[i]) removeRecursive(top[i], 1);
-        else SD.remove(top[i]);
-    }
-    MLOGI("sd", "erased the card (%d top-level entries)", n);
+    removeRecursive("/", 0);
+    MLOGI("sd", "erased every file on the card");
     return true;
 }
 

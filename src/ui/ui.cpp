@@ -84,6 +84,18 @@ int g_level = 0;             // 0 interfaces, 1 sections, 2 tools
 int g_iface = 0;
 int g_section = 0;
 bool g_hadSections = false;  // the open interface showed a section level
+
+// A question over the screen (ask()).
+struct Ask {
+    bool active = false;
+    char title[32] = "";
+    char lines[3][40] = {"", "", ""};
+    char yes[16] = "";
+    char no[16] = "";
+    void (*onYes)() = nullptr;
+    uint8_t sel = 0;  // the button the joystick is on: 0 the first, 1 the second
+};
+Ask g_ask;
 Screen* g_screen = nullptr;
 uint8_t g_focus = 0;  // joystick focus ring index over the current screen's controls (controlCount/Rect)
 bool g_dirty = true;
@@ -553,6 +565,58 @@ void drawFooterHint(Gfx& g, const char* text) {
     g.drawString(text, static_cast<int16_t>(w / 2), static_cast<int16_t>(fy + theme::kFooterHeight / 2 + 1));
 }
 
+// The box of a question, in the middle of the screen, and its two buttons.
+Rect askBox() { return {12, 70, static_cast<int16_t>(display::width() - 24), 180}; }
+Rect askButton(int i) {
+    const Rect b = askBox();
+    const int16_t w = static_cast<int16_t>((b.w - 30) / 2);
+    return {static_cast<int16_t>(b.x + 10 + i * (w + 10)), static_cast<int16_t>(b.y + b.h - 50), w, 40};
+}
+
+void drawAsk(Gfx& g) {
+    const Rect b = askBox();
+    g.fillRoundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 12, theme::kBackground);  // a clear edge around it
+    g.fillRoundRect(b.x, b.y, b.w, b.h, 10, theme::kPanel);
+    g.drawRoundRect(b.x, b.y, b.w, b.h, 10, theme::kAccent);
+    g.setTextDatum(lgfx::textdatum_t::top_center);
+    g.setFont(theme::kFontBold);
+    g.setTextColor(theme::kAccent);
+    const int16_t cx = static_cast<int16_t>(b.x + b.w / 2);
+    g.drawString(g_ask.title, cx, static_cast<int16_t>(b.y + 12));
+    g.setFont(theme::kFontText);
+    for (int i = 0; i < 3; ++i) {
+        g.setTextColor(i == 2 ? theme::kAccent : theme::kText);
+        if (g_ask.lines[i][0]) g.drawString(g_ask.lines[i], cx, static_cast<int16_t>(b.y + 42 + i * 24));
+    }
+    for (int i = 0; i < 2; ++i) {
+        const Rect r = askButton(i);
+        const bool on = navByButtons() && g_ask.sel == i;
+        if (i == 0) {
+            g.fillRoundRect(r.x, r.y, r.w, r.h, 8, theme::kAccent);
+            g.setTextColor(theme::kOnAccent);
+        } else {
+            g.drawRoundRect(r.x, r.y, r.w, r.h, 8, theme::kAccent);
+            g.setTextColor(theme::kAccent);
+        }
+        if (on)
+            for (int8_t t = 0; t < 3; ++t)
+                g.drawRoundRect(static_cast<int16_t>(r.x - 2 - t), static_cast<int16_t>(r.y - 2 - t),
+                                static_cast<int16_t>(r.w + 4 + 2 * t), static_cast<int16_t>(r.h + 4 + 2 * t),
+                                static_cast<int16_t>(9 + t), theme::kText);
+        g.setFont(theme::kFontBold);
+        g.setTextDatum(lgfx::textdatum_t::middle_center);
+        g.drawString(i == 0 ? g_ask.yes : g_ask.no, static_cast<int16_t>(r.x + r.w / 2),
+                     static_cast<int16_t>(r.y + r.h / 2));
+    }
+    g.setTextDatum(lgfx::textdatum_t::top_left);
+}
+
+void closeAsk(bool yes) {
+    g_ask.active = false;
+    g_dirty = true;
+    if (yes && g_ask.onYes) g_ask.onYes();
+}
+
 void render() {
     Gfx& g = display::canvas();
     switch (g_mode) {
@@ -596,6 +660,7 @@ void render() {
             break;
         }
     }
+    if (g_ask.active && g_mode != Mode::Splash) drawAsk(g);
     display::present();
 }
 
@@ -625,7 +690,7 @@ void openScreen(Screen* s) {
     // `screen`): the one left stops what it runs, as on the way back to the menu.
     if (g_mode == Mode::Screen && g_screen != nullptr && g_screen != s) g_screen->leave();
     g_screen = s;
-    g_focus = 0;  // start the focus ring on the first control
+    g_focus = s->initialFocus();  // start the focus ring where the screen says (the first control by default)
     g_mode = Mode::Screen;
     MLOGD("ui", "open %s", s->title());
     s->enter();
@@ -708,6 +773,11 @@ void onTap(int16_t x, int16_t y) {
     if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
     if (g_wokeAt != 0 && millis() - g_wokeAt < 400) return;  // the touch that woke us from stand-by
     MLOGD("ui", "tap %d,%d", x, y);
+    if (g_ask.active) {  // a question is open: only its buttons count
+        if (askButton(0).contains(x, y)) closeAsk(true);
+        else if (askButton(1).contains(x, y)) closeAsk(false);
+        return;
+    }
     switch (g_mode) {
         case Mode::Off:
             break;
@@ -790,6 +860,13 @@ void moveSelection(int delta) {
 void onButtons(uint8_t fired) {
     if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
     g_activeAt = millis();
+    if (g_ask.active) {  // a question is open: Up/Down pick a button, OK chooses, Back is the second
+        if (fired & (hal::BtnUp | hal::BtnDown)) g_ask.sel = static_cast<uint8_t>(g_ask.sel ^ 1);
+        if (fired & hal::BtnOk) closeAsk(g_ask.sel == 0);
+        else if (fired & hal::BtnBack) closeAsk(false);
+        g_dirty = true;
+        return;
+    }
     switch (g_mode) {
         case Mode::Off:
             break;
@@ -1112,6 +1189,22 @@ void standby() {
 }
 
 bool navByButtons() { return hal::has(hal::CapButtons) || g_simButtons; }
+
+bool onMenu() { return g_mode == Mode::Menu; }
+
+void ask(const char* title, const char* line1, const char* line2, const char* line3, const char* yes,
+         const char* no, void (*onYes)()) {
+    snprintf(g_ask.title, sizeof(g_ask.title), "%s", title ? title : "");
+    const char* lines[3] = {line1, line2, line3};
+    for (int i = 0; i < 3; ++i) snprintf(g_ask.lines[i], sizeof(g_ask.lines[i]), "%s", lines[i] ? lines[i] : "");
+    snprintf(g_ask.yes, sizeof(g_ask.yes), "%s", yes ? yes : "Yes");
+    snprintf(g_ask.no, sizeof(g_ask.no), "%s", no ? no : "No");
+    g_ask.onYes = onYes;
+    g_ask.sel = 0;
+    g_ask.active = true;
+    g_activeAt = millis();  // a question just shown is not idle time
+    g_dirty = true;
+}
 
 bool openScreenTitled(const char* title, const char* section) {
     for (int i = 0; i < screens::count(); ++i) {

@@ -23,8 +23,8 @@ void printInfo(Output& out) {
     }
     out.printf("  %-8s %s\r\n", "Type", i.type);
     out.printf("  %-8s %.2f GB\r\n", "Card", i.cardBytes / 1e9);
-    out.printf("  %-8s %.2f GB of %.2f GB used, %.2f GB free\r\n", "Files", i.usedBytes / 1e9,
-               i.totalBytes / 1e9, (i.totalBytes - i.usedBytes) / 1e9);
+    out.printf("  %-8s %.2f GB of %.2f GB used, %.2f GB free (%.1f MB used)\r\n", "Files", i.usedBytes / 1e9,
+               i.totalBytes / 1e9, (i.totalBytes - i.usedBytes) / 1e9, i.usedBytes / 1048576.0);
 }
 
 void list(Output& out, const char* path) {

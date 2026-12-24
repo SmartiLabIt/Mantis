@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "core/wifi_radio.h"
@@ -24,7 +25,7 @@ namespace loopmax {
 
 namespace {
 
-Devices g_store;
+PsramBox<Devices> g_store;  // in PSRAM (core/psram.h)
 char g_ssid[33] = "";
 char g_pass[65] = "";
 bool g_credsLoaded = false;
@@ -67,7 +68,7 @@ int refreshAp() {
         d.ap = true;
         d.rssi = net.rssi;
         d.channel = net.channel;
-        if (g_store.add(d) >= 0) ++found;
+        if (g_store->add(d) >= 0) ++found;
     }
     return found;
 }
@@ -148,7 +149,7 @@ bool browseLan(const char* ssid, const char* pass, char* status, size_t statusSi
         const IPAddress ip = MDNS.address(i);
         for (int k = 0; k < 4; ++k) d.ip[k] = ip[k];
         d.lan = true;
-        if (d.key[0] != '\0' && g_store.add(d) >= 0) ++added;
+        if (d.key[0] != '\0' && g_store->add(d) >= 0) ++added;
     }
     MDNS.end();
     WiFi.disconnect(true, false);
@@ -166,9 +167,9 @@ bool browseSaved(char* status, size_t statusSize) {
     return browseLan(g_ssid, g_pass, status, statusSize);
 }
 
-int count() { return g_store.count(); }
-const Device& device(int i) { return g_store.at(i); }
-void clearDevices() { g_store.reset(); }
+int count() { return g_store->count(); }
+const Device& device(int i) { return g_store->at(i); }
+void clearDevices() { g_store->reset(); }
 
 }  // namespace loopmax
 
@@ -244,6 +245,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        loopmax::g_store.get();  // in PSRAM, before any other task can touch it
         commands.add({"loopmax", "[ap | net <ssid> <pass> | browse | forget | clear | stop]",
                       "Find SmartiLab LoopMaxPro devices (AP scan, or mDNS on your network)", cmdLoopmax, this});
     }

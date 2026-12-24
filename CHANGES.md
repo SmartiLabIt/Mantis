@@ -3,7 +3,30 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
-## 0.1.0 - unreleased
+## 0.1.2 - 2026-12-24
+
+- The S3's internal RAM: the tools' big tables (Wi-Fi networks, stations, probes, handshakes, the monitor's
+  detector, Bluetooth devices, the Meshtastic and MeshCore nodes and chats, LoRa messages and more, 25 in
+  all) live in PSRAM (`core/psram.h`: `PsramArray`, `PsramBox`). Static internal RAM 243 KB -> 121 KB;
+  free at rest 52-70 KB -> 172 KB, with the Web Browser on 8-12 KB -> 142 KB, after a Bluetooth scan 61 KB.
+  Tables written to the NVS stay in internal RAM (MeshCore's contacts).
+- Web Browser: the page stayed loading - with the access point up only 8-12 KB of internal RAM were left;
+  the server's task now keeps its stack in PSRAM too.
+- SD card: Format (the Web Browser, the SD card screen's Erase, `sd format yes`) is a real format - a new,
+  empty FAT file system (FatFs `f_mkfs`), which also frees the space left taken by writes cut short. It
+  used to delete the files one by one and read only 20 entries a folder, so a folder of a long-used card
+  needed several passes. `sd` shows the used space in MB too.
+
+## 0.1.1 - 2026-12-24
+
+- Updates: the check at start runs as the menu comes up after the splash, and when it finds a new
+  version it asks in a box over the menu - "New release: 0.1.1, Current: 0.1.0, Update now?" - Yes opens
+  the Updates page, No closes the box. A question box for any screen (`ui::ask`).
+- Web Browser: the Mantis logo on the served page was black on the dark page. Its gradient's colours were
+  written without quotes right before `/>`, and HTML reads that slash as part of the value, an invalid
+  colour; now quoted, the logo is in colour.
+
+## 0.1.0 - 2026-12-24
 
 First steps: the core of the firmware, the display, the clock and battery, the first radio tools.
 
@@ -528,3 +551,43 @@ First steps: the core of the firmware, the display, the clock and battery, the f
   USB); the Web Browser page matches the page it serves (a bin to delete, one confirmation, four
   devices, channel 1). The README lists the LoRa tools that transmit and has highlights for LoRa,
   Sub-GHz and the SD card over Wi-Fi; `webshare` and `sd format yes` are in the command lists.
+- ESP32-C5 partition table with two app slots, for the update over the air: `esp32c5` now declares 8 MB
+  of flash (`mantis_c5_8mb.csv`, two 3.9 MB slots, no LittleFS - the C5 keeps no files), which fits the
+  8 MB DevKitC-1 and the 32 MB Waveshare board alike. The 4 MB "mini" boards get their own environment,
+  `esp32c5_mini`, with the single-app table (`mantis_c5_4mb.csv`, formerly `mantis_c5.csv`). A C5 that ran
+  the single-app table is flashed once from the PC with the whole set; its settings are kept.
+- **Update over the air** (System → Updates, tool `update`, console `update`): installs the version
+  released on smartilab.it on both boards, the C5 first, then the S3, over the S3's Wi-Fi or the cable on
+  the C5's Ethernet, as the user picks. Before anything is written it checks the console's signed ticket
+  (Ed25519, the console's public key in the firmware), the product, the board, the chip, a newer version,
+  the same partition table (SHA-256) and the size; only the app is written, into the free slot, with its
+  SHA-256 checked again on the board that writes it. A new app is kept only once it works (the S3 after
+  ten seconds of its main loop, the C5 once the link is up): otherwise the bootloader starts the previous
+  one. Over the cable the C5 only carries the bytes of a TCP connection (it has no memory for TLS) and the
+  S3 runs TLS; the link carries the C5's app in pieces, each acknowledged. The screen says a network with
+  internet is needed and asks to connect the charger before it installs. One page with little text: the
+  internet connection with a green tick or a red cross and the reason, the current version, and the
+  check's answer in one line ("New version online: 0.1.1"). The Wi-Fi network is chosen from a scan; the
+  device connects at once, checks the internet, and saves the network only if the password is accepted
+  (the Network tool uses the same network, so it no longer needs the console for it); with the cable
+  there is nothing to set. Check at start, off at first.
+  `update linktest` measures the link (about 8.7 KB/s). The link frames of the update are frozen
+  (`mantis_otalink.h`), so any S3 can update any C5; host tests `test_fwticket` and `test_otalink`.
+- HTTPS client of our own (`src/net/https`) on mbedTLS, over the Wi-Fi socket or the C5's wired
+  connection, trusting the ISRG Root X1/X2 and Let's Encrypt's Root YE/YR only; its TLS buffers are in
+  PSRAM for the time of a request.
+- The tool registry was full: on the S3 eight tools did not register (arpguard, arpmitm, beacon, blescan,
+  blespam, btlocate, channels, clock) and their commands were unknown. `kMaxTools` 48 -> 80 and a full
+  table is now reported at start, like the screens'; the console table 96 -> 128 commands.
+- The link's receive buffer is 1 KB (it was 256 bytes); the SD card's hex view keeps its file list in
+  PSRAM (the S3's internal RAM is full).
+- On-screen keyboard: the keys as big as the screen allows - edge to edge, no side margins, 52-pixel
+  rows - the shift as an arrow, "_" and "-" in the bottom row, a second page for the rarer symbols. With
+  the joystick, Up and Down go to the key above or below and Left along the row (they used to walk every
+  key in turn).
+- The joystick focus ring stays put while a screen is busy (it used to jump back to the first control),
+  and a screen can say which control it starts on (`Screen::initialFocus()`): the Updates page starts on
+  the network in use.
+- The build writes the VERSION text into the app description of the image (offset 0x30 of each
+  `firmware.bin`, `tools/pio/app_desc.py`), where the SmartiLab console reads and checks it; the Arduino
+  core's libraries put their own build hash there, the same for every version.

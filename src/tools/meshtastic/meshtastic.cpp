@@ -21,6 +21,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/tool.h"
@@ -75,11 +76,11 @@ char g_chSpec[kMaxChannels][64];
 int g_chN = 0;
 
 uint32_t g_packets = 0, g_readable = 0, g_private = 0;
-Node g_nodes[kMaxNodes];
+PsramArray<Node, kMaxNodes> g_nodes;  // in PSRAM (core/psram.h)
 int g_nodeN = 0;
 int g_order[kMaxNodes];  // indexes into g_nodes, most recently heard first
 bool g_orderDirty = true;
-ChatLine g_chat[kMaxChat];
+PsramArray<ChatLine, kMaxChat> g_chat;  // in PSRAM (core/psram.h)
 int g_chatN = 0, g_chatHead = 0;
 uint32_t g_chatSeq = 0;
 ChannelSeen g_seen[kMaxSeen];
@@ -101,7 +102,7 @@ struct Out {
     uint8_t refusals = 0;   // times the radio said no (busy, not receiving)
     uint32_t dueMs = 0;     // when to send (or, waiting for the key, when to give up)
 };
-Out g_q[kQueue];
+PsramArray<Out, kQueue> g_q;  // in PSRAM (core/psram.h)
 bool g_inFlight = false;
 int g_inFlightIdx = -1;
 uint32_t g_txSeqAt = 0;
@@ -1513,6 +1514,9 @@ public:
     ToolCategory category() const override { return ToolCategory::Radio; }
     uint32_t requiredCaps() const override { return hal::CapLora; }
     void begin(CommandTable& commands) override {
+        meshtool::g_chat.data();  // the table in PSRAM, before any other task can touch it
+        meshtool::g_nodes.data();  // the table in PSRAM, before any other task can touch it
+        meshtool::g_q.data();  // the table in PSRAM, before any other task can touch it
         if (!c5::available()) return;  // runs on the board that drives the C5
         commands.add({"mesh", "[start | stop | preset | send | dm | name | pos | chan | selftest ...]",
                       "Meshtastic: the nodes, the chat; send to a channel or a node", cmdMesh, this});

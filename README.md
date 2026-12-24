@@ -242,7 +242,8 @@ Everything listed as available runs on the reference build. What changed, versio
 | LoRa (SX1262, 868 MHz, on the C5): a Monitor that shows the activity and finds which spreading factor a transmission uses, a Sniffer that reads the packets and records them to the SD card, a Scanner that visits the frequencies of the known networks (LoRaWAN, Meshtastic, MeshCore, Reticulum) and names those on the air, a Waterfall of the activity across the band over time, a Logger that records the activity with the GPS position to a CSV, Messaging: short encrypted text between Mantis units, duty-cycle aware, a Range test: ping and echo with the signal both ways against the distance, a Beacon: a test beacon one way, the beacons missed and where they were heard, and a Meshtastic and a MeshCore node: the nodes heard, the chat of the public and your own channels, direct messages encrypted and acknowledged, in a shared chat look, and Reticulum: the destinations announced, with their signatures checked, and an RNode for a computer running Reticulum over USB | [Monitor, Sniffer, Scanner, Waterfall, Logger, Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; exclusion zones where the tools log no position; wardriving to a WiGLE CSV, with points of interest; the position of the LoRa Logger's rows | Available |
-| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/) | Coming soon |
+| Update over the air from smartilab.it, both boards, over the Wi-Fi or the cable on the C5: a signed ticket, the version and the partition table checked, the previous version back if the new one does not start | [Available](docs/tools/update.md) |
+| Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#/mantis), both boards | Available |
 
 </details>
 
@@ -254,8 +255,10 @@ time, how to assemble it. An ESP32-S3 Nano with the display is enough to start.
 
 ## Quick start
 
-Soon the firmware will install from the browser, with nothing to set up, at
-[smartilab.it/firmware](https://smartilab.it/firmware/); the project page
+The firmware installs from the browser, with nothing to set up, at
+[smartilab.it/firmware](https://smartilab.it/firmware/#/mantis): choose the board, connect the cable,
+install - the S3 and the C5 one after the other. After that, the device updates itself over Wi-Fi or the
+cable from System → Updates ([update](docs/tools/update.md)). The project page
 [smartilab.it/mantis](https://smartilab.it/mantis/) gathers everything — the source, the 3D model and a
 ready-made device to order.
 

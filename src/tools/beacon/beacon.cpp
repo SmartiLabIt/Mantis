@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "tools/blescan/blescan.h"
@@ -20,7 +21,7 @@ namespace beacon {
 namespace {
 
 constexpr int kMax = 24;
-Sighting g_list[kMax];
+PsramArray<Sighting, kMax> g_list;  // in PSRAM (core/psram.h)
 int g_count = 0;
 
 void onRaw(const uint8_t* addr, uint8_t, int8_t rssi, const uint8_t* data, uint8_t len) {
@@ -144,6 +145,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapBle; }
 
     void begin(CommandTable& commands) override {
+        beacon::g_list.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"beacon", "[start | stop | clear]", "Decode iBeacon and Eddystone beacons nearby", cmdBeacon,
                       this});
     }

@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/log.h"
 #include "core/tool.h"
 #include "core/wifi_radio.h"
@@ -51,7 +52,7 @@ std::atomic<uint8_t> g_channelNow {1};
 std::atomic<uint32_t> g_drops {0};
 
 // Read and written only by the main loop.
-Peers g_peers;
+PsramBox<Peers> g_peers;  // in PSRAM (core/psram.h)
 bool g_running = false;
 bool g_remote = false;  // the C5 holds the radio; units arrive through ingest()
 bool g_hopping = true;
@@ -186,7 +187,7 @@ void poll() {
         for (int i = 0; i < 8 && xQueueReceive(g_queue, &b, 0) == pdTRUE; ++i) {
             const Advert a = parseBeacon(b.bytes, b.len);
             if (!a.valid) continue;
-            const int idx = g_peers.add(a, b.channel, b.rssi, millis());
+            const int idx = g_peers->add(a, b.channel, b.rssi, millis());
             if (idx >= 0) {
                 MLOGI("pwnagotchi", "unit \"%s\" %02X:%02X:%02X:%02X:%02X:%02X pwnd %lu, channel %u",
                       a.name[0] ? a.name : "?", a.mac[0], a.mac[1], a.mac[2], a.mac[3], a.mac[4], a.mac[5],
@@ -198,9 +199,9 @@ void poll() {
     if (g_hopping && millis() - g_dwellStart >= kDwellMs) tune((g_index + 1) % kChannelCount);
 }
 
-void clear() { g_peers.reset(); }
-int count() { return g_peers.count(); }
-const Peers::Peer& peer(int i) { return g_peers.at(i); }
+void clear() { g_peers->reset(); }
+int count() { return g_peers->count(); }
+const Peers::Peer& peer(int i) { return g_peers->at(i); }
 uint32_t advertsSeen() { return g_adverts.load(); }
 
 void ingest(const uint8_t* mac, const char* name, const char* version, uint32_t pwndTot, uint32_t pwndRun,
@@ -216,7 +217,7 @@ void ingest(const uint8_t* mac, const char* name, const char* version, uint32_t 
     a.pwndTot = pwndTot;
     a.hasPwndRun = true;
     a.pwndRun = pwndRun;
-    g_peers.add(a, channel, rssi, millis());
+    g_peers->add(a, channel, rssi, millis());
 }
 
 }  // namespace pwnagotchi
@@ -292,6 +293,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        pwnagotchi::g_peers.get();  // in PSRAM, before any other task can touch it
         commands.add({"pwnagotchi", "[start [channel] | stop | clear]",
                       "Detect Pwnagotchi units from their advertisement beacons (receive only)", cmdPwnagotchi,
                       this});

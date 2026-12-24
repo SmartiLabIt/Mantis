@@ -132,6 +132,7 @@ uint32_t g_pingSent = 0;
 uint32_t g_pingRecv = 0;
 uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
+linkota::Handler g_otaHandler = nullptr;  // gets the update's frames (both boards)
 link::PeerInfo g_peerInfo {};  // the C5's hardware summary (master side), from the "get info" Resp
 uint32_t g_peerInfoMs = 0;     // when it last arrived (0 = never)
 link::DiagReport g_diag {};    // the C5's module self-check (master side), from a DiagInfo frame
@@ -1107,6 +1108,9 @@ void linkBegin() {
     const hal::LinkDef& l = hal::board().link;
     static HardwareSerial uart(l.uart);  // the GPS holds UART1 on the S3, so the link uses UART2 there
     g_port = &uart;
+    // Room for a few whole frames between two passes of the loop (an update's pieces are ~250 bytes and a
+    // flash erase can hold the loop up for tens of milliseconds); the default is 256 bytes.
+    g_port->setRxBufferSize(1024);
     g_port->begin(l.baud, SERIAL_8N1, l.rx, l.tx);
     g_parser.reset();
     g_bootMs = millis();
@@ -1223,6 +1227,9 @@ void linkPoll() {
                 if (!l.master) sendFrame(link::Pong);  // the slave answers every ping
             } else if (t == link::Pong) {
                 ++g_pongRecv;
+            } else if (t == link::Ota) {  // the update over the air, both ways (see mantis_otalink.h)
+                if (g_otaHandler && g_parser.length() >= 1)
+                    g_otaHandler(g_parser.payload(), static_cast<uint8_t>(g_parser.length()));
             } else if (t == link::Cmd) {
                 if (g_parser.length() >= 1) handleCmd(g_parser.payload()[0]);  // the slave executes it
             } else if (t == link::Resp) {
@@ -1964,6 +1971,13 @@ public:
 };
 
 }  // namespace
+
+namespace linkota {
+
+void send(const uint8_t* payload, uint8_t len) { sendFrame(link::Ota, payload, len); }
+void setHandler(Handler handler) { g_otaHandler = handler; }
+
+}  // namespace linkota
 
 namespace c5 {
 

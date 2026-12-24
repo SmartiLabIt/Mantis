@@ -58,6 +58,7 @@ with their state: *ready*, or *not on this board* when a part they need is missi
 | `storage` | Modules → Storage | SD card slot | `sd` | [storage.md](storage.md) |
 | `webshare` | Utilities | SD card + Wi-Fi | `webshare` | [webshare.md](webshare.md) |
 | `sysinfo` | System | Nothing | `info`, `board` | [sysinfo.md](sysinfo.md) |
+| `update` · Updates | System | A network with internet: the S3's Wi-Fi or the cable on the C5's Ethernet | `update` | [update.md](update.md) |
 | `clock` | Modules → Clock | Nothing (a real-time clock keeps the time across restarts) | `time` | [clock.md](clock.md) |
 | `power` | Modules → Battery | Battery input | `battery` | [power.md](power.md) |
 | `i2c` | System | I2C bus | `i2c` | [i2c.md](i2c.md) |

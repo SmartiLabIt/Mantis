@@ -44,9 +44,9 @@ enum class DispatchResult : uint8_t { Ok, Empty, Unknown, BadQuotes, TooManyWord
 
 class CommandTable {
 public:
-    // Every command of every tool must fit: one that does not is not added. The S3 registers about 70,
+    // Every command of every tool must fit: one that does not is not added. The S3 registers about 80,
     // so 64 dropped the last ones (the display commands) without a word; dropped() reports it.
-    static constexpr int kMaxCommands = 96;
+    static constexpr int kMaxCommands = 128;
     static constexpr int kMaxWords = 12;
 
     // False if the table is full, the name is empty or already taken.

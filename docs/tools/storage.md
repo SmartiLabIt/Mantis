@@ -22,7 +22,7 @@ driver [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp).
 | `sd ls [folder]` | Lists a folder, the root if none is given |
 | `sd cat <file>` | Shows a text file, such as a scan saved by a tool (first 16 KB) |
 | `sd get <file>` | Sends a file to the PC, read by `tools/sdget.py` (below) |
-| `sd format yes` | Deletes every file and folder on the card (`sd format` alone only says what it would do) |
+| `sd format yes` | Formats the card: a new, empty FAT file system (`sd format` alone only says what it would do). The used space shows in MB too |
 | `sd probe` | Checks the wiring: tries the four SD pins in every order and tells which one reaches the card |
 
 The tools save their files in the folder `/mantis`: `sd ls /mantis` lists them.
@@ -97,7 +97,8 @@ answers but is not readable needs to be formatted as FAT32 or exFAT.
 
 **Modules → Storage → SD card** lists the card: the folder open and the space used at the top, then its
 folders and files with their size; a tap on a folder opens it, the `..` row goes back, the arrows scroll.
-**Erase** erases the whole card, after a confirmation; **Share** opens the
+**Erase** formats the whole card after a confirmation - a real format: a new, empty FAT file system, which also frees the space that deleting files cannot (clusters
+left taken by writes cut short, such as a restart in the middle of a recording); **Share** opens the
 [Web Browser](webshare.md). With no card mounted the screen says so and offers **Mount**, with the
 result ("Mounted", or "No answer from the card"). While the card is shared over Wi-Fi the screen steps
 aside ("Shared over Wi-Fi"). **Hex view**, next to it, reads a file in hexadecimal and ASCII.

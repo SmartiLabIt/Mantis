@@ -1,11 +1,17 @@
-// Mantis - an on-screen touch keyboard, shared by the screens that need text typed on the device
-// itself (the field unit has no console: NFC NDEF, a Wi-Fi password, a point-of-interest name...).
+// Mantis - an on-screen keyboard, shared by the screens that need text typed on the device itself (the
+// field unit has no console: a Wi-Fi password, NFC NDEF, a point-of-interest name...).
 //
-// A screen owns a Keyboard, opens it with a prompt and an initial value, draws it in its content
-// area and feeds it taps. tap() returns Done when the user confirms, Cancel when they back out; the
-// screen then reads text(). It draws a QWERTY grid with a letter/symbol toggle, a shift, a space,
-// a backspace and Done, plus a Cancel at the top. Big keys (tall rows) so a resistive panel can hit
-// them. No console, no blocking - it is pure UI state.
+// A screen owns a Keyboard, opens it with a prompt and an initial value, draws it in its content area and
+// feeds it taps and joystick presses. tap() and buttons() return Done when the user confirms, Cancel when
+// they back out; the screen then reads text().
+//
+// The layout is QWERTY, as on a phone, with the keys as big as a 240-pixel-wide resistive screen allows:
+// edge to edge, no side margins, tall rows. Shift (the arrow) and Del around "zxcvbnm"; a page of digits
+// and common symbols and a second page for the rarer ones; "123", "_", space, "-" and OK in the bottom
+// row; a red X at the top to cancel. A hex keypad (0-9 A-F) is there for byte values.
+//
+// Joystick: Up and Down move to the key above or below, Left moves left along the row (from the first key
+// to the last), OK types the key. The X is above the top row: Up from there selects it.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -23,18 +29,19 @@ public:
     enum class Result { None, Changed, Done, Cancel };
 
     // Start typing: a prompt shown above the field, an initial value (may be nullptr/empty), the most
-    // characters to accept, whether to show the text as dots (a password), and whether to show a
-    // hex-only keypad (0-9 A-F) instead of the QWERTY layout - for byte values and keys. Resets it.
+    // characters to accept, whether to show the text as stars (a password), and whether to show the hex
+    // keypad (0-9 A-F) instead of the letters - for byte values and keys. Resets it.
     void open(const char* prompt, const char* initial, size_t maxLen, bool mask = false, bool hex = false);
 
     void draw(Gfx& g, const Rect& area);
     Result tap(int16_t x, int16_t y, const Rect& area);
 
-    // Joystick navigation: move the key cursor (Up/Down walk the keys left-to-right, top-to-bottom,
-    // wrapping) and press the selected key. The screen maps its navigation buttons to these. The
-    // selection cursor is only drawn when ui::navByButtons() is true, so a touch-only board is
-    // unaffected. activate() returns Done/Cancel like tap() when the selected key is OK/—.
+    // The joystick (hal::Button bits): Up/Down to the key above/below, Left along the row, OK types.
+    Result buttons(uint8_t fired);
+    // The same moves one by one: up (-1) or down (+1) a row; left along the row; press the selected key.
+    // The cursor is drawn only when ui::navByButtons() is true, so a touch-only board is unaffected.
     void moveSelection(int delta);
+    void moveLeft();
     Result activate();
 
     const char* text() const { return buf_; }
@@ -42,33 +49,36 @@ public:
 
 private:
     static constexpr size_t kMax = 128;
+    static constexpr int kRows = 4;  // three of characters, then the function row
+    static constexpr int kCols = 10;
 
-    enum class Mode : uint8_t { Lower, Upper, Symbols };
+    enum class Mode : uint8_t { Lower, Upper, Symbols, Symbols2 };
     enum KeyType : uint8_t { Char, Shift, Back, ModeSwap, Space, Done };
     struct Key {
         KeyType type;
-        char ch;        // the character to insert (Char keys); already cased
-        uint8_t weight; // relative width within its row
+        char ch;         // the character to insert (Char keys); already cased
+        uint8_t weight;  // width in half columns
     };
 
-    int buildRow(int row, Key out[12]) const;  // fills the keys of a row for the current mode; count
-    int keyCount() const;                       // total keys across the four rows, for the cursor
-    bool locate(int flat, int& row, int& col, Key& k) const;  // the flat-th key in reading order
+    int buildRow(int row, Key out[12]) const;  // the keys of a row for the current mode; their count
     Rect fieldRect(const Rect& a) const;
     Rect cancelRect(const Rect& a) const;
     Rect rowRect(const Rect& a, int row) const;
     static Rect keyRect(const Rect& rowR, const Key keys[], int n, int i);
     void insert(char c);
     Result apply(const Key& k);  // the effect of a key, shared by tap() and activate()
+    void clampSelection();
 
     char buf_[kMax] = "";
     size_t len_ = 0;
     size_t max_ = kMax - 1;
-    char prompt_[40] = "";
+    char prompt_[48] = "";
     Mode mode_ = Mode::Lower;
     bool mask_ = false;
-    bool hex_ = false;  // a hex keypad (0-9 A-F) instead of QWERTY
-    int sel_ = 0;  // selected key (flat index in reading order), for joystick navigation
+    bool hex_ = false;
+    // The joystick cursor: a row (-1 = the X) and a key in it.
+    int selRow_ = 0;
+    int selCol_ = 0;
 };
 
 }  // namespace mantis::ui

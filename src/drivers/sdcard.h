@@ -34,8 +34,10 @@ struct Info {
 // False if no card is mounted.
 bool info(Info& out);
 
-// Deletes every file and folder on the card (the SD library has no true format). False if no card
-// is mounted; entries it cannot delete (such as "System Volume Information") are skipped.
+// Formats the card: a new, empty FAT file system (FatFs f_mkfs), then mounts it again. A real format,
+// so it also frees the space that deleting files cannot - clusters left taken by writes cut short (a
+// restart in the middle of a recording). If the format fails, every file and folder is deleted instead.
+// False if no card is mounted or neither worked.
 bool eraseAll();
 
 // Looks for swapped wires: tries the four SD pins of the profile in every order and returns how

@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/clock.h"
 #include "core/files.h"
 #include "core/log.h"
@@ -149,7 +150,7 @@ uint16_t g_hist[kHistory] = {};
 int g_histCount = 0;
 int g_histHead = 0;
 
-Alert g_alerts[kMaxAlerts];
+PsramArray<Alert, kMaxAlerts> g_alerts;  // in PSRAM (core/psram.h)
 int g_alertCount = 0;
 int g_alertHead = 0;  // next slot to write
 
@@ -168,7 +169,7 @@ uint32_t g_remoteChanRates[kMaxRemoteChannels] = {};
 int g_remoteChanCount = 0;
 uint8_t g_remoteChannel = 1;
 uint32_t g_remoteEapol = 0;
-Alert g_remoteAlerts[kMaxAlerts];
+PsramArray<Alert, kMaxAlerts> g_remoteAlerts;  // in PSRAM (core/psram.h)
 int g_remoteAlertCount = 0;
 
 // First channel-table index in the 5 GHz band, or kChannelCount if this chip has no 5 GHz.
@@ -230,13 +231,13 @@ void onFinding(const detect::Finding& f, void*) {
     raise(a);
 }
 
-detect::Detector g_detector(onFinding, nullptr);
+PsramBox<detect::Detector> g_detector;  // in PSRAM (core/psram.h), made in begin()
 
 void handle(const Event& e) {
     if (e.subtype == kDeauth || e.subtype == kDisassoc) {
-        g_detector.deauthFrame(channelIndex(e.channel), e.channel, e.src, e.dst);
+        g_detector->deauthFrame(channelIndex(e.channel), e.channel, e.src, e.dst);
     } else {
-        g_detector.accessPoint(e.bssid, e.ssid, e.protectedNet, e.channel, millis());
+        g_detector->accessPoint(e.bssid, e.ssid, e.protectedNet, e.channel, millis());
     }
 }
 
@@ -286,7 +287,7 @@ void start() {
     g_running = true;
     g_startedAt = millis();
     g_eapol = 0;
-    g_detector.reset(g_startedAt);
+    g_detector->reset(g_startedAt);
     g_secondStart = g_startedAt;
     g_prev[0] = g_total;
     g_prev[1] = g_mgmt;
@@ -331,7 +332,7 @@ void poll() {
         const uint32_t elapsed = now - g_dwellStart;
         const uint32_t frames = g_frames[g_index].load(std::memory_order_relaxed) - g_dwellFrames;
         g_rate[g_index] = frames * 1000 / elapsed;
-        g_detector.channelWatched(g_index, elapsed, now);
+        g_detector->channelWatched(g_index, elapsed, now);
         tune(g_index + 1 >= g_bandHi ? g_bandLo : g_index + 1);  // hop only within the selected band
     }
 
@@ -349,11 +350,11 @@ void poll() {
             g_hist[g_histHead] = static_cast<uint16_t>(r[0] > 65535 ? 65535 : r[0]);
             g_histHead = (g_histHead + 1) % kHistory;
             if (g_histCount < kHistory) ++g_histCount;
-            g_detector.channelWatched(g_index, elapsed, now);
+            g_detector->channelWatched(g_index, elapsed, now);
         }
         g_secondStart = now;
     }
-    g_detector.tick(now);
+    g_detector->tick(now);
 }
 
 void hop() {
@@ -664,6 +665,9 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        monitor::g_alerts.data();  // the table in PSRAM, before any other task can touch it
+        monitor::g_remoteAlerts.data();  // the table in PSRAM, before any other task can touch it
+        monitor::g_detector.emplace(monitor::onFinding, nullptr);  // in PSRAM
         commands.add({"monitor", "[start [channel] | stop | hop | band <1|2> | channel <n> | alerts | clear]",
                       "Wi-Fi packet monitor and attack detection (receive only)", cmdMonitor, this});
         commands.add({"capture", "[start [channel] | stop | snap <bytes>]",

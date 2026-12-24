@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "tools/wifiscan/wifiscan.h"
@@ -18,7 +19,7 @@ namespace eviltwin {
 namespace {
 
 constexpr int kMaxFindings = 16;
-Ap g_aps[wifiscan::kMaxNetworks];
+PsramArray<Ap, wifiscan::kMaxNetworks> g_aps;  // in PSRAM (core/psram.h)
 Finding g_findings[kMaxFindings];
 int g_count = 0;
 
@@ -42,7 +43,7 @@ int refresh() {
         a.rssi = net.rssi;
         a.wps = net.wps;
     }
-    g_count = analyze(g_aps, m, g_findings, kMaxFindings);
+    g_count = analyze(g_aps.data(), m, g_findings, kMaxFindings);
     return g_count;
 }
 
@@ -111,6 +112,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapWifi24; }
 
     void begin(CommandTable& commands) override {
+        eviltwin::g_aps.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"eviltwin", "[start | stop]", "Find access points that impersonate a network by its name",
                       cmdEvilTwin, this});
     }

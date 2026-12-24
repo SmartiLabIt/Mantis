@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "core/tool.h"
 #include "hal/hal.h"
 #include "tools/blescan/blescan.h"
@@ -20,7 +21,7 @@ namespace tracker {
 namespace {
 
 constexpr int kMax = 24;
-Entry g_entries[kMax];
+PsramArray<Entry, kMax> g_entries;  // in PSRAM (core/psram.h)
 int g_count = 0;
 int g_concern = 0;
 
@@ -134,6 +135,7 @@ public:
     uint32_t requiredCaps() const override { return hal::CapBle; }
 
     void begin(CommandTable& commands) override {
+        tracker::g_entries.data();  // the table in PSRAM, before any other task can touch it
         commands.add({"tracker", "[start | stop]",
                       "Watch for Bluetooth trackers that may be travelling with you", cmdTracker, this});
     }
