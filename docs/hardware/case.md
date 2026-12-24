@@ -94,41 +94,36 @@ the holes in the model; check them on a test piece.
 
 Three lengths are upper limits, not suggestions:
 
-- **Carrier plate, 5 mm.** The plate is held by four screws through its Ø2.8 holes at X ±38.5
-  (Y 25.5 and 38.0 on the right, Y 0 and 38.5 on the left) into Ø5.5 shell posts tied to the side
-  walls. The posts stand on the front bevel, so the lower end of their pilot holes opens into the seat
-  of the lime flank, which fills it up to Z 4.6. A 5 mm screw ends at Z 5.4 with 3.5 mm of thread in
-  the full post; a 6 mm one reaches the flank.
+- **Carrier plate, 5 mm.** The plate is held by four screws through its Ø2.8 holes into Ø5.5 shell
+  posts tied to the side walls. The posts stand on the front bevel, so the lower end of their pilot
+  holes opens into the seat of the lime flank. A 5 mm screw keeps 3.5 mm of thread in the full post; a
+  6 mm one reaches the flank.
 - **PN532, 4 mm.** Its pilot holes are 2.4 mm deep, the lid floor is right behind them.
-- **RTC, 6 mm.** The two holes next to the lid edge stop at Z 34.9, under the back bevel.
+- **RTC, 6 mm.** The two holes next to the lid edge stop under the back bevel.
 
 ## Openings and labels
-
-Positions are in the frame of the Fusion model: origin at the centre of the display, **X** across the
-width (positive towards the left side, looking at the screen), **Y** upwards, **Z** from the front
-(outer front face at −0.9) to the back (37.1).
 
 | What | Where | Size | Label |
 |------|-------|------|-------|
 | Display window | front | 50.5 × 70.8 | frame inlay |
-| Joystick | front, Y −70.5 | Ø11.4 with a countersink | ring with four arrows |
-| Eyes | front, X ±19.25 · Y 57.25 | 18 × 14.5, flange 3 wide and 1.4 thick | — |
-| S3 USB-C | left side, Y 7.75 · Z 16.45 | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `S3` |
-| Power button | left side, Y 25.7 · Z 19.0 | Ø6 | `PWR` |
-| RJ45 | left side, Y 34.0–50.6, from Z 13.5 to the lid | 16.6 wide, closed by a tab of the lid | `LAN` |
-| Charging USB-C | lower left side, Y −73.3 · Z 30.75 | 9.4 × 3.6 slot at the bottom of a 13.2 × 7.8 pocket | `USB 5V` |
-| C5 USB-C | right side, Y 16.4 · Z 14.3 | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `C5` |
-| SD card | right side, Y −16.9 to 9.7 · Z 5.5–8.5 | 26.6 × 3 slot with a recess for the nail | `SD` |
-| nRF24 SMA · Sub-GHz SMA | top, X −14.8 and +14.8 · Z 23.1 | Ø7.2 | `NRF` · `SUB` |
-| LoRa · Wi-Fi sockets | top centre, Z 17.9 and 28.4 | Ø6.6 with an 8.2 hexagonal pocket inside | `LORA` · `WIFI` |
-| IR LED · IR receiver | left and right shoulder, Z 26.5 | Ø5.2 · 7.0 × 7.8 | `IR TX` · `IR RX` |
-| Lid screws | X ±29 · Y 61, X ±31.5 · Y −22.5, X ±20 · Y −88.6 | M2.5, M2.5, M2 | — |
-| Handle screws | top, X ±21 · Z 13.8 | M2.5 | — |
+| Joystick | front, below the display | Ø11.4 with a countersink | ring with four arrows |
+| Eyes | front, above the display | 18 × 14.5, flange 3 wide and 1.4 thick | — |
+| S3 USB-C | left side | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `S3` |
+| Power button | left side | Ø6 | `PWR` |
+| RJ45 | left side, up to the lid | 16.6 wide, closed by a tab of the lid | `LAN` |
+| Charging USB-C | lower left side | 9.4 × 3.6 slot at the bottom of a 13.2 × 7.8 pocket | `USB 5V` |
+| C5 USB-C | right side | 9.4 × 3.6 slot in a 13.2 × 7.8 recess | `C5` |
+| SD card | right side | 26.6 × 3 slot with a recess for the nail | `SD` |
+| nRF24 SMA · Sub-GHz SMA | top, one each side | Ø7.2 | `NRF` · `SUB` |
+| LoRa · Wi-Fi sockets | top centre, one behind the other | Ø6.6 with an 8.2 hexagonal pocket inside | `LORA` · `WIFI` |
+| IR LED · IR receiver | left and right shoulder | Ø5.2 · 7.0 × 7.8 | `IR TX` · `IR RX` |
+| Lid screws | shoulders, above the waist, bottom | M2.5, M2.5, M2 | — |
+| Handle screws | top | M2.5 | — |
 
-The C5's opening is for its left USB-C (looking at the two ports from the front), "USB", the chip's
-own: with the case closed the firmware installs there from the browser with a cable
-([install](../install.md)). The right one, "UART" (CH343), carries the console for development and
-stays closed. Labels are engraved 0.6 mm.
+The C5's opening is for its right USB-C (looking at the two ports from the front), "UART" (CH343):
+with the case closed it carries the console, and the firmware installs there from the browser with a
+cable ([install](../install.md)). The left one, "USB", the chip's own, stays closed. Labels are engraved
+0.6 mm.
 
 <img src="../images/case-head.png" alt="Head of the Mantide case: handle, antenna sockets, eyes, IR hole on the shoulder" width="560">
 

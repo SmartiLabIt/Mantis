@@ -14,21 +14,23 @@ device has no internet, or when an update says "Install it from the PC".
   browsers, and phones, cannot reach the USB port.
 - A **USB-C cable that carries data** (some only carry power). One is enough; two save moving it.
 - **No other program on the port**: close Arduino IDE, a serial monitor, `pio device monitor`.
-- **Drivers.** None: both boards install through the chip's own USB (on Windows each shows as "USB
-  Serial Device").
+- **Drivers.** The S3 uses the chip's own USB and needs none (on Windows it shows as "USB Serial
+  Device"). The C5 goes through a CH343 chip ("USB-Enhanced-SERIAL CH343"): if its port does not show up,
+  install the WCH CH343 driver.
 
 ## Where to plug the cable
 
 | Board | Bare board | In the case |
 |-------|------------|-------------|
-| ESP32-C5 | the left USB-C, marked **USB** (the chip's own) | right side, marked `C5` (the same port) |
+| ESP32-C5 | the right USB-C, marked **UART** (a CH343 chip) | right side, marked `C5` (the same port) |
 | ESP32-S3 | its only USB-C | left side, marked `S3` |
 
-The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART** (a CH343 chip),
-carries the serial console and is the one for development (it does not hang in long sessions, the
-chip's own USB can); the **left** one, marked **USB**, is the one
-the case reaches once the device is closed, for installing from the browser with a cable. The USB-C lower
-on the left side of the case (`USB 5V`) only charges the battery: no board answers there.
+The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART**, goes through a
+CH343 chip and carries the serial console as well. It is the one for installing and for development,
+and the one the case reaches, so the console is there with the device closed. The **left** one, marked
+**USB** (the chip's own), installs too and needs no driver, but it hangs on Windows during long sessions;
+the case keeps it closed. The USB-C lower on the left side of the case (`USB 5V`) only charges the
+battery: no board answers there.
 
 - **First build**: install each board before wiring it, alone on its cable (see
   [Build your own](build-your-own.md#3-flash-the-two-boards)).

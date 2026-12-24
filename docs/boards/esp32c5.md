@@ -22,7 +22,7 @@ home and office networks today run on 5 GHz, invisible to the ESP32-S3.
 |---|---|
 | Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM in use** (about 65 KB free heap at rest, under 40 KB with the Ethernet up). The chip on the Waveshare board (ESP32-C5HR8) has 8 MB of PSRAM inside, but the Arduino core's libraries do not start it ("PSRAM chip is not connected, or wrong PSRAM line mode", also when started by hand after boot). So the C5 runs no TLS: for the [update over the air](../tools/update.md) over the cable it only carries the bytes, and the S3 encrypts |
 | Radios | Wi-Fi 6 (802.11 ax) at 2.4 GHz and 5 GHz, Bluetooth LE 5 |
-| USB | USB Serial/JTAG of the chip |
+| USB | Two USB-C on the Waveshare board: "UART" (a CH343 to UART0, the console) and "USB" (the chip's USB Serial/JTAG); see [Build and flash](#build-and-flash) |
 
 The small heap (no PSRAM) is why a capture is **EAPOL-only** over the link: a full-rate capture fits
 neither the RAM nor the 115200-baud link.
@@ -145,10 +145,10 @@ serial chip (`ARDUINO_USB_CDC_ON_BOOT=0`). On a board without such a chip, set
 `-DARDUINO_USB_CDC_ON_BOOT=1` in `boards/esp32c5.ini` to have the console on the chip's own USB.
 
 Looking at the two USB-C from the front: the **right** one, "UART", carries the console and is the one
-for development: the chip's own USB hangs on Windows during long sessions, the CH343 does not. The
-**left** one, "USB", is the chip's own USB Serial/JTAG: it stays on and installs the
-firmware too (the [Web Flasher](../install.md), esptool), without the console. Once the device is closed
-in the case, it is the one that can be reached, for installing from the browser with a cable.
+for development and for installing (the [Web Flasher](../install.md), esptool): the chip's own USB hangs
+on Windows during long sessions, the CH343 does not. It is the one the case reaches, so the console is
+there with the device closed. The **left** one, "USB", is the chip's own USB Serial/JTAG: it stays on and
+installs the firmware too, without the console; the case keeps it closed.
 
 ## Check
 
