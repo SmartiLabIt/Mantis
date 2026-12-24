@@ -28,9 +28,9 @@ A directional antenna makes it sharper: turn it and the signal peaks toward the 
 
 ```
 mantis> locate 02:00:5E:10:00:02
-  locating "WI_FI" on channel 1. Walk around; the signal rises as you near it.
+  locating "HomeNet" on channel 1. Walk around; the signal rises as you near it.
 mantis> locate
-  locating "WI_FI" on channel 1: -58 dBm, best -52
+  locating "HomeNet" on channel 1: -58 dBm, best -52
 ```
 
 ## Screen

@@ -26,9 +26,9 @@ also gives the lowest, highest and average over the samples actually heard.
 
 ```
 mantis> signal 02:00:5E:10:00:02
-  watching "WI_FI" on channel 1
+  watching "HomeNet" on channel 1
 mantis> signal
-  "WI_FI" ch 1: now -58, min -66, max -52, avg -59 (40 samples)
+  "HomeNet" ch 1: now -58, min -66, max -52, avg -59 (40 samples)
 ```
 
 ## Screen

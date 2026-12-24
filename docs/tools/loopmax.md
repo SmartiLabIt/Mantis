@@ -40,9 +40,9 @@ mantis> loopmax net HomeNet secret123
   network saved (HomeNet); joining and searching...
   3 devices on the network
   3 LoopMaxPro devices
-  Prese ufficio            MeteoWifi  1.3.0    LAN 192.168.1.42
+  Office plugs             MeteoWifi  1.3.0    LAN 192.168.1.42
   Garden                   Zappy2     1.3.0    LAN 192.168.1.47
-  LoopMax-BCFC                                 AP ch 6 -58 dBm
+  LoopMax-1A2B                                 AP ch 6 -58 dBm
 ```
 
 ## Screen

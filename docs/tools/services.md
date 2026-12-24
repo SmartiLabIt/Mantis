@@ -36,9 +36,9 @@ runs on the C5 so the inter-board link stays live while it works.
 mantis> services scan
   discovering over mDNS, SSDP and NetBIOS (about twenty seconds)...
   16 services on the wire
-  Web          192.168.1.90:80    Xerox(R) C235 Color MFP
-  Printer      192.168.1.90:631   Xerox(R) C235 Color MFP
-  Web          192.168.1.202:80   HIKVISION DS-2CD2047G2-L
+  Web          192.168.1.90:80    Office printer
+  Printer      192.168.1.90:631   Office printer
+  Web          192.168.1.202:80   IP camera
   UPnP         192.168.1.1:1900   POSIX UPnP/1.0 UPnP Stack/...
   PC           192.168.1.50:137   DESKTOP-ABC
   ...

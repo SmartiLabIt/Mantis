@@ -113,8 +113,8 @@ void test_full_handshake_exports_two_lines() {
     const uint16_t n2 = makeM2(m2, snonce, mic);
 
     Handshakes hs;
-    hs.add(kAp, kSta, "WI_FI", 6, parseKey(m1, n1), m1, n1);
-    hs.add(kAp, kSta, "WI_FI", 6, parseKey(m2, n2), m2, n2);
+    hs.add(kAp, kSta, "HomeNet", 6, parseKey(m1, n1), m1, n1);
+    hs.add(kAp, kSta, "HomeNet", 6, parseKey(m2, n2), m2, n2);
     TEST_ASSERT_EQUAL(1, hs.count());
     TEST_ASSERT_EQUAL(1, hs.crackableCount());
 
@@ -128,7 +128,7 @@ void test_full_handshake_exports_two_lines() {
     const std::string out(buf);
     TEST_ASSERT_TRUE(out.find("WPA*01*") != std::string::npos);
     TEST_ASSERT_TRUE(out.find("WPA*02*") != std::string::npos);
-    TEST_ASSERT_TRUE(out.find("57495f4649") != std::string::npos);        // "WI_FI" in hex
+    TEST_ASSERT_TRUE(out.find("486f6d654e6574") != std::string::npos);    // "HomeNet" in hex
     TEST_ASSERT_TRUE(out.find("*020000000001*") != std::string::npos);    // the access point MAC
     TEST_ASSERT_TRUE(out.find("44444444444444444444444444444444") != std::string::npos);  // PMKID
 }
@@ -141,7 +141,7 @@ void test_pmkid_only_is_crackable() {
     const uint16_t n1 = makeM1(m1, anonce, pmkid);
 
     Handshakes hs;
-    hs.add(kAp, kSta, "WI_FI", 6, parseKey(m1, n1), m1, n1);
+    hs.add(kAp, kSta, "HomeNet", 6, parseKey(m1, n1), m1, n1);
     TEST_ASSERT_EQUAL(1, hs.crackableCount());
     char buf[512];
     TEST_ASSERT_EQUAL(1, Handshakes::toHc22000(hs.at(0), buf, sizeof(buf)));

@@ -18,14 +18,14 @@ void tearDown() {}
 
 void test_match_ap() {
     char s[16];
-    TEST_ASSERT_TRUE(matchAp("LoopMax-A6F4", s, sizeof(s)));
-    TEST_ASSERT_EQUAL_STRING("A6F4", s);
+    TEST_ASSERT_TRUE(matchAp("LoopMax-3C4D", s, sizeof(s)));
+    TEST_ASSERT_EQUAL_STRING("3C4D", s);
 }
 
 void test_match_ap_case_insensitive_prefix() {
     char s[16];
-    TEST_ASSERT_TRUE(matchAp("loopmax-66cc", s, sizeof(s)));
-    TEST_ASSERT_EQUAL_STRING("66cc", s);
+    TEST_ASSERT_TRUE(matchAp("loopmax-5e6f", s, sizeof(s)));
+    TEST_ASSERT_EQUAL_STRING("5e6f", s);
 }
 
 void test_no_match_without_suffix() {
@@ -36,7 +36,7 @@ void test_no_match_without_suffix() {
 
 void test_no_match_other_ssid() {
     char s[16];
-    TEST_ASSERT_FALSE(matchAp("WI_FI", s, sizeof(s)));
+    TEST_ASSERT_FALSE(matchAp("HomeNet", s, sizeof(s)));
     TEST_ASSERT_FALSE(matchAp("MyLoopMax-1", s, sizeof(s)));  // prefix not at the start
     TEST_ASSERT_FALSE(matchAp("", s, sizeof(s)));
     TEST_ASSERT_FALSE(matchAp(nullptr, s, sizeof(s)));
@@ -46,8 +46,8 @@ void test_store_add_and_dedup() {
     Devices d;
     d.reset();
     Device ap{};
-    strcpy(ap.key, "LoopMax-BCFC");
-    strcpy(ap.name, "LoopMax-BCFC");
+    strcpy(ap.key, "LoopMax-1A2B");
+    strcpy(ap.name, "LoopMax-1A2B");
     ap.ap = true;
     ap.rssi = -55;
     ap.channel = 6;
@@ -60,8 +60,8 @@ void test_store_merge_fields() {
     Devices d;
     d.reset();
     Device lan{};
-    strcpy(lan.key, "loopmax-bcfc");
-    strcpy(lan.name, "Prese ufficio");
+    strcpy(lan.key, "loopmax-1a2b");
+    strcpy(lan.name, "Office plugs");
     strcpy(lan.product, "MeteoWifi");
     strcpy(lan.version, "1.2.0");
     lan.lan = true;
@@ -69,13 +69,13 @@ void test_store_merge_fields() {
     d.add(lan);
     // A later report with only a version update must keep the rest and overwrite the version.
     Device upd{};
-    strcpy(upd.key, "loopmax-bcfc");
+    strcpy(upd.key, "loopmax-1a2b");
     strcpy(upd.version, "1.3.0");
     upd.lan = true;
     d.add(upd);
     TEST_ASSERT_EQUAL(1, d.count());
     const Device& e = d.at(0);
-    TEST_ASSERT_EQUAL_STRING("Prese ufficio", e.name);
+    TEST_ASSERT_EQUAL_STRING("Office plugs", e.name);
     TEST_ASSERT_EQUAL_STRING("MeteoWifi", e.product);
     TEST_ASSERT_EQUAL_STRING("1.3.0", e.version);
     TEST_ASSERT_EQUAL_UINT8(192, e.ip[0]);

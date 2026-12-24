@@ -52,7 +52,7 @@ author's own network:
 
 ```
 mantis> handshake 02:00:5E:10:00:02
-  handshake on "WI_FI" 02:00:5E:10:00:02, channel 1
+  handshake on "HomeNet" 02:00:5E:10:00:02, channel 1
   kicking 3 s, then listening 20 s.
 ...
   handshake: captured: 4 EAPOL frames in /mantis/cap-20261206-031234.pcap - a full WPA handshake
