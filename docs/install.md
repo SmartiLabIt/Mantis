@@ -21,12 +21,13 @@ device has no internet, or when an update says "Install it from the PC".
 
 | Board | Bare board | In the case |
 |-------|------------|-------------|
-| ESP32-C5 | the USB-C marked **USB** (the chip's own) | right side, marked `C5` (the same port) |
+| ESP32-C5 | the left USB-C, marked **USB** (the chip's own) | right side, marked `C5` (the same port) |
 | ESP32-S3 | its only USB-C | left side, marked `S3` |
 
-The C5's other USB-C, marked **UART**, goes through a CH343 chip and carries the serial console used in
-development; it installs the firmware too, but the case keeps it closed. The USB-C lower on the left side
-(`USB 5V`) only charges the battery: no board answers there.
+The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART** (a CH343 chip),
+carries the serial console and is the one for development; the **left** one, marked **USB**, is the one
+the case reaches once the device is closed, for installing from the browser with a cable. The USB-C lower
+on the left side of the case (`USB 5V`) only charges the battery: no board answers there.
 
 - **First build**: install each board before wiring it, alone on its cable (see
   [Build your own](build-your-own.md#3-flash-the-two-boards)).

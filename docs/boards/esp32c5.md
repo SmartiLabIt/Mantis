@@ -144,8 +144,10 @@ The console is on UART0, which the Waveshare board brings to its "UART" USB-C th
 serial chip (`ARDUINO_USB_CDC_ON_BOOT=0`). On a board without such a chip, set
 `-DARDUINO_USB_CDC_ON_BOOT=1` in `boards/esp32c5.ini` to have the console on the chip's own USB.
 
-The other USB-C, "USB", is the chip's own USB Serial/JTAG: it stays on and installs the firmware too
-(the [Web Flasher](../install.md), esptool), without the console. It is the port the case reaches.
+Looking at the two USB-C from the front: the **right** one, "UART", carries the console and is the one
+for development. The **left** one, "USB", is the chip's own USB Serial/JTAG: it stays on and installs the
+firmware too (the [Web Flasher](../install.md), esptool), without the console. Once the device is closed
+in the case, it is the one that can be reached, for installing from the browser with a cable.
 
 ## Check
 
