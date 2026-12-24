@@ -25,7 +25,8 @@ device has no internet, or when an update says "Install it from the PC".
 | ESP32-S3 | its only USB-C | left side, marked `S3` |
 
 The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART** (a CH343 chip),
-carries the serial console and is the one for development; the **left** one, marked **USB**, is the one
+carries the serial console and is the one for development (it does not hang in long sessions, the
+chip's own USB can); the **left** one, marked **USB**, is the one
 the case reaches once the device is closed, for installing from the browser with a cable. The USB-C lower
 on the left side of the case (`USB 5V`) only charges the battery: no board answers there.
 
