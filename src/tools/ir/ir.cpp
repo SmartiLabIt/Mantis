@@ -145,6 +145,24 @@ void begin() {
     MLOGI("ir", "infrared ready (rx %d, tx %d)", g_rx, g_tx);
 }
 
+bool receiverResponds() {
+    if (!g_begun) return false;
+    if (g_recording) return true;  // learning: the ISR owns the pin
+    bool high = false;
+    // A few tries over about 5 ms: during an IR mark the receiver itself holds the line low.
+    for (int i = 0; i < 8 && !high; ++i) {
+        pinMode(g_rx, OUTPUT);
+        digitalWrite(g_rx, LOW);
+        delayMicroseconds(5);
+        pinMode(g_rx, INPUT);    // no pull: only the receiver's own pull-up can raise it
+        delayMicroseconds(30);   // tens of kilohms and a few picofarads: back high in a few microseconds
+        high = digitalRead(g_rx) != 0;
+        if (!high) delayMicroseconds(600);
+    }
+    pinMode(g_rx, INPUT_PULLUP);
+    return high;
+}
+
 void poll() {
     if (!g_begun || g_recording) return;         // the ISR owns the pin while learning
     const bool level = digitalRead(g_rx) != 0;   // high = idle, low = an IR mark
@@ -296,7 +314,11 @@ static bool rmtEnsure(uint32_t hz) {
         g_rmtHz = 0;
     }
     if (hz != g_rmtHz) {
-        rmtSetCarrier(g_tx, true, true, hz, 33);  // carrier on the marks (high level), ~1/3 duty
+        // The carrier on the marks (the symbols' high level), 1/3 duty. The core's carrier_level goes
+        // straight into the driver's polarity_active_low, so false is what puts the carrier on the high
+        // level (true put it on the spaces, with the LED steadily on during the marks: a signal no
+        // receiver reads). The duty is a fraction, 0-1 (33 was taken as out of range, so 50 %).
+        rmtSetCarrier(g_tx, true, false, hz, 0.33f);
         g_rmtHz = hz;
     }
     return true;
@@ -353,17 +375,19 @@ bool transmitAt(uint32_t hz) {  // replay at a given carrier, to find a non-38 k
 // demodulates only ~38 kHz, so if it counts edges during the transmit, a real carrier is leaving the
 // emitter (point the emitter at the receiver). Zero edges with the emitter aimed at it = the carrier is
 // not being generated (the LED is on steadily during marks, which no demodulating receiver reacts to).
-volatile uint32_t g_lb = 0;
-void IRAM_ATTR lbIsr() { ++g_lb; }
-
+// The receiver's edges are timed, like a learn (g_raw), so the console can show what came back beside
+// what was sent: counting alone cannot tell a signal sent upside down (the carrier on the spaces).
 uint32_t loopbackTest() {
     if (!g_begun || g_rx == hal::kNoPin || g_capN == 0) return 0;
-    g_lb = 0;
-    attachInterrupt(digitalPinToInterrupt(g_rx), lbIsr, CHANGE);
+    g_rawN = 0;
+    g_lastEdge = micros();
+    g_recording = true;
+    attachInterrupt(digitalPinToInterrupt(g_rx), edgeIsr, CHANGE);
     transmit();
     delay(60);
     detachInterrupt(digitalPinToInterrupt(g_rx));
-    return g_lb;
+    g_recording = false;
+    return static_cast<uint32_t>(g_rawN);
 }
 
 int powerOffSweep() {
@@ -466,6 +490,14 @@ void cmdIr(int argc, const char* const argv[], Output& out, void*) {
         const uint32_t n = ir::loopbackTest();
         out.printf("  receiver saw %lu edges during TX  (0 with emitter aimed = NO 38 kHz carrier)\r\n",
                    static_cast<unsigned long>(n));
+        // What was sent (one frame; transmit() repeats it five times) and every edge that came back, marks
+        // and spaces in microseconds. [0] of the received list is the idle time before the first mark,
+        // so it is left out.
+        out.print("  sent (x5):");
+        for (int i = 0; i < ir::captureLen(); ++i) out.printf(" %u", static_cast<unsigned>(ir::captureData()[i]));
+        out.print("\r\n  received:");
+        for (int i = 1; i < static_cast<int>(n); ++i) out.printf(" %lu", static_cast<unsigned long>(ir::g_raw[i]));
+        out.println("");
         return;
     }
     if (argc >= 3 && equalsIgnoreCase(argv[1], "save")) {  // save the capture to SD (diagnoses save path)

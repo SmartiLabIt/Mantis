@@ -98,6 +98,13 @@ void unmount() {
 
 bool mounted() { return g_mounted; }
 
+bool responds() {
+    if (!g_mounted) return false;
+    static uint8_t* sector = nullptr;  // on the heap at first use: static RAM is short on the S3
+    if (sector == nullptr) sector = static_cast<uint8_t*>(malloc(512));
+    return sector != nullptr && SD.readRAW(sector, 0);
+}
+
 void releaseBus() {
     // SD.end() unmounts and removes the sdspi device, but does not free the SPI host, so another
     // driver on the same bus still sees it as "already initialized". Tear the SD SPI driver down

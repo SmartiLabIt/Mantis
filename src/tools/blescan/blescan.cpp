@@ -359,6 +359,13 @@ void stop() {
 
 bool running() { return g_running; }
 
+bool controllerStarts() {
+    if (BLEDevice::getInitialized() || btStarted()) return true;
+    const bool ok = btStart();
+    btStop();
+    return ok;
+}
+
 void poll() {
     if (g_queue != nullptr) {
         RawAdv a;

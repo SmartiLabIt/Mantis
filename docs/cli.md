@@ -243,6 +243,8 @@ On boards with a display (the S3), the [user interface](ui.md) adds:
 |---------|-------|--------------|---------|
 | `screenshot` | S3 | Send the screen to the PC (read by `tools/screenshot.py`) | `screenshot` |
 | `tap <x> <y>` | S3 | Simulate a tap on the screen | `tap 120 160` |
+| `btn <up\|down\|ok\|back\|right>` | S3 | Simulate a joystick press | `btn right` |
+| `joy` | S3 | Show for 15 s which joystick keys read pressed, with their pins (wiring check) | `joy` |
 | `screen <name> \| menu` | S3 | Open a tool's screen by name, or the menu | `screen wifi` |
 | `splash` | S3 | Show the splash screen again | `splash` |
 | `bright [0-100]` | S3 | Show or set the display brightness, in % | `bright 60` |

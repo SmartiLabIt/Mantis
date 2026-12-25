@@ -36,6 +36,11 @@ struct Link {
 bool up(char* status, size_t statusSize);
 void down();            // stop the interface
 bool started();
+// Whether the W5500 answers on SPI, for the Diagnostics screen: true while the interface is up (the
+// driver talks to it); otherwise its VERSIONR register is read with the chip let out of reset for a
+// moment, and it goes back to reset after. Local only, where the W5500 is (the C5). Call it only when
+// no radio holds the shared SPI bus.
+bool chipResponds();
 void refresh();         // re-read the link state into link()
 const Link& link();
 

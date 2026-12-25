@@ -31,6 +31,18 @@ uint8_t controlCount();
 Rect controlAt(uint8_t i);
 // Register a custom focusable control (e.g. a list row) that is not a button/arrowButton.
 void addControl(const Rect& r);
+// The joystick legend for the footer, when what is drawn needs its own (the on-screen keyboard).
+// beginControls() clears it, so it holds only for the frame that set it; nullptr: the UI's default.
+void setFooterHint(const char* text);
+const char* footerHint();
+
+// The arrows of the footer's font (the GLCD font, code page 437), for the joystick legend: one per key.
+// They are control codes in UTF-8, so the legend is drawn with the UTF-8 decoder off (ui.cpp does it).
+// Keep a space or another string literal after one, so the hex escape ends there.
+#define MANTIS_KEY_UP "\x18"
+#define MANTIS_KEY_DOWN "\x19"
+#define MANTIS_KEY_RIGHT "\x1A"
+#define MANTIS_KEY_LEFT "\x1B"
 // A button with an arrow up or down (pages), or left or right (channels).
 enum class Arrow { Up, Down, Left, Right };
 void arrowButton(Gfx& g, const Rect& r, Arrow arrow, bool enabled);

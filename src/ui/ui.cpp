@@ -442,6 +442,16 @@ void drawStatusBar(Gfx& g) {
     }
 }
 
+// The joystick legend of a footer, centred on (cx, cy) in the small font, which has an arrow for each
+// key (MANTIS_KEY_*). The arrows are control codes in UTF-8, so the decoder is off while it is drawn.
+void drawLegend(Gfx& g, const char* text, int16_t cx, int16_t cy) {
+    g.setFont(theme::kFontTiny);  // the full legend needs the smaller font to fit 240 px
+    const uint8_t utf8 = g.getAttribute(lgfx::attribute_t::utf8_switch);
+    g.setAttribute(lgfx::attribute_t::utf8_switch, 0);
+    g.drawString(text, cx, cy);
+    g.setAttribute(lgfx::attribute_t::utf8_switch, utf8);
+}
+
 // One menu row: a coloured icon badge, a title and subtitle, a chevron.
 void drawMenuRow(Gfx& g, const Rect& r, bool selected, const char* iconName, uint16_t iconColour,
                  const char* title, const char* sub) {
@@ -534,10 +544,11 @@ void drawMenu(Gfx& g) {
         g.drawString(text, w / 2, cy);
     } else {
         // What the joystick does here (the tap is obvious); Back only applies below the top level.
-        const char* hint = g_level == 0 ? "Up/Down move  Right/OK open"
-                                         : "Up/Down move  Left back  Right/OK open";
-        g.setFont(theme::kFontTiny);  // the full legend needs the smaller font to fit 240 px
-        g.drawString(hint, w / 2, cy);
+        const char* hint = g_level == 0
+                               ? MANTIS_KEY_UP MANTIS_KEY_DOWN " move   " MANTIS_KEY_RIGHT " or OK open"
+                               : MANTIS_KEY_UP MANTIS_KEY_DOWN " move   " MANTIS_KEY_LEFT " back   " MANTIS_KEY_RIGHT
+                                 " or OK open";
+        drawLegend(g, hint, w / 2, cy);
     }
 }
 
@@ -559,10 +570,9 @@ void drawFooterHint(Gfx& g, const char* text) {
     const int16_t w = g.width();
     const int16_t fy = static_cast<int16_t>(g.height() - theme::kFooterHeight);
     g.drawFastHLine(0, fy, w, theme::kSeparator);
-    g.setFont(theme::kFontTiny);  // smaller font so the full joystick legend fits 240 px
     g.setTextColor(theme::kTextDim);
     g.setTextDatum(lgfx::textdatum_t::middle_center);
-    g.drawString(text, static_cast<int16_t>(w / 2), static_cast<int16_t>(fy + theme::kFooterHeight / 2 + 1));
+    drawLegend(g, text, static_cast<int16_t>(w / 2), static_cast<int16_t>(fy + theme::kFooterHeight / 2 + 1));
 }
 
 // The box of a question, in the middle of the screen, and its two buttons.
@@ -654,9 +664,11 @@ void render() {
                     }
                 }
             }
-            drawFooterHint(g, n > 0                  ? "Up/Down move  Left back  Right/OK use"
-                              : g_screen->subView() ? "Left/Back  back"
-                                                    : "Left/Back  return to menu");
+            drawFooterHint(g, draw::footerHint() != nullptr ? draw::footerHint()
+                              : n > 0 ? MANTIS_KEY_UP MANTIS_KEY_DOWN " move   " MANTIS_KEY_LEFT " back   " MANTIS_KEY_RIGHT
+                                        " or OK use"
+                              : g_screen->subView() ? MANTIS_KEY_LEFT " back"
+                                                    : MANTIS_KEY_LEFT " back to the menu");
             break;
         }
     }
@@ -860,6 +872,9 @@ void moveSelection(int delta) {
 void onButtons(uint8_t fired) {
     if (worker::busy() && millis() - g_busySince < kBusyGuardMs) return;
     g_activeAt = millis();
+    // RIGHT opens and confirms like OK everywhere (as when the two keys shared a pin), so it goes on
+    // with BtnOk set too; the on-screen keyboard checks BtnRight first and only moves right.
+    if (fired & hal::BtnRight) fired = static_cast<uint8_t>(fired | hal::BtnOk);
     if (g_ask.active) {  // a question is open: Up/Down pick a button, OK chooses, Back is the second
         if (fired & (hal::BtnUp | hal::BtnDown)) g_ask.sel = static_cast<uint8_t>(g_ask.sel ^ 1);
         if (fired & hal::BtnOk) closeAsk(g_ask.sel == 0);
@@ -940,7 +955,7 @@ void cmdTap(int argc, const char* const argv[], Output& out, void*) {
 // Simulate a joystick press, to drive and test the button navigation without the keys wired yet.
 void cmdBtn(int argc, const char* const argv[], Output& out, void*) {
     if (argc < 2) {
-        out.println("usage: btn <up|down|ok|back>   (simulate a navigation key)");
+        out.println("usage: btn <up|down|ok|back|right>   (simulate a navigation key)");
         return;
     }
     uint8_t mask = 0;
@@ -949,9 +964,10 @@ void cmdBtn(int argc, const char* const argv[], Output& out, void*) {
         else if (equalsIgnoreCase(argv[i], "down")) mask |= hal::BtnDown;
         else if (equalsIgnoreCase(argv[i], "ok")) mask |= hal::BtnOk;
         else if (equalsIgnoreCase(argv[i], "back")) mask |= hal::BtnBack;
+        else if (equalsIgnoreCase(argv[i], "right")) mask |= hal::BtnRight;
     }
     if (mask == 0) {
-        out.println("keys: up, down, ok, back");
+        out.println("keys: up, down, ok, back, right");
         return;
     }
     g_simButtons = true;  // from now on, show the selection cursor (as if the joystick were wired)
@@ -1007,26 +1023,30 @@ void cmdBright(int argc, const char* const argv[], Output& out, void*) {
     out.printf("brightness %u%%\r\n", display::brightness());
 }
 
-// DEBUG (temporary): print the raw joystick pins so we can see exactly which go low for each direction
-// (and whether one press clips a second pin = crosstalk). L = pin low (pressed). Reads for 15 s.
+// Print the raw joystick keys, from the board profile's pins, so the wiring can be checked: which key
+// reads pressed for each direction, and whether one press also closes a second key (crosstalk).
+// "on" = pressed. Reads for 15 s.
 void cmdJoy(int, const char* const[], Output& out, void*) {
-    out.println("premi su/giu/sx/dx(click) uno alla volta - leggo 15 s (L=premuto):");
+    if (!hal::has(hal::CapButtons)) {
+        out.println("this board has no joystick");
+        return;
+    }
+    const hal::ButtonPins& b = hal::board().buttons;
+    out.printf("pins: up %d, down %d, left %d, ok %d, right %d\r\n", b.up, b.down, b.back, b.ok, b.right);
+    out.println("press one direction at a time - reading for 15 s:");
     uint8_t last = 0xFF;
     const uint32_t end = millis() + 15000;
     while (static_cast<int32_t>(millis() - end) < 0) {
-        uint8_t s = 0;
-        if (digitalRead(38) == LOW) s |= 1;
-        if (digitalRead(39) == LOW) s |= 2;
-        if (digitalRead(46) == LOW) s |= 4;
-        if (digitalRead(0) == LOW) s |= 8;
+        const uint8_t s = hal::readButtons();
         if (s != last) {
             last = s;
-            out.printf("  38(su):%c  39(giu):%c  46(sx):%c  0(dx/clk):%c\r\n", (s & 1) ? 'L' : '-',
-                       (s & 2) ? 'L' : '-', (s & 4) ? 'L' : '-', (s & 8) ? 'L' : '-');
+            out.printf("  up:%s  down:%s  left:%s  ok:%s  right:%s\r\n", (s & hal::BtnUp) ? "on " : "-  ",
+                       (s & hal::BtnDown) ? "on " : "-  ", (s & hal::BtnBack) ? "on " : "-  ",
+                       (s & hal::BtnOk) ? "on " : "-  ", (s & hal::BtnRight) ? "on" : "-");
         }
         delay(15);
     }
-    out.println("fine joy");
+    out.println("joy done");
 }
 
 
@@ -1063,8 +1083,9 @@ void printLcdStatus(Output& out) {
     if (hal::has(hal::CapTouch)) {
         int16_t x, y;
         display::lastTouch(x, y);
-        out.printf("  Touch      XPT2046, CS %d, IRQ %d, %s, %u touches since start", b.touch.cs, b.touch.irq,
-                   display::touchCalibrated() ? "calibrated" : "not calibrated",
+        out.printf("  Touch      XPT2046, CS %d, ", b.touch.cs);
+        if (b.touch.irq != hal::kNoPin) out.printf("IRQ %d, ", b.touch.irq);
+        out.printf("%s, %u touches since start", display::touchCalibrated() ? "calibrated" : "not calibrated",
                    static_cast<unsigned>(display::touchCount()));
         if (display::touchCount() > 0) out.printf(", last at %d,%d", x, y);
         out.println("");
@@ -1246,8 +1267,8 @@ void addCommands(CommandTable& commands) {
     if (g_mode == Mode::Off) return;
     commands.add({"screenshot", "", "Send the screen to the PC (tools/screenshot.py)", cmdScreenshot, nullptr});
     commands.add({"tap", "<x> <y>", "Simulate a tap on the screen", cmdTap, nullptr});
-    commands.add({"btn", "<up|down|ok|back>", "Simulate a joystick press (navigation)", cmdBtn, nullptr});
-    commands.add({"joy", "", "Debug: show the raw joystick pins (find crosstalk)", cmdJoy, nullptr});
+    commands.add({"btn", "<up|down|ok|back|right>", "Simulate a joystick press (navigation)", cmdBtn, nullptr});
+    commands.add({"joy", "", "Show the joystick keys as pressed, for 15 s (wiring check)", cmdJoy, nullptr});
     commands.add({"splash", "", "Show the splash screen again", cmdSplash, nullptr});
     commands.add({"screen", "<name> | menu", "Open a tool's screen by name (for screenshots)", cmdScreen, nullptr});
     commands.add({"bright", "[0-100]", "Show or set the display brightness, in %", cmdBright, nullptr});

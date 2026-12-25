@@ -41,7 +41,7 @@ shows lines or wrong colours, `lcd clock 27`. `VCC` comes from the 5V-S3 line. S
 | `T_CS` | GPIO 15 | Touch chip select |
 | `T_DIN` | GPIO 11 | Same wire as `SDI(MOSI)` |
 | `T_DO` | GPIO 13 | Touch data out (MISO of the bus) |
-| `T_IRQ` | GPIO 16 | Low while the screen is touched |
+| `T_IRQ` | — | Not wired: the firmware reads the touch over SPI. On the reference build GPIO 16 is the joystick's RIGHT |
 
 ### 4-pin header (SD card)
 
@@ -70,7 +70,7 @@ The SD slot takes its power from the 14-pin header (`VCC`, `GND`).
  GPIO 13 ────────────────────────┬──── T_DO
                                  └──── SDO(MISO)   (optional)
  GPIO 15 ───────────────────────────── T_CS
- GPIO 16 ───────────────────────────── T_IRQ
+                                       T_IRQ       (not wired)
  GPIO 17 ───────────────────────────── SD_CS
  GPIO 6  ───────────────────────────── SD_MOSI
  GPIO 5  ───────────────────────────── SD_MISO
@@ -111,7 +111,7 @@ wrong.
 | Picture with stripes or noise, worse with long wires | SPI clock too fast for the wiring: `lcd clock 20`, `reboot`, and try again |
 | Black screen, board answers on the console | Backlight: check `LED` (48); try `bright 100` |
 | The console stops answering after the screen was touched | The touches opened **Touch calibration**, which waits for four touches. Restart the board |
-| Touch does nothing | Check `T_CS` (15), `T_DO` (13), `T_IRQ` (16); then calibrate |
+| Touch does nothing | Check `T_CS` (15), `T_DO` (13), `T_DIN` (11), `T_CLK` (12); then calibrate |
 | Touch works but taps land in the wrong place | Calibrate again: menu **Touch calibration** or `touchcal`. A calibration made while the screen was white is wrong |
 | "No card" with a card inserted | Push the card in until it clicks; check the four `SD_` wires (`sd probe`); the card must be FAT32 or exFAT; then `sd mount` |
 | Colours wrong (`lcd test` shows a word on the wrong colour) | A module with a different controller variant: report it with a photo of the back |

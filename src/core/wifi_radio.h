@@ -17,5 +17,8 @@ using StopFn = void (*)();
 void claim(StopFn stop);
 // Gives the radio back and turns it off, if `stop` still owns it.
 void release(StopFn stop);
+// Whether the Wi-Fi driver starts, for the Diagnostics screen: true at once while a tool has the radio
+// on; otherwise the driver is started in station mode and stopped again (about a tenth of a second).
+bool selfTest();
 
 }  // namespace mantis::wifiradio

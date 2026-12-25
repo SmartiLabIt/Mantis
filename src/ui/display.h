@@ -32,6 +32,10 @@ Gfx& panel();
 // Touch, in screen coordinates. False when not touched.
 bool touched(int16_t& x, int16_t& y);
 bool touchCalibrated();
+// Whether the touch controller answers on SPI, for the Diagnostics screen: the XPT2046's own
+// temperature input reads mid-scale; a missing chip or a broken T_DO/T_CS line reads all zeros or all
+// ones. `raw` gets the 12-bit reading.
+bool touchResponds(uint16_t* raw = nullptr);
 // Asks to touch the four corners, then saves the result. Blocks until done.
 void calibrateTouch();
 

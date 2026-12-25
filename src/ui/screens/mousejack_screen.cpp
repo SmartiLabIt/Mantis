@@ -128,7 +128,7 @@ public:
     }
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
-        if (typing_) return tapTyping(x, y, a);
+        if (typing_) return onKey(kb_.tap(x, y, a));
         const mousejack::Registry& r = mousejack::registry();
         if (injectButton(a).contains(x, y)) {
             if (sel_ >= 0 && sel_ < r.count()) {
@@ -163,6 +163,13 @@ public:
         return false;
     }
 
+    // Joystick: while typing, drive the keyboard; otherwise let the UI move the focus ring.
+    bool buttons(uint8_t fired) override {
+        if (!typing_) return false;
+        onKey(kb_.buttons(fired));  // the X (Up from the top row) cancels
+        return true;
+    }
+
 private:
     Rect injectButton(const Rect& a) const {
         return {12, static_cast<int16_t>(a.y + a.h - 44), static_cast<int16_t>((a.w - 30) / 2), 38};
@@ -172,8 +179,9 @@ private:
         return {static_cast<int16_t>(a.w - 12 - w), static_cast<int16_t>(a.y + a.h - 44), w, 38};
     }
 
-    bool tapTyping(int16_t x, int16_t y, const Rect& a) {
-        switch (kb_.tap(x, y, a)) {
+    // A key of the keyboard, from a tap or the joystick: OK injects the text into the selected dongle.
+    bool onKey(Keyboard::Result result) {
+        switch (result) {
             case Keyboard::Result::Done: {
                 typing_ = false;
                 const mousejack::Registry& r = mousejack::registry();

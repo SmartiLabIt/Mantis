@@ -26,6 +26,16 @@ bool begin() {
 
 bool ready() { return g_ready; }
 
+bool linesIdle() {
+    if (!g_ready) return false;
+    const hal::I2cPins& p = hal::board().i2c;
+    for (int i = 0; i < 3; ++i) {  // a transfer in progress can pull a line low for a moment
+        if (digitalRead(p.sda) == HIGH && digitalRead(p.scl) == HIGH) return true;
+        delayMicroseconds(200);
+    }
+    return false;
+}
+
 bool present(uint8_t address) {
     if (!g_ready) return false;
     Wire.beginTransmission(address);

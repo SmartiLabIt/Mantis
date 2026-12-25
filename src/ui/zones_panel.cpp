@@ -276,14 +276,9 @@ bool ZonesPanel::back() {
 
 bool ZonesPanel::buttons(uint8_t fired) {
     if (!open_) return false;
-    if (typing_) {  // the keyboard drives itself with the joystick
-        if (fired & hal::BtnUp) kb_.moveSelection(-1);
-        if (fired & hal::BtnDown) kb_.moveSelection(+1);
-        if (fired & hal::BtnOk) {
-            const Keyboard::Result r = kb_.activate();
-            if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
-        }
-        if (fired & hal::BtnBack) finishTyping(Keyboard::Result::Cancel);
+    if (typing_) {  // the keyboard drives itself with the joystick, as everywhere; its X cancels
+        const Keyboard::Result r = kb_.buttons(fired);
+        if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
         return true;
     }
     if (fired & hal::BtnBack) {

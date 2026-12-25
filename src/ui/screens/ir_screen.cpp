@@ -104,7 +104,7 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect& a) override {
         if (learning_ || replaying_ || sweeping_) return false;
-        if (naming_) return tapNaming(x, y, a);
+        if (naming_) return onNameKey(kb_.tap(x, y, a));
         if (picking_) return tapLibrary(x, y, a);
         const Buttons b = layout(a);
         const bool have = ir::captureLen() > 0;
@@ -145,9 +145,17 @@ public:
         return false;
     }
 
+    // Joystick: while naming, drive the keyboard; otherwise let the UI move the focus ring.
+    bool buttons(uint8_t fired) override {
+        if (!naming_) return false;
+        onNameKey(kb_.buttons(fired));  // the X (Up from the top row) cancels
+        return true;
+    }
+
     // Type a name for the capture, then save it under that name (so the library is recognisable).
-    bool tapNaming(int16_t x, int16_t y, const Rect& a) {
-        switch (kb_.tap(x, y, a)) {
+    // A key from a tap or the joystick.
+    bool onNameKey(Keyboard::Result r) {
+        switch (r) {
             case Keyboard::Result::Done: {
                 naming_ = false;
                 char path[64];

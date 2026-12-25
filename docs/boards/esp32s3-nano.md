@@ -36,7 +36,7 @@ on the back `47`. The position of every pin on the two header rows, and its use,
 
 | GPIO | Use in Mantis |
 |------|---------------|
-| 0 | BOOT button. Read at power-on: keep it free or use it as an input with care. Joystick OK and RIGHT, module pins MID and UP (held at power-on = download mode) |
+| 0 | BOOT button. Read at power-on: keep it free or use it as an input with care. Joystick OK, module pin MID (held at power-on = download mode) |
 | 1 | Battery voltage, through a divider of two 100 kΩ resistors from the cells, before the switch, with a 100 nF filter ([battery](../hardware/battery.md)) |
 | 2, 4 | Inter-board **UART2 link to the ESP32-C5**: TX 4 → C5 RX, RX 2 ← C5 TX, 115200, 1 kΩ in series on each line, common GND, S3 master. These were the W5500's CS/INT pins; the W5500 is now on the C5 |
 | 8 | GPS **TX** → module RX (UART1): lets the S3 send power-save commands to the GPS (ex-W5500 RST) |
@@ -47,12 +47,13 @@ on the back `47`. The position of every pin on the two header rows, and its use,
 | 5, 6, 7, 17 | SD card: MISO, MOSI, SCK, CS (secondary SPI bus, the SD card alone on it) |
 | 10, 14, 21, 48 | Display: CS, DC, RESET, backlight. GPIO 48 also drives one of the two LEDs of the board (marked `G48`): it glows with the backlight |
 | 11, 12, 13 | SPI bus of display and touch: MOSI, SCK, MISO (touch `T_DO`, and the display `SDO` if wired) |
-| 15, 16 | Touch: CS, IRQ |
+| 15 | Touch CS. The touch IRQ is not wired: the touch is read over SPI |
+| 16 | 5-way joystick RIGHT, module pin UP |
 | 18 | GPS **RX** ← module TX (UART1): NMEA from the GPS, 9600 baud |
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
-| 38, 39, 46 | 5-way joystick UP, DOWN, LEFT: module pins LET, RHT, DWN, because the module sits rotated in the case (check the GPIO 46 pad on the back). OK and RIGHT (module pins MID and UP) go together on GPIO 0 |
+| 38, 39, 46 | 5-way joystick UP, DOWN, LEFT: module pins LET, RHT, DWN, because the module sits rotated in the case (check the GPIO 46 pad on the back). OK (module pin MID) is on GPIO 0, RIGHT (module pin UP) on GPIO 16 |
 | 40 | PN532 **NFC IRQ**: the reader pulls it low when a result is ready (its data is on the I2C bus below) |
 | 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)) and its EEPROM, and the **PN532 NFC** reader (0x24). See [nfc](../tools/nfc.md) |
 

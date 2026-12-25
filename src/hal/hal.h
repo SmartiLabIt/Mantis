@@ -56,6 +56,9 @@ enum Button : uint8_t {
     BtnDown = 1u << 1,
     BtnOk = 1u << 2,
     BtnBack = 1u << 3,
+    // RIGHT, on a board that wires it apart from OK. The UI passes it on with BtnOk set too, so RIGHT
+    // opens and confirms like OK everywhere; only the on-screen keyboard moves right with it.
+    BtnRight = 1u << 4,
 };
 
 // The navigation keys currently held, as a mask of Button bits. 0 when the board has no buttons

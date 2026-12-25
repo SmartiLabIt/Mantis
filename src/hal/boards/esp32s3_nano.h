@@ -28,17 +28,20 @@ inline constexpr BoardDef kEsp32s3Nano = {
     CapWifi24 | CapBle | CapUsbNative | CapExtAntenna,
     {kNoPin, false},                           // status LED
     {41, 42},                                  // I2C SDA, SCL: DS3231 real-time clock, sensors
-    // 5-way joystick, active-low to GND via COM (user's wiring table): UP 38, DOWN 39, LEFT 46,
-    // RIGHT+CLICK on GPIO 0 (BOOT). Order is {up, down, ok, back}: ok = right/click = 0, back = left = 46.
-    {38, 39, 0, 46, true},
+    // 5-way joystick, active-low to GND via COM: UP 38, DOWN 39, LEFT 46, centre click (OK) on GPIO 0
+    // (BOOT), RIGHT on GPIO 16. Order is {up, down, ok, back, activeLow, right}: back = left = 46.
+    // GPIO 16 was the touch T_IRQ, which the firmware never read (the touch is polled over SPI): its wire
+    // is off the pin, so a touch cannot read as RIGHT. Before, RIGHT and OK were joined on GPIO 0.
+    {38, 39, 0, 46, true, 16},
     // Battery: one Li-ion cell (or cells in parallel), two 100k resistors, half at GPIO 1.
     // Two cells in series reach 8.4 V: use 300k + 100k and {1, 4.0f, 2}, never two 100k.
     {1, 2.0f, 1},
     // Display: 2.8" SPI module, ILI9341 240x320, on the primary SPI bus with its touch.
     // Its SDO (MISO) pin may be wired to 13 too: then the console can read the panel (lcd id).
     {Panel::Ili9341, 240, 320, {SpiHost::Primary, 12, 11, 13}, 10, 14, 21, 48, 40000000},
-    // Touch: XPT2046 of the same module, sharing the display bus (MISO 13 = T_DO).
-    {TouchController::Xpt2046, 15, 16, 2500000},
+    // Touch: XPT2046 of the same module, sharing the display bus (MISO 13 = T_DO). T_IRQ is not wired:
+    // the touch is polled over SPI, and GPIO 16 carries the joystick's RIGHT.
+    {TouchController::Xpt2046, 15, kNoPin, 2500000},
     // SD card slot of the same module, on the secondary SPI bus, alone.
     {{SpiHost::Secondary, 7, 6, 5}, 17, 20000000},
     // Ethernet: W5500 is moving to the C5. On the S3 its CS/INT pins (2/4) now carry the link and

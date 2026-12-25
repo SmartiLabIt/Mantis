@@ -12,6 +12,9 @@ namespace mantis::i2c {
 // Starts the bus on the pins of the board profile. False if the profile has no I2C pins.
 bool begin();
 bool ready();
+// Whether the bus is usable, for the Diagnostics screen: started, and SDA and SCL idle high. A missing
+// pull-up, a short or a device that holds a line low reads low.
+bool linesIdle();
 
 // True if a device answers at `address` (7 bits).
 bool present(uint8_t address);

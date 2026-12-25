@@ -186,6 +186,18 @@ bool present() {
     return g_version != 0x00 && g_version != 0xFF;  // a real CC1101 returns e.g. 0x04 / 0x14 / 0x17
 }
 
+bool detected() { return g_present; }
+bool holding() { return g_busUp; }
+
+bool probe() {
+    if (!g_pinsOk) return false;
+    if (g_busUp) return g_present;  // a tool has the radio: it answered when the tool took it
+    busAcquire();
+    g_present = present();
+    busRelease();
+    return g_present;
+}
+
 int rssiDbm() {
     const uint8_t raw = readStatus(kRSSI);
     const int r = raw >= 128 ? (static_cast<int>(raw) - 256) : static_cast<int>(raw);

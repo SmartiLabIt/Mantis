@@ -20,6 +20,11 @@ namespace mantis::ir {
 void begin();            // one-time: configure the RX input and the TX output
 void poll();             // sample the receiver for activity; non-blocking
 bool begun();            // the board profile has IR pins
+// Whether a receiver is on the RX pin, for the Diagnostics screen. The receiver's output has its own
+// pull-up: the line is pulled low for a few microseconds, then left floating, and with a receiver it is
+// back high at once, while a bare pin stays low. A missing or unpowered receiver reads false. (The LED
+// on the TX pin cannot be checked: nothing comes back from it.)
+bool receiverResponds();
 
 bool activity();         // an IR carrier was seen in the last ~400 ms (for the wiring indicator)
 uint32_t bursts();       // IR marks (low pulses) counted since start - a rough "is it receiving" gauge

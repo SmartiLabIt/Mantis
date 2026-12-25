@@ -144,7 +144,7 @@ Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
 | T_CS | `disp ctrl` | **GPIO 15** · bottom 16 | |
 | T_DIN | `SPI disp` | **GPIO 11** · top 9 | |
 | T_DO | `SPI disp` | **GPIO 13** · top 7 | |
-| T_IRQ | `disp ctrl` | **GPIO 16** · bottom 15 | |
+| T_IRQ | — | not wired | the touch is read over SPI; GPIO 16 is the joystick's RIGHT |
 
 - Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are three bridges on the
   14-pin header of the display.
@@ -237,11 +237,11 @@ No power: COM to **GND**.
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
 | COM | `GND` | GND | |
-| UP | `joystick` | **GPIO 0** · bottom 5 | real direction **RIGHT**, together with MID |
+| UP | `joystick` | **GPIO 16** · bottom 15 | real direction **RIGHT** |
 | DWN | `joystick` | **GPIO 46** · bottom 20 | real direction **LEFT**; check the pad under the board |
 | LET | `joystick` | **GPIO 38** · bottom 8 | real direction **UP** |
 | RHT | `joystick` | **GPIO 39** · bottom 9 | real direction **DOWN** |
-| MID | `joystick` | **GPIO 0** · bottom 5 | centre click (OK), together with UP |
+| MID | `joystick` | **GPIO 0** · bottom 5 | centre click (OK) |
 | SET | — | free | |
 | RST | — | free | |
 
@@ -249,11 +249,15 @@ No power: COM to **GND**.
   front of the case, so the printed names do not match the real directions.
 - Seen from the back with the case open, the header is on the left and the pins are, from the top:
   RST, SET, MID, RHT, LET, DWN, UP, COM.
-- Six pins are used, five wires reach the S3 (UP and MID are joined).
-- Before soldering, check with a tester: push the stick towards the header, COM and UP must close.
-- GPIO 0 is BOOT: OK or RIGHT held at power-on = download mode.
-- In the firmware: UP and DOWN move, OK (or RIGHT) opens, LEFT goes back. See
-  [Navigation keys](../ui.md#navigation-keys-joystick).
+- Six pins are used, five wires reach the S3, one per direction and one for the click.
+- Before soldering, check with a tester: push the stick towards the header, COM and UP must close;
+  UP and MID must not conduct between them.
+- GPIO 0 is BOOT: OK held at power-on = download mode.
+- In the firmware: UP and DOWN move, OK or RIGHT opens, LEFT goes back; in the on-screen keyboard
+  LEFT and RIGHT move along the row. See [Navigation keys](../ui.md#navigation-keys-joystick).
+  Check with the console command `joy`.
+- Until 0.1.2 UP and MID were joined on GPIO 0 and the touch T_IRQ was on GPIO 16: RIGHT could not be
+  told from OK, and in the keyboard RIGHT typed a key. Firmware 0.1.3 reads RIGHT on GPIO 16.
 
 ### NFC PN532 V3
 
@@ -504,7 +508,7 @@ with the USB on the left; the C5 from the component side.
 | 2 | 5V | 5V-S3 |
 | 3 | 5V | |
 | 4 | 5V | |
-| 5 | 0 | Joystick pins MID + UP = OK and RIGHT (BOOT) |
+| 5 | 0 | Joystick pin MID = OK (BOOT) |
 | 6 | 48 | LCD LED |
 | 7 | 47 | IR transmitter |
 | 8 | 38 | Joystick pin LET = UP |
@@ -514,7 +518,7 @@ with the USB on the left; the C5 from the component side.
 | 12 | GND | GND |
 | 13 | 18 | RX ← GPS TX |
 | 14 | 17 | SD CS |
-| 15 | 16 | T_IRQ |
+| 15 | 16 | Joystick pin UP = RIGHT |
 | 16 | 15 | T_CS |
 | 17 | 41 | SDA |
 | 18 | 42 | SCL |

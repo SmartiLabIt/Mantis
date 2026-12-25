@@ -63,4 +63,12 @@ void release(StopFn stop) {
     g_on = false;
 }
 
+bool selfTest() {
+    if (g_on) return true;
+    WiFi.persistent(false);
+    const bool ok = WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_OFF);
+    return ok;
+}
+
 }  // namespace mantis::wifiradio

@@ -129,14 +129,9 @@ public:
     }
 
     bool buttons(uint8_t fired) override {
-        if (typing_ != Typing::None) {  // the keyboard drives itself with the joystick
-            if (fired & hal::BtnUp) kb_.moveSelection(-1);
-            if (fired & hal::BtnDown) kb_.moveSelection(+1);
-            if (fired & hal::BtnOk) {
-                const Keyboard::Result r = kb_.activate();
-                if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
-            }
-            if (fired & hal::BtnBack) kb_.moveLeft();  // along the row; the X (Up from the top row) cancels
+        if (typing_ != Typing::None) {  // the keyboard drives itself with the joystick; its X cancels
+            const Keyboard::Result r = kb_.buttons(fired);
+            if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
             return true;
         }
         return false;

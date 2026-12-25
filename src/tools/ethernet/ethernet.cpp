@@ -235,6 +235,33 @@ void down() {
     g_link = Link{};
 }
 
+bool chipResponds() {
+    if (g_link.started) return true;
+    const hal::EthernetDef& e = hal::board().ethernet;
+    if (c5::available() || e.phy != hal::EthPhy::W5500 || e.cs == hal::kNoPin) return false;
+    SPIClass spi(FSPI);
+    spi.begin(e.bus.sck, e.bus.miso, e.bus.mosi, e.cs);
+    pinMode(e.cs, OUTPUT);
+    digitalWrite(e.cs, HIGH);
+    if (e.rst != hal::kNoPin) {
+        pinMode(e.rst, OUTPUT);
+        digitalWrite(e.rst, HIGH);  // out of reset; the chip needs about 1 ms for its PLL to lock
+        delay(10);
+    }
+    const uint32_t hz = e.spiHz ? e.spiHz : 8000000;
+    spi.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0));
+    digitalWrite(e.cs, LOW);
+    spi.transfer(0x00);  // address 0x0039 (VERSIONR, common block), high byte
+    spi.transfer(0x39);  // low byte
+    spi.transfer(0x00);  // control: common block, read, variable length
+    const uint8_t version = spi.transfer(0x00);
+    digitalWrite(e.cs, HIGH);
+    spi.endTransaction();
+    spi.end();
+    holdInReset();
+    return version == 0x04;  // a W5500 always reads 0x04 here
+}
+
 }  // namespace ethernet
 
 // ---- console ----------------------------------------------------------------------------------

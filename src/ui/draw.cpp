@@ -21,12 +21,18 @@ namespace {
 constexpr uint8_t kMaxControls = 24;
 Rect g_controls[kMaxControls];
 uint8_t g_controlN = 0;
+const char* g_footerHint = nullptr;
 void registerControl(const Rect& r) {
     if (g_controlN < kMaxControls) g_controls[g_controlN++] = r;
 }
 }  // namespace
 
-void beginControls() { g_controlN = 0; }
+void beginControls() {
+    g_controlN = 0;
+    g_footerHint = nullptr;
+}
+void setFooterHint(const char* text) { g_footerHint = text; }
+const char* footerHint() { return g_footerHint; }
 uint8_t controlCount() { return g_controlN; }
 Rect controlAt(uint8_t i) { return i < g_controlN ? g_controls[i] : Rect{0, 0, 0, 0}; }
 void addControl(const Rect& r) { registerControl(r); }

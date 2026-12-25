@@ -10,8 +10,9 @@
 // and common symbols and a second page for the rarer ones; "123", "_", space, "-" and OK in the bottom
 // row; a red X at the top to cancel. A hex keypad (0-9 A-F) is there for byte values.
 //
-// Joystick: Up and Down move to the key above or below, Left moves left along the row (from the first key
-// to the last), OK types the key. The X is above the top row: Up from there selects it.
+// Joystick: Up and Down move to the key above or below, Left and Right move along the row (round from one
+// end to the other), OK types the key. The X is above the top row: Up from there selects it. RIGHT comes
+// with OK set too (the UI makes RIGHT open like OK everywhere else), so RIGHT is checked first.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -36,12 +37,15 @@ public:
     void draw(Gfx& g, const Rect& area);
     Result tap(int16_t x, int16_t y, const Rect& area);
 
-    // The joystick (hal::Button bits): Up/Down to the key above/below, Left along the row, OK types.
+    // The joystick (hal::Button bits): Up/Down to the key above/below, Left/Right along the row, OK types.
+    // Every screen with a keyboard passes its keys here, so they all behave the same.
     Result buttons(uint8_t fired);
-    // The same moves one by one: up (-1) or down (+1) a row; left along the row; press the selected key.
-    // The cursor is drawn only when ui::navByButtons() is true, so a touch-only board is unaffected.
+    // The same moves one by one: up (-1) or down (+1) a row; left or right along the row; press the
+    // selected key. The cursor is drawn only when ui::navByButtons() is true, so a touch-only board is
+    // unaffected.
     void moveSelection(int delta);
     void moveLeft();
+    void moveRight();
     Result activate();
 
     const char* text() const { return buf_; }

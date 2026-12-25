@@ -101,6 +101,11 @@ bool begin();      // sets up the pins from the board profile; false if no LoRa 
 bool available();  // begin() set the pins up
 bool detected();   // the cached result of the startup self-probe (no bus needed)
 bool present();    // a register write/read-back succeeded (the bus must be held: call claim() first)
+bool holding();    // the SX1262 holds the shared SPI host right now
+// A fresh write/read-back for the Diagnostics screen: takes the shared bus, probes, hands it back. Call
+// it only when no driver holds the bus (taking it stops the others); while the SX1262 holds it, the
+// last result.
+bool probe();
 
 int busyPin();
 int dio1Pin();

@@ -19,6 +19,9 @@ namespace mantis::sdcard {
 bool mount();
 void unmount();
 bool mounted();
+// Whether the mounted card still answers, for the Diagnostics screen: its first sector is read. False
+// with no card mounted, or once the card was pulled out (the mount itself does not notice).
+bool responds();
 
 // Gives up the SPI bus so another driver on the same host (the W5500 Ethernet) can own it:
 // unmounts the card and tears the SD SPI driver down. Mount() again afterwards to get it back.

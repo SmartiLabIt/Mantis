@@ -83,6 +83,7 @@ void begin() {
         pinMode(b.down, mode);
         pinMode(b.ok, mode);
         if (b.back != kNoPin) pinMode(b.back, mode);
+        if (b.right != kNoPin) pinMode(b.right, mode);
         g_caps |= CapButtons;
     }
     if (kBoard.battery.adc != kNoPin) {
@@ -135,6 +136,7 @@ uint8_t readButtons() {
     if (b.down != kNoPin && digitalRead(b.down) == level) mask |= BtnDown;
     if (b.ok != kNoPin && digitalRead(b.ok) == level) mask |= BtnOk;
     if (b.back != kNoPin && digitalRead(b.back) == level) mask |= BtnBack;
+    if (b.right != kNoPin && digitalRead(b.right) == level) mask |= BtnRight;
     return mask;
 }
 

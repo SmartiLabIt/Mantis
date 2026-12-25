@@ -156,6 +156,18 @@ bool present() {
     return g_present;
 }
 
+bool detected() { return g_present; }
+bool holding() { return g_busUp; }
+
+bool probe() {
+    if (!g_pinsOk) return false;
+    if (g_busUp) return g_present;  // a tool has the radio: its own start read it back
+    busAcquire();
+    present();
+    busRelease();
+    return g_present;
+}
+
 void claim(StopFn stop) {
     if (g_owner != nullptr && g_owner != stop) {
         StopFn prev = g_owner;

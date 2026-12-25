@@ -66,6 +66,12 @@ bool begin();      // sets up the pins from the board profile; false if no CC110
 bool available();  // begin() set the pins up
 bool present();    // a VERSION read-back is a sane (non-floating) value
 uint8_t version(); // the last VERSION byte read (0 until present() runs)
+bool detected();   // the result of the last probe (at start, or probe()), no bus needed
+bool holding();    // the CC1101 holds the shared SPI host right now
+// A fresh VERSION read for the Diagnostics screen: takes the shared bus, reads, hands it back. Call it
+// only when no driver holds the bus (taking it stops the others); while the CC1101 holds it, the last
+// result.
+bool probe();
 
 void reset();  // datasheet power-on reset (CSN toggle + SRES, wait for the chip to be ready)
 

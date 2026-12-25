@@ -45,6 +45,12 @@ bool begin();                   // sets up SPI + CE/CSN from the board profile; 
 bool available();               // begin() set the bus up
 bool present();                 // a register read-back matched (the radio answered on SPI); when
                                 // the bus is not ours, the result of the last probe
+bool detected();                // the result of the last read-back, no bus needed
+bool holding();                 // the nRF24 holds the shared SPI host right now
+// A fresh read-back for the Diagnostics screen: takes the shared bus, reads, hands it back. Call it
+// only when no driver holds the bus (taking it stops the others); while the nRF24 holds it, the last
+// result.
+bool probe();
 
 uint8_t readReg(uint8_t reg);
 void writeReg(uint8_t reg, uint8_t value);

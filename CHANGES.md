@@ -3,6 +3,37 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.3 - 2026-12-25
+
+- Joystick: RIGHT has a pin of its own, GPIO 16 on the S3 (module pin UP); the centre click (OK) stays on
+  GPIO 0. They used to be joined on GPIO 0, so RIGHT could not be told from OK and in the on-screen
+  keyboard it typed the key instead of moving. GPIO 16 was the touch T_IRQ, which the firmware never read
+  (the touch is read over SPI): its wire comes off. Board profiles: `ButtonPins.right`, `hal::BtnRight`.
+- RIGHT still opens and confirms like OK everywhere; in the on-screen keyboard Left and Right move along
+  the row, round from one end to the other.
+- The footer legend has one arrow per key, from the small font (code page 437): "↑↓ move   ← back
+  → or OK open" in the menu, "→ or OK use" on a page with buttons, "↑↓←→ move   OK type" in the keyboard.
+  It used to read "Right/OK", one key.
+- Every screen with the keyboard goes through `Keyboard::buttons()`, so they all behave the same. The
+  Infrared Save and the Mousejack keystrokes were not driven by the joystick at all; the GPS exclusion
+  zones closed the keyboard on Left; the NFC X went to the write menu also from the hex editor.
+- Console: `btn right`; `joy` shows the five keys from the board profile's pins (it read fixed pins).
+  `lcd` no longer shows a touch IRQ pin.
+- Diagnostics checks each part instead of reading the board profile. S3: the touch controller (an
+  XPT2046 read), the SD card (a sector read), the I2C bus (SDA and SCL idle high), the NFC (the PN532 at
+  0x24), the infrared receiver (its pull-up on the RX pin), Wi-Fi and Bluetooth (the driver and the
+  controller start). C5: the nRF24, CC1101, SX1262 and W5500 are read back each time, and Wi-Fi is started.
+  LoRa and Ethernet are listed on the C5 tab; Bluetooth no longer is, as it runs on the S3. A part the
+  profile has is always listed and reads DOWN when it does not answer (NFC, infrared and Ethernet used to
+  be hidden, or always UP). The C5 tab shows only a report that arrived since it was opened: a C5 that
+  stopped answering used to show its last report, all UP. See [sysinfo](docs/tools/sysinfo.md#diagnostics-screen).
+- Infrared: Send transmitted the signal upside down. The Arduino core's `rmtSetCarrier()` puts its
+  `carrier_level` argument straight into the driver's `polarity_active_low`, so passing `true` put the
+  38 kHz carrier on the spaces, with the LED steadily on during the marks - an inverted signal. Wrong
+  since the move to RMT; the carrier is now on the marks, at the intended 1/3 duty (33 was out of range
+  and fell back to 50 %).
+  `ir loop` prints the frame sent and every edge received, as the edge count alone could not show this.
+
 ## 0.1.2 - 2026-12-24
 
 - The S3's internal RAM: the tools' big tables (Wi-Fi networks, stations, probes, handshakes, the monitor's

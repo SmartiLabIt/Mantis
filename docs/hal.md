@@ -16,7 +16,7 @@ A board profile is a constant `BoardDef` in `src/hal/boards/<id>.h`:
 | `caps` | Capabilities of the board (below) |
 | `led` | Status LED pin and polarity |
 | `i2c` | SDA and SCL, for the real-time clock, the EEPROM and the sensors |
-| `buttons` | UP, DOWN, OK, BACK pins; `activeLow` when the button connects the pin to GND |
+| `buttons` | UP, DOWN, OK, BACK pins; `activeLow` when the button connects the pin to GND; RIGHT when it has a pin of its own (`kNoPin` when it shares OK's) |
 | `battery` | Analog pin of the battery voltage, the ratio of the resistor divider, and the cells in series |
 | `display` | Panel type and size, its SPI bus (controller and pins), CS, DC, RESET, backlight, clock |
 | `touch` | Touch controller on the display bus: CS and IRQ pins, clock |

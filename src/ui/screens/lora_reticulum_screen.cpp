@@ -119,13 +119,8 @@ public:
 
     bool buttons(uint8_t fired) override {
         if (!typing_) return false;
-        if (fired & hal::BtnUp) kb_.moveSelection(-1);
-        if (fired & hal::BtnDown) kb_.moveSelection(+1);
-        if (fired & hal::BtnOk) {
-            const Keyboard::Result r = kb_.activate();
-            if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
-        }
-        if (fired & hal::BtnBack) kb_.moveLeft();  // along the row; the X (Up from the top row) cancels
+        const Keyboard::Result r = kb_.buttons(fired);  // the X (Up from the top row) cancels
+        if (r == Keyboard::Result::Done || r == Keyboard::Result::Cancel) finishTyping(r);
         return true;
     }
 

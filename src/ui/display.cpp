@@ -110,8 +110,8 @@ void configure(Device& d, const hal::BoardDef& b) {
         // Do NOT gate touch reads on the IRQ pin: poll the controller over SPI instead. The IRQ pin
         // (GPIO16) can be left latched in the RTC power domain by a prior deep-sleep ext1 wake, which
         // makes an IRQ-gated read see "never touched" and kills the touch until a full power cycle -
-        // the pin's state survives a reset and even a reflash. Polling is immune to it. The pin stays
-        // free for an ext1 touch-wake on the final hardware (set up there, not read here).
+        // the pin's state survives a reset and even a reflash. Polling is immune to it. On the S3 Nano
+        // T_IRQ is not wired any more: GPIO 16 is the joystick's RIGHT.
         c.pin_int = -1;
         c.bus_shared = true;
         c.offset_rotation = 0;
@@ -222,6 +222,23 @@ bool touched(int16_t& x, int16_t& y) {
 }
 
 uint32_t touchCount() { return g_touches; }
+
+bool touchResponds(uint16_t* raw) {
+    if (raw) *raw = 0;
+    if (g_dev == nullptr || !hal::has(hal::CapTouch)) return false;
+    const auto& c = g_dev->touch.config();
+    // TEMP0 single-ended (control 0x84) twice - the first conversion settles the input - then 0x80
+    // to power the converter down again, as the touch read does.
+    uint8_t d[9] = {0x84, 0, 0, 0x84, 0, 0, 0x80, 0, 0};
+    lgfx::spi::beginTransaction(c.spi_host, c.freq, 0);
+    lgfx::gpio_lo(c.pin_cs);
+    lgfx::spi::readBytes(c.spi_host, d, sizeof(d));
+    lgfx::gpio_hi(c.pin_cs);
+    lgfx::spi::endTransaction(c.spi_host);
+    const uint16_t v = static_cast<uint16_t>(((d[4] << 8) | d[5]) >> 3);
+    if (raw) *raw = v;
+    return v > 64 && v < 4032;
+}
 
 void lastTouch(int16_t& x, int16_t& y) {
     x = g_touchX;

@@ -205,6 +205,14 @@ void Keyboard::moveLeft() {
     selCol_ = selCol_ > 0 ? selCol_ - 1 : n - 1;  // from the first key to the last
 }
 
+void Keyboard::moveRight() {
+    if (selRow_ < 0) return;
+    Key keys[12];
+    const int n = buildRow(selRow_, keys);
+    if (n == 0) return;
+    selCol_ = selCol_ + 1 < n ? selCol_ + 1 : 0;  // from the last key to the first
+}
+
 Keyboard::Result Keyboard::activate() {
     if (selRow_ < 0) return Result::Cancel;  // the X
     Key keys[12];
@@ -217,12 +225,18 @@ Keyboard::Result Keyboard::buttons(uint8_t fired) {
     if (fired & hal::BtnUp) moveSelection(-1);
     if (fired & hal::BtnDown) moveSelection(+1);
     if (fired & hal::BtnBack) moveLeft();
+    if (fired & hal::BtnRight) {  // it comes with BtnOk set (RIGHT opens like OK elsewhere): here it only moves
+        moveRight();
+        return Result::Changed;
+    }
     if (fired & hal::BtnOk) return activate();
     return Result::Changed;  // the cursor moved: draw again
 }
 
 void Keyboard::draw(Gfx& g, const Rect& a) {
     const bool showCursor = navByButtons();
+    // Not the screen's legend: here Left moves, it is not Back.
+    draw::setFooterHint(MANTIS_KEY_UP MANTIS_KEY_DOWN MANTIS_KEY_LEFT MANTIS_KEY_RIGHT " move   OK type");
 
     // Prompt and cancel.
     g.setFont(theme::kFontSmall);

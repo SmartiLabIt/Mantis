@@ -38,6 +38,10 @@ constexpr uint32_t kFreshMs = 30000;
 void start();
 void stop();
 bool running();
+// Whether the Bluetooth controller (the radio part) starts, for the Diagnostics screen: true at once
+// while a Bluetooth tool has the stack up; otherwise the controller is started and stopped again, which
+// gives its memory back (the whole stack would keep about 110 KB of internal RAM until a restart).
+bool controllerStarts();
 // Called by the tool at every turn of the main loop.
 void poll();
 

@@ -422,6 +422,16 @@ bool begin() {
 
 bool available() { return g_pinsOk; }
 bool detected() { return g_present; }
+bool holding() { return g_busUp; }
+
+bool probe() {
+    if (!g_pinsOk) return false;
+    if (g_busUp) return g_present;  // a tool has the radio: its own start probed it
+    busAcquire();
+    g_present = present();
+    busRelease();
+    return g_present;
+}
 
 int busyPin() { return g_busy; }
 int dio1Pin() { return g_dio1; }

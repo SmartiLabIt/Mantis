@@ -25,7 +25,11 @@
 #include "core/files.h"
 #include "core/log.h"
 #include "core/tool.h"
+#include "core/wifi_radio.h"
+#include "drivers/cc1101_radio.h"
+#include "drivers/nrf24_radio.h"
 #include "drivers/sdcard.h"
+#include "drivers/sx1262_radio.h"
 #include "hal/hal.h"
 #include "mantis_link.h"
 #include "mantis_version.h"
@@ -750,6 +754,50 @@ void streamServices() {
     sendFrame(link::EthSvcEnd);
 }
 
+// The slave's module self-check, for the Diagnostics screen's C5 tab. Each module is asked again: the
+// Wi-Fi driver is started, and the radios on the shared SPI bus (nRF24, CC1101, SX1262, W5500) are read
+// back - but only while nothing holds that bus; while a tool or the wired link has it, the last answers
+// stand (a radio in use answered when its tool took it). The screen asks every 2 s; the checks run at
+// most every kDiagProbeMs, since they restart the Wi-Fi driver and take the W5500 out of reset.
+// (Bluetooth is not listed: on Mantis it runs on the S3, and starting it here would take most of the
+// C5's free memory.)
+constexpr uint32_t kDiagProbeMs = 8000;
+
+void sendDiag() {
+    static uint32_t probedAt = 0;
+    static bool probed = false;
+    static bool wifiOk = false;
+    static bool ethOk = false;
+    const uint32_t now = millis();
+    if (!probed || now - probedAt >= kDiagProbeMs) {
+        probed = true;
+        probedAt = now;
+        wifiOk = wifiradio::selfTest();
+        const bool busFree = !ethernet::started() && !nrf24radio::holding() && !cc1101radio::holding() &&
+                             !sx1262radio::holding();
+        if (busFree) {
+            nrf24radio::probe();
+            cc1101radio::probe();
+            sx1262radio::probe();
+        }
+        if (ethernet::started()) ethOk = true;                    // the driver is talking to it
+        else if (busFree) ethOk = ethernet::chipResponds();       // otherwise the last answer stands
+    }
+    link::DiagReport dr{};
+    auto add = [&dr](const char* name, bool up) {
+        if (dr.count >= sizeof(dr.items) / sizeof(dr.items[0])) return;
+        strncpy(dr.items[dr.count].name, name, sizeof(dr.items[0].name) - 1);
+        dr.items[dr.count].up = up ? 1 : 0;
+        ++dr.count;
+    };
+    add("Wi-Fi", wifiOk);
+    if (nrf24radio::available()) add("nRF24", nrf24radio::detected());
+    if (cc1101radio::available()) add("Sub-GHz", cc1101radio::detected());
+    if (sx1262radio::available()) add("LoRa", sx1262radio::detected());
+    if (hal::has(hal::CapEthernet)) add("Ethernet", ethOk);
+    sendFrame(link::DiagInfo, reinterpret_cast<const uint8_t*>(&dr), sizeof(dr));
+}
+
 // The slave answers a command. Scans start here (non-blocking) and are streamed by checkScan(); a new
 // scan cancels any one already running, so rapid navigation never queues up on the C5.
 void handleCmd(uint8_t cmd) {
@@ -772,19 +820,7 @@ void handleCmd(uint8_t cmd) {
                                        (hal::has(hal::CapWifi5) ? 2 : 0) | (hal::has(hal::CapBle) ? 4 : 0));
         sendFrame(link::Resp, reinterpret_cast<const uint8_t*>(&pi), sizeof(pi));
     } else if (cmd == kCmdGetDiag) {  // a module self-check of this (slave) board, for the Diagnostics screen
-        link::DiagReport dr{};
-        auto add = [&dr](const char* name, bool up) {
-            if (dr.count >= sizeof(dr.items) / sizeof(dr.items[0])) return;
-            strncpy(dr.items[dr.count].name, name, sizeof(dr.items[0].name) - 1);
-            dr.items[dr.count].up = up ? 1 : 0;
-            ++dr.count;
-        };
-        add("Wi-Fi", hal::has(hal::CapWifi24));
-        add("BLE", hal::has(hal::CapBle));
-        if (nrf24::begun()) add("nRF24", nrf24::present());
-        if (subghztool::begun()) add("Sub-GHz", subghztool::present());
-        if (ethernet::started()) add("Ethernet", true);
-        sendFrame(link::DiagInfo, reinterpret_cast<const uint8_t*>(&dr), sizeof(dr));
+        sendDiag();
     } else if (cmd == kCmdWifiList) {
         stopScan();
         wifiscan::start();

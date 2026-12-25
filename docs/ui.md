@@ -153,7 +153,8 @@ The code of the interface is built only for the environments that define
 |---------|--------------|
 | `screenshot` | Sends the screen to the PC as text; `tools/screenshot.py` turns it into a PNG |
 | `tap <x> <y>` | Simulates a tap at x, y (0,0 = top left): to test the interface from the PC |
-| `btn <up\|down\|ok\|back>` | Simulates a navigation-joystick press, to test button navigation before the keys are wired |
+| `btn <up\|down\|ok\|back\|right>` | Simulates a navigation-joystick press, to test button navigation before the keys are wired |
+| `joy` | Shows for 15 s which joystick keys read pressed, with their pins: to check the wiring |
 | `splash` | Shows the splash screen again for 5 seconds |
 | `bright [0-100]` | Shows or sets the backlight, in %; kept across restarts |
 | `touchcal` | Calibrates the touch screen |
@@ -167,8 +168,10 @@ lightly loses contact for a moment, and each of those moments would otherwise be
 
 ## Navigation keys (joystick)
 
-A board can wire a navigation joystick (Up, Down, OK, Back) in its board profile; `CapButtons` then
-turns on. In the menu, Up/Down move the highlight, OK opens, Back steps out. In a screen the keys go
+A board can wire a navigation joystick (Up, Down, OK, Back, and Right on a pin of its own if it has
+one) in its board profile; `CapButtons` then turns on. In the menu, Up/Down move the highlight, OK
+opens, Back steps out. Right does what OK does everywhere, except in the on-screen keyboard, where it
+moves right. In a screen the keys go
 to the screen first, through `Screen::buttons(fired)`: a screen that implements it is driven without
 touch (the on-screen keyboard, the NFC write flow and the Sub-GHz capture screen do), and only if the screen does not use the
 press does Back fall through to leaving the screen. Otherwise Up/Down move a focus ring over the
@@ -179,9 +182,19 @@ way back is reachable from the joystick on every page. A screen shows a selectio
 frame) only while `ui::navByButtons()` is true - the board has the keys, or `btn` is simulating them
 - so a touch-only board stays visually touch-only. The keys are debounced and auto-repeat on Up/Down.
 
+The footer of every page says what the keys do there, one arrow per key:
+
+| Where | Footer |
+|-------|--------|
+| Menu, top level | `↑↓ move   → or OK open` |
+| Menu, inside a section | `↑↓ move   ← back   → or OK open` |
+| A page with buttons | `↑↓ move   ← back   → or OK use` |
+| A page without buttons | `← back to the menu` (`← back` in a sub-view) |
+| On-screen keyboard | `↑↓←→ move   OK type` |
+
 On the reference build a 5-way joystick is wired to the S3: UP on GPIO 38, DOWN on 39, LEFT on 46,
-OK and RIGHT together on GPIO 0. These are the real directions: the names printed on the module are
-different, because it sits rotated in the case. LEFT is Back. See the
+the centre click (OK) on GPIO 0 and RIGHT on GPIO 16. These are the real directions: the names printed
+on the module are different, because it sits rotated in the case. LEFT is Back. See the
 [wiring map](hardware/wiring.md#5-way-joystick).
 
 ## On-screen keyboard
@@ -196,8 +209,10 @@ screen allows: edge to edge, no side margins, 52-pixel rows. The shift arrow and
 ones; the bottom row has `123`, `_`, space, `-` and `OK`; a red `X` at the top cancels; a password shows
 as stars.
 Each key's touch area reaches into the gaps around it, so there is no dead space between keys. With the
-joystick, Up and Down move to the key above or below, Left moves along the row (from the first key to
-the last) and OK types; the `X` is above the top row. It is used by the Updates screen (a Wi-Fi
+joystick, Up and Down move to the key above or below, Left and Right move along the row (round from one
+end to the other) and OK types; the `X` is above the top row, and OK on it cancels. The footer reads
+"↑↓←→ move   OK type". Every screen with the keyboard passes its keys to `Keyboard::buttons()`, so they
+all behave the same. It is used by the Updates screen (a Wi-Fi
 password), by the NFC **Write → NDEF URL / text**, by the **Save**
 on the IR and Sub-GHz screens (naming a signal), by the Mousejack keystroke-injection text, by the LoRa
 Sniffer's **Rec** (naming a capture), by the GPS exclusion zones (naming a zone) and by LoRa Messaging

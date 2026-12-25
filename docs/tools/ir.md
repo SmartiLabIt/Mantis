@@ -70,7 +70,7 @@ Diagnostics (for the bench):
 |---------|--------------|
 | `ir dump` | Print the raw mark/space list of the current capture |
 | `ir sendf <hz>` | Replay at a chosen carrier (20000–60000 Hz), to find a device that is not 38 kHz |
-| `ir loop` | Carrier self-test: replay while the on-board receiver watches - edges seen, with the emitter aimed at the receiver, mean the 38 kHz carrier is really present |
+| `ir loop` | Carrier self-test: replay while the on-board receiver watches - edges seen, with the emitter aimed at the receiver, mean the 38 kHz carrier is really present. It prints the frame sent and every edge received, in microseconds. In the case the receiver only sees the emitter by reflection, often too weakly to read the timing: aim the emitter at a white surface a few centimetres away |
 | `ir hi` / `ir lo` | Hold the emitter steadily on / off (a phone camera shows 940 nm as a faint glow, to check the LED) |
 
 ## How it works
@@ -78,9 +78,14 @@ Diagnostics (for the bench):
 Learn records the receiver's edges as a raw microsecond mark/space list (it drops the idle lead-in and
 stops on a 15 ms gap), so a signal is stored without knowing its protocol. Send drives the carrier with
 the ESP32's **RMT** peripheral, not LEDC: RMT is the dedicated IR transmitter and emits the whole list
-with a hardware-generated 38 kHz carrier, so a mid-frame task switch cannot distort the timing, and it
-does not contend for the LEDC blocks the display backlight uses. A saved file is a small text format -
-the carrier frequency and the raw list - read back and replayed by **Load**.
+with a hardware-generated 38 kHz carrier (1/3 duty) on the marks, so a mid-frame task switch cannot
+distort the timing, and it does not contend for the LEDC blocks the display backlight uses. A saved file
+is a small text format - the carrier frequency and the raw list - read back and replayed by **Load**.
+
+The receiver is a demodulating one: it takes the carrier off and gives only the marks and spaces, so the
+carrier frequency of a remote cannot be measured from it, and Learn stores 38000. Measuring it would take
+a non-demodulating sensor (an IR photodiode or phototransistor) on a GPIO of its own. Receivers tuned to a
+nearby carrier (36 or 40 kHz) still take 38 kHz, with less range; `ir sendf` replays at another one.
 
 ## Notes
 

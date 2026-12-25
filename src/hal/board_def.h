@@ -71,6 +71,7 @@ struct ButtonPins {
     int8_t ok;
     int8_t back;
     bool activeLow;  // true: the button connects the pin to GND (internal pull-up)
+    int8_t right;    // RIGHT on a pin of its own; kNoPin when RIGHT is wired to OK's pin
 };
 
 struct BatteryPins {

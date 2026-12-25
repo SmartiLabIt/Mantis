@@ -199,8 +199,10 @@ public:
     // sub-view (via back(), which on the base view lets the UI leave the screen). Mirrors the touch.
     bool buttons(uint8_t fired) override {
         if (dumping_ || cloning_ || writing_ || writingDump_ || formatting_ || pwdWriting_) return true;
-        if (typing_ && (fired & hal::BtnBack)) {  // the keyboard: Back moves along the row
-            kb_.moveLeft();
+        if (typing_) {  // the keyboard drives itself with the joystick (Left moves along the row)
+            const Keyboard::Result r = kb_.buttons(fired);
+            if (r == Keyboard::Result::Done) finishTyping();
+            else if (r == Keyboard::Result::Cancel) back();  // the X: where a tap on it goes (hex view...)
             return true;
         }
         if (fired & hal::BtnBack) return back();  // sub-view back, or false to leave the screen
@@ -220,16 +222,6 @@ public:
             if (fired & hal::BtnOk) {
                 if (fmtSel_ == 0) { confirmFmt_ = false; if (worker::start(&formatJob)) formatting_ = true; }
                 else { confirmFmt_ = false; writeMenu_ = true; }
-            }
-            return true;
-        }
-        if (typing_) {
-            if (fired & hal::BtnUp) kb_.moveSelection(-1);
-            if (fired & hal::BtnDown) kb_.moveSelection(+1);
-            if (fired & hal::BtnOk) {
-                const Keyboard::Result r = kb_.activate();
-                if (r == Keyboard::Result::Done) finishTyping();
-                else if (r == Keyboard::Result::Cancel) { typing_ = false; writeMenu_ = true; }
             }
             return true;
         }
