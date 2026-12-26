@@ -609,18 +609,18 @@ After assembly: first with the multimeter and no boards fitted, then from the co
 
 ## In the case
 
-Physical layout of the final Mantide, 91.6 × 167 × 38 mm; details and measurements in the
+Physical layout of the final Mantide, 91.6 × 170.5 × 44 mm; details and measurements in the
 [case page](case.md).
 
 | Half | What it carries |
 |------|-----------------|
 | **Shell** | display with the microSD on the right side, joystick, GPS, IR LED and IR receiver, nRF24, CC1101, antenna sockets |
-| **Plate**, screwed to the shell behind the display | ESP32-C5, LoRa |
-| **Lid** | battery shield, ON/OFF button, ESP32-S3 Nano, PN532, RTC, W5500 |
+| **Plate**, screwed to the shell behind the display | ESP32-C5, LoRa, ON/OFF button |
+| **Lid** | battery shield, ESP32-S3 Nano, PN532, RTC, W5500 |
 
 - These wires cross between the shell and the lid: from the S3, the display, the touch, the microSD, the
-  GPS, the joystick, the infrared and the link to the C5; from the C5, the W5500; and the 5 V and the
-  ground. Leave enough slack to lay the lid aside.
+  GPS, the joystick, the infrared and the link to the C5; from the C5, the W5500; the two wires of the
+  ON/OFF button; and the 5 V and the ground. Leave enough slack to lay the lid aside.
 - The PN532, the RTC and the battery sense stay on the lid with the S3.
 - The case has no seat for junction boards: solder the shared wires from one module to the next, as in
   [Shared pins](#shared-pins), and insulate the joints.

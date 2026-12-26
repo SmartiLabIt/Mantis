@@ -81,20 +81,20 @@ are made for them. The same module is sold under many names, so check the chip, 
 
 | Qty | Screw (self-tapping) | Where |
 |----:|----------------------|-------|
-| 12 | M2.5 × 5 | display 4, joystick 4, carrier plate 4 |
-| 11 | M2.5 × 6 | GPS 4, battery shield 4, W5500 2, Sub-GHz bracket 1 |
+| 12 | M2.5 × 5 | display 4, joystick 4, chassis 4 |
+| 14 | M2.5 × 6 | GPS 4, battery shield 4, W5500 2, Sub-GHz bracket 1, nRF24 clips 2, S3 clamp 1 |
 | 2 | M2.5 × 4 | PN532 |
 | 2 | M2.5 × 8 | handle |
-| 4 | M2.5 × 10, countersunk | lid, shoulders and above the waist |
+| 4 | M2.5 × 10, countersunk | cover, shoulders and above the waist |
 | 4 | M2 × 4, head no wider than 3.6 mm | ESP32-C5 |
 | 3 | M2 × 6 | DS3231 |
-| 2 | M2 × 8 | lid, bottom |
+| 2 | M2 × 8 | cover, bottom |
 
-Forty screws in all. Some lengths are upper limits: read [Screws](hardware/case.md#screws) before
+Forty-three screws in all. Some lengths are upper limits: read [Screws](hardware/case.md#screws) before
 replacing one with a longer one.
 
-Also: glue for plastic, and filament in two colours. In PLA count at most 110 g for the body, 30 g for
-the flanks and the inlays and 3 g for the eyes, plus what your printer purges at the colour changes.
+Also: glue for plastic, and filament in two colours. In PLA count at most 120 g for the body, 32 g for
+the side panels and the inlays and 3 g for the eyes, plus what your printer purges at the colour changes.
 
 ### Tools
 
@@ -102,8 +102,8 @@ Soldering iron, multimeter, small screwdrivers, a 3D printer with a bed of at le
 
 ## 2. Print the case
 
-Eleven parts, all flat on the bed and without supports. Print the plate and the handle first: they are
-small, and they tell you whether the screw holes suit your printer. Parts, orientation and settings:
+All the parts are in one file, `Mantis.3mf`, already oriented and without supports. Print the chassis
+first: it is small, and it tells you whether the screw holes suit your printer. Settings and colours:
 [Case 3D](hardware/case.md#printing). The 3D files are for personal, non-commercial use:
 [license](hardware/case.md#license).
 
@@ -154,10 +154,10 @@ commands are typed in the [serial console](cli.md) of the board named in the tab
 
 ## 5. Assemble
 
-Follow the order of [Assembly](hardware/case.md#assembly): shell, front, plate, radios, lid, closing.
-Glue the two flanks **before** screwing the plate. Leave enough wire between the shell and the lid to
-lay the lid aside: the S3, the W5500, the NFC, the clock and the battery are on the lid, the rest is on
-the shell.
+Follow the order of [Assembly](hardware/case.md#assembly): shell, front, chassis, radios, cover, closing.
+Glue the two side panels **before** screwing the chassis. Leave enough wire between the shell and the
+cover to lay the cover aside: the S3, the W5500, the NFC, the clock and the battery are on the cover, the
+rest is on the shell.
 
 ## 6. Final check
 
