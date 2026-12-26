@@ -27,11 +27,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/case-outside.png" width="760" alt="Mantis in its 3D-printed case: front, back, left side and right side">
+  <img src="docs/images/case-outside.png" width="760" alt="Mantis in its 3D-printed case">
 </p>
 
 <p align="center">
-  <sub><i>Mantis in its 3D-printed case: front, back and the two sides.</i></sub>
+  <sub><i>Mantis in its 3D-printed case.</i></sub>
 </p>
 
 <p align="center">

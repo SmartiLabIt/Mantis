@@ -19,10 +19,10 @@ module plugged into a breadboard, or wires going through several breadboard rows
 on one pin: the screen then stays white while the touch and the SD card work. This happened on the
 first prototype, and wiring the module directly fixed it.
 
-In the final build `T_CLK`, `T_DIN` and `T_DO` are bridged to `SCK`, `SDI` and `SDO` on the header. The display is on the
-shell and the S3 on the lid: keep the wires short, with a ground between the fast ones; if the picture
-shows lines or wrong colours, `lcd clock 27`. `VCC` comes from the 5V-S3 line. See the
-[wiring map](wiring.md#display-28-ili9341--touch-xpt2046) and [In the case](wiring.md#in-the-case).
+In the final build `T_CLK`, `T_DIN` and `T_DO` are bridged to `SCK`, `SDI` and `SDO` on the header. Keep the
+wires short, with a ground between the fast ones; if the picture shows lines or wrong colours,
+`lcd clock 27`. `VCC` comes from the 5V-S3 line. See the
+[wiring map](wiring.md#display-28-ili9341--touch-xpt2046).
 
 ### 14-pin header (display and touch)
 

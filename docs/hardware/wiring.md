@@ -4,12 +4,11 @@ The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a 
 ESP32-C5-WIFI6-KIT** (slave), powered by a shield with two 18650 cells. First the full diagram; then,
 for each module, every pin with its wire colour and the board pin it goes to.
 
-Final diagram, version 2026-12-22. The complete shopping list and the order of the work are in
-[Build your own](../build-your-own.md).
+The complete shopping list and the order of the work are in [Build your own](../build-your-own.md).
 
 [Full diagram](#full-diagram) · [Power](#power) · [Modules on the S3](#modules-on-the-s3) ·
 [Link](#link-between-the-boards) · [Radios on the C5](#radios-on-the-c5) ·
-[Headers](#board-headers) · [Parts](#parts-to-add) · [Checks](#checks) · [In the case](#in-the-case)
+[Headers](#board-headers) · [Parts](#parts-to-add) · [Checks](#checks)
 
 ## Full diagram
 
@@ -85,7 +84,7 @@ K1 key of the shield ══ 2 wires ══ ON/OFF button, momentary, 8 × 8 mm
 
 ### ON/OFF button
 
-The button on the side of the case is a **momentary** 8 × 8 mm push button, wired with two thin wires
+The ON/OFF button is a **momentary** 8 × 8 mm push button, wired with two thin wires
 **in parallel with K1**, the key already on the shield: pressing one is the same as pressing the other.
 It does not carry the current of the boards.
 
@@ -148,8 +147,8 @@ Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
 
 - Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are three bridges on the
   14-pin header of the display.
-- In the case the display is on the shell and the S3 on the lid: keep these wires as short as the lid
-  allows, with a ground between the fast ones (40 MHz; if the picture glitches, `lcd clock 27`).
+- Keep these wires short, with a ground between the fast ones (40 MHz; if the picture glitches,
+  `lcd clock 27`).
 
 Check: `lcd`. Display details: [display-2.8-spi](display-2.8-spi.md).
 
@@ -164,8 +163,6 @@ Power: from the display module (VCC 5V).
 | SD_MISO | `microSD` | **GPIO 5** · top 16 | |
 | SD_MOSI | `microSD` | **GPIO 6** · top 15 | |
 | SD_CS | `microSD` | **GPIO 17** · bottom 14 | |
-
-- In the case the microSD is on the right side.
 
 Check: `sd probe`.
 
@@ -245,10 +242,9 @@ No power: COM to **GND**.
 | SET | — | free | |
 | RST | — | free | |
 
-- Solder by the **printed names**, not by the directions: the header points to the right seen from the
-  front of the case, so the printed names do not match the real directions.
-- Seen from the back with the case open, the header is on the left and the pins are, from the top:
-  RST, SET, MID, RHT, LET, DWN, UP, COM.
+- Solder by the **printed names**, not by the directions: the module is mounted rotated, so the
+  printed names do not match the real directions.
+- Pins on the header, in order: RST, SET, MID, RHT, LET, DWN, UP, COM.
 - Six pins are used, five wires reach the S3, one per direction and one for the click.
 - Before soldering, check with a tester: push the stick towards the header, COM and UP must close;
   UP and MID must not conduct between them.
@@ -606,25 +602,6 @@ After assembly: first with the multimeter and no boards fitted, then from the co
 
 - S3: `battery` · `i2c` (must find 0x68 and 0x24) · `lcd` · `sd probe` · `gps`
 - C5: `nrf24 probe` · `subghz pins` · `subghz bus`
-
-## In the case
-
-Physical layout of the final Mantide, 91.6 × 170.5 × 44 mm; details and measurements in the
-[case page](case.md).
-
-| Half | What it carries |
-|------|-----------------|
-| **Shell** | display with the microSD on the right side, joystick, GPS, IR LED and IR receiver, nRF24, CC1101, antenna sockets |
-| **Plate**, screwed to the shell behind the display | ESP32-C5, LoRa, ON/OFF button |
-| **Lid** | battery shield, ESP32-S3 Nano, PN532, RTC, W5500 |
-
-- These wires cross between the shell and the lid: from the S3, the display, the touch, the microSD, the
-  GPS, the joystick, the infrared and the link to the C5; from the C5, the W5500; the two wires of the
-  ON/OFF button; and the 5 V and the ground. Leave enough slack to lay the lid aside.
-- The PN532, the RTC and the battery sense stay on the lid with the S3.
-- The case has no seat for junction boards: solder the shared wires from one module to the next, as in
-  [Shared pins](#shared-pins), and insulate the joints.
-- The display sits with the SD slot on the right side: `setRotation(0)`, as in the firmware.
 
 Pins from the firmware board profiles ([`esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h),
 [`esp32c5.h`](../../src/hal/boards/esp32c5.h)) and the official Waveshare schematic of the C5.

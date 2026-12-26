@@ -11,7 +11,7 @@ file, **`Mantis.3mf`**. The wiring is in the [wiring map](wiring.md), the comple
 |---|---|
 | Size | 91.6 × 170.5 × 44 mm without antennas; 177 mm tall with the handle |
 | Printer | bed of at least 180 × 180 mm (reference print: Bambu Lab A1 mini) |
-| Material | PLA in two colours, one for the body and one for the accents |
+| Material | PLA in two colours: at most 120 g for the body, 32 g for the accents and 3 g for the eyes, plus the purge at the colour changes; glue for plastic |
 
 [Printing](#printing) · [Screws](#screws) · [Assembly](#assembly) · [License](#license)
 

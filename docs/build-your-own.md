@@ -3,7 +3,7 @@
 Everything you need to build a Mantis, in the order you need it: the parts, the prints, the firmware,
 the wiring, the assembly and the final check. Each step links to the page with the details.
 
-<img src="images/case-outside.png" alt="Mantis in its Mantide case: front, back, left side and right side" width="760">
+<img src="images/case-outside.png" alt="Mantis in its 3D-printed case" width="760">
 
 [Parts](#1-get-the-parts) · [Print](#2-print-the-case) · [Firmware](#3-flash-the-two-boards) ·
 [Wiring](#4-wire-and-test-one-module-at-a-time) · [Assembly](#5-assemble) · [Final check](#6-final-check)
@@ -79,33 +79,16 @@ are made for them. The same module is sold under many names, so check the chip, 
 
 ### Case
 
-| Qty | Screw (self-tapping) | Where |
-|----:|----------------------|-------|
-| 12 | M2.5 × 5 | display 4, joystick 4, chassis 4 |
-| 14 | M2.5 × 6 | GPS 4, battery shield 4, W5500 2, Sub-GHz bracket 1, nRF24 clips 2, S3 clamp 1 |
-| 2 | M2.5 × 4 | PN532 |
-| 2 | M2.5 × 8 | handle |
-| 4 | M2.5 × 10, countersunk | cover, shoulders and above the waist |
-| 4 | M2 × 4, head no wider than 3.6 mm | ESP32-C5 |
-| 3 | M2 × 6 | DS3231 |
-| 2 | M2 × 8 | cover, bottom |
-
-Forty-three screws in all. Some lengths are upper limits: read [Screws](hardware/case.md#screws) before
-replacing one with a longer one.
-
-Also: glue for plastic, and filament in two colours. In PLA count at most 120 g for the body, 32 g for
-the side panels and the inlays and 3 g for the eyes, plus what your printer purges at the colour changes.
+Screws, filament and glue: see [Case 3D](hardware/case.md).
 
 ### Tools
 
-Soldering iron, multimeter, small screwdrivers, a 3D printer with a bed of at least 180 × 180 mm.
+Soldering iron, multimeter, small screwdrivers, a 3D printer.
 
 ## 2. Print the case
 
-All the parts are in one file, `Mantis.3mf`, already oriented and without supports. Print the chassis
-first: it is small, and it tells you whether the screw holes suit your printer. Settings and colours:
-[Case 3D](hardware/case.md#printing). The 3D files are for personal, non-commercial use:
-[license](hardware/case.md#license).
+File, settings and colours are in [Case 3D](hardware/case.md#printing). The 3D files are for personal,
+non-commercial use: [license](hardware/case.md#license).
 
 ## 3. Flash the two boards
 
@@ -154,10 +137,7 @@ commands are typed in the [serial console](cli.md) of the board named in the tab
 
 ## 5. Assemble
 
-Follow the order of [Assembly](hardware/case.md#assembly): shell, front, chassis, radios, cover, closing.
-Glue the two side panels **before** screwing the chassis. Leave enough wire between the shell and the
-cover to lay the cover aside: the S3, the W5500, the NFC, the clock and the battery are on the cover, the
-rest is on the shell.
+Follow [Assembly](hardware/case.md#assembly) in the case page.
 
 ## 6. Final check
 

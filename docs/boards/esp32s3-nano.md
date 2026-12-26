@@ -53,7 +53,7 @@ on the back `47`. The position of every pin on the two header rows, and its use,
 | 19, 20 | USB of the chip, the console. **Reserved**, not on the headers |
 | 26 to 32 | Flash. **Reserved**, not on the headers |
 | 33 to 37 | Octal PSRAM. **Reserved** |
-| 38, 39, 46 | 5-way joystick UP, DOWN, LEFT: module pins LET, RHT, DWN, because the module sits rotated in the case (check the GPIO 46 pad on the back). OK (module pin MID) is on GPIO 0, RIGHT (module pin UP) on GPIO 16 |
+| 38, 39, 46 | 5-way joystick UP, DOWN, LEFT: module pins LET, RHT, DWN, because the module is mounted rotated (check the GPIO 46 pad on the back). OK (module pin MID) is on GPIO 0, RIGHT (module pin UP) on GPIO 16 |
 | 40 | PN532 **NFC IRQ**: the reader pulls it low when a result is ready (its data is on the I2C bus below) |
 | 41, 42 | I2C SDA, SCL: DS3231 real-time clock ([wiring](../hardware/rtc-ds3231.md)) and its EEPROM, and the **PN532 NFC** reader (0x24). See [nfc](../tools/nfc.md) |
 

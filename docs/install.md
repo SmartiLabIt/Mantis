@@ -20,17 +20,16 @@ device has no internet, or when an update says "Install it from the PC".
 
 ## Where to plug the cable
 
-| Board | Bare board | In the case |
-|-------|------------|-------------|
-| ESP32-C5 | the right USB-C, marked **UART** (a CH343 chip) | right side of the case, marked `C5` (the same port) |
-| ESP32-S3 | its only USB-C, in the middle | left side of the case, marked `S3` |
+| Board | Port |
+|-------|------|
+| ESP32-C5 | the right USB-C, marked **UART** (a CH343 chip) |
+| ESP32-S3 | its only USB-C, in the middle |
 
 The C5 has two USB-C. Looking at them from the front: the **right** one, marked **UART**, goes through a
-CH343 chip and carries the serial console as well. It is the one for installing and for development,
-and the one the case reaches, so the console is there with the device closed. The **left** one, marked
-**USB** (the chip's own), installs too and needs no driver, but it hangs on Windows during long sessions;
-the case keeps it closed. The USB-C lower on the left side of the case (`USB 5V`) only charges the
-battery: no board answers there.
+CH343 chip and carries the serial console as well. It is the one for installing and for development.
+The **left** one, marked **USB** (the chip's own), installs too and needs no driver, but it hangs on
+Windows during long sessions. The USB-C of the battery shield only charges the battery: no board
+answers there.
 
 - **First build**: install each board before wiring it, alone on its cable (see
   [Build your own](build-your-own.md#3-flash-the-two-boards)).

@@ -146,9 +146,8 @@ serial chip (`ARDUINO_USB_CDC_ON_BOOT=0`). On a board without such a chip, set
 
 Looking at the two USB-C from the front: the **right** one, "UART", carries the console and is the one
 for development and for installing (the [Web Flasher](../install.md), esptool): the chip's own USB hangs
-on Windows during long sessions, the CH343 does not. It is the one the case reaches, so the console is
-there with the device closed. The **left** one, "USB", is the chip's own USB Serial/JTAG: it stays on and
-installs the firmware too, without the console; the case keeps it closed.
+on Windows during long sessions, the CH343 does not. The **left** one, "USB", is the chip's own USB
+Serial/JTAG: it stays on and installs the firmware too, without the console.
 
 ## Check
 

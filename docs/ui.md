@@ -194,7 +194,7 @@ The footer of every page says what the keys do there, one arrow per key:
 
 On the reference build a 5-way joystick is wired to the S3: UP on GPIO 38, DOWN on 39, LEFT on 46,
 the centre click (OK) on GPIO 0 and RIGHT on GPIO 16. These are the real directions: the names printed
-on the module are different, because it sits rotated in the case. LEFT is Back. See the
+on the module are different, because it is mounted rotated. LEFT is Back. See the
 [wiring map](hardware/wiring.md#5-way-joystick).
 
 ## On-screen keyboard

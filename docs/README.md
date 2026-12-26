@@ -42,7 +42,7 @@ The external parts Mantis supports or will support, how to wire them and what th
 | Build | Guide |
 |-------|-------|
 | Complete wiring of both boards: full diagram, power path, every module pin by pin, header maps | [hardware/wiring.md](hardware/wiring.md) |
-| Case 3D: the 3D-printed enclosure, print settings, screws, assembly | [hardware/case.md](hardware/case.md) |
+| Case 3D: the 3D-printed enclosure, how to print and assemble it | [hardware/case.md](hardware/case.md) |
 
 ## Tools
 
