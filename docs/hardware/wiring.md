@@ -434,14 +434,13 @@ Power: 3V3 to **3V3-C5**.
 | Pin | Wire | Goes to | Notes |
 |-----|------|---------|-------|
 | ANT | — | IPEX → pigtail → SMA 868 | antenna |
-| GND (left side) | `GND` | backbone GND | |
+| GND (left side) | `GND` | backbone GND | the three GND pads on the right side stay free |
 | CS | `radio ctrl` | **C5 IO27** · P2-7 | R3 stays on the board |
 | CLK | `C5 SPI` | backbone SCK | |
 | MOSI | `C5 SPI` | backbone MOSI | |
 | MISO | `C5 SPI` | backbone MISO | |
 | RESET | `link` | C5 EN · P1-2 | restarts with the C5 |
 | BUSY | `radio ctrl` | **C5 IO2** · P1-3 | |
-| GND (right side, 1st) | `GND` | backbone GND | the other two GND pins stay free |
 | RXEN | `radio ctrl` | **C5 IO28** · P2-11 | IO28 = BOOT |
 | TXEN | — | **solder bridge to DIO2** | the pad next to it; no wire to the C5 |
 | DIO2 | — | **solder bridge to TXEN** | |
