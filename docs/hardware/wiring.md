@@ -138,7 +138,7 @@ Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
 | SDI (MOSI) | `SPI disp` | **GPIO 11** · top 9 | joined with T_DIN |
 | SCK | `SPI disp` | **GPIO 12** · top 8 | joined with T_CLK |
 | LED | `disp ctrl` | **GPIO 48** · bottom 6 | backlight |
-| SDO (MISO) | `SPI disp` | **GPIO 13** · top 7 | optional · joined with T_DO |
+| SDO (MISO) | `SPI disp` | **GPIO 13** · top 7 | joined with T_DO · needed: the touch answers on this wire |
 | T_CLK | `SPI disp` | **GPIO 12** · top 8 | |
 | T_CS | `disp ctrl` | **GPIO 15** · bottom 16 | |
 | T_DIN | `SPI disp` | **GPIO 11** · top 9 | |
@@ -146,7 +146,7 @@ Power: VCC to **5V-S3** (3V3 regulator on the module), GND to **GND**.
 | T_IRQ | — | not wired | the touch is read over SPI; GPIO 16 is the joystick's RIGHT |
 
 - Display and touch share SCK 12, MOSI 11 and MISO 13: the joints are three bridges on the
-  14-pin header of the display.
+  14-pin header of the display, and one wire from each pair goes to the S3. All three wires are needed.
 - Keep these wires short, with a ground between the fast ones (40 MHz; if the picture glitches,
   `lcd clock 27`).
 

@@ -19,7 +19,8 @@ module plugged into a breadboard, or wires going through several breadboard rows
 on one pin: the screen then stays white while the touch and the SD card work. This happened on the
 first prototype, and wiring the module directly fixed it.
 
-In the final build `T_CLK`, `T_DIN` and `T_DO` are bridged to `SCK`, `SDI` and `SDO` on the header. Keep the
+In the final build `T_CLK`, `T_DIN` and `T_DO` are bridged to `SCK`, `SDI` and `SDO` on the header, and one
+wire from each pair goes to the S3. All three wires are needed: the touch answers on the GPIO 13 one. Keep the
 wires short, with a ground between the fast ones; if the picture shows lines or wrong colours,
 `lcd clock 27`. `VCC` comes from the 5V-S3 line. See the
 [wiring map](wiring.md#display-28-ili9341--touch-xpt2046).
@@ -36,11 +37,11 @@ wires short, with a ground between the fast ones; if the picture shows lines or 
 | `SDI(MOSI)` | GPIO 11 | Shared with `T_DIN` |
 | `SCK` | GPIO 12 | Shared with `T_CLK` |
 | `LED` | GPIO 48 | Backlight; brightness set by PWM |
-| `SDO(MISO)` | GPIO 13 | Optional, recommended: same pin as `T_DO`. Lets the console read the panel (`lcd id`, `lcd probe`) |
+| `SDO(MISO)` | GPIO 13 | Same wire as `T_DO`. Lets the console read the panel (`lcd id`, `lcd probe`) |
 | `T_CLK` | GPIO 12 | Same wire as `SCK` |
 | `T_CS` | GPIO 15 | Touch chip select |
 | `T_DIN` | GPIO 11 | Same wire as `SDI(MOSI)` |
-| `T_DO` | GPIO 13 | Touch data out (MISO of the bus) |
+| `T_DO` | GPIO 13 | Touch data out (MISO of the bus). Needed: without it the touch does not answer |
 | `T_IRQ` | — | Not wired: the firmware reads the touch over SPI. On the reference build GPIO 16 is the joystick's RIGHT |
 
 ### 4-pin header (SD card)
@@ -68,7 +69,7 @@ The SD slot takes its power from the 14-pin header (`VCC`, `GND`).
                                  └──── T_CLK
  GPIO 48 ───────────────────────────── LED
  GPIO 13 ────────────────────────┬──── T_DO
-                                 └──── SDO(MISO)   (optional)
+                                 └──── SDO(MISO)
  GPIO 15 ───────────────────────────── T_CS
                                        T_IRQ       (not wired)
  GPIO 17 ───────────────────────────── SD_CS
