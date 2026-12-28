@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/case-outside.png" width="760" alt="Mantis in its 3D-printed case">
+  <img src="docs/images/mantis-cover.jpg" width="760" alt="Mantis in its 3D-printed case: two boards, dual-band Wi-Fi, the LoRa meshes and its main tools">
 </p>
 
 <p align="center">

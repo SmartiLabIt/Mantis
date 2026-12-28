@@ -3,7 +3,7 @@
 Everything you need to build a Mantis, in the order you need it: the parts, the prints, the firmware,
 the wiring, the assembly and the final check. Each step links to the page with the details.
 
-<img src="images/case-outside.png" alt="Mantis in its 3D-printed case" width="760">
+<img src="images/case-front.jpg" alt="Mantis in its 3D-printed case, with every module and port named" width="760">
 
 [Parts](#1-get-the-parts) · [Print](#2-print-the-case) · [Firmware](#3-flash-the-two-boards) ·
 [Wiring](#4-wire-and-test-one-module-at-a-time) · [Assembly](#5-assemble) · [Final check](#6-final-check)

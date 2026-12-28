@@ -5,7 +5,9 @@ behind the display, two coloured side panels and a small handle on top. Everythi
 file, **`Mantis.3mf`**. The wiring is in the [wiring map](wiring.md), the complete list of the parts in
 [Build your own](../build-your-own.md).
 
-<img src="../images/case-outside.png" alt="Mantis case: front, back, left side with RJ45, power button and USB-C, right side with SD slot and USB-C" width="760">
+<img src="../images/case-front.jpg" alt="Mantis seen from the front, with every module and port named" width="760">
+
+<img src="../images/case-sides.jpg" alt="The two sides: Ethernet, ON/OFF button, USB-C of the ESP32-S3 and charging port on the left; USB-C of the ESP32-C5 and microSD slot on the right" width="376"> <img src="../images/case-back.jpg" alt="The back: NFC reader, antennas and the six cover screws" width="376">
 
 | | |
 |---|---|
