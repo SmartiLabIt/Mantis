@@ -8,7 +8,7 @@ built at home gets its first firmware this way. After that it updates itself ove
 System → Updates ([update](tools/update.md)). The Web Flasher stays there for every later version: when the
 device has no internet, or when an update says "Install it from the PC".
 
-<img src="images/web-flasher.png" alt="The Web Flasher page of Mantis: version 0.1.2, the Board panel with ESP32-S3 and ESP32-C5 (C5 selected), the Install panel with the button Install on ESP32-C5" width="760">
+<img src="images/web-flasher.png" alt="The Web Flasher page of Mantis: the version released and the installation steps, the Board panel with ESP32-S3 and ESP32-C5 (C5 selected), the Install panel with the button Install on ESP32-C5" width="760">
 
 ## What you need
 
