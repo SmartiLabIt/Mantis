@@ -6,15 +6,33 @@
 </p>
 
 <p align="center">
-  An open-source Wi-Fi, Bluetooth and wired-network security tool for ESP32 boards.
+  <b>An open-source pocket multitool for network security, with two microcontrollers:<br>
+  an ESP32-S3 and an ESP32-C5.</b>
+</p>
+
+<p align="center">
+  It covers Wi-Fi on 2.4 and 5 GHz, Bluetooth LE and wired Ethernet,<br>
+  and adds sub-GHz, LoRa, 2.4 GHz, NFC, infrared and GPS modules.<br>
+  On LoRa it works with the Meshtastic, MeshCore and Reticulum meshes.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-GPL--3.0-A0D65A?style=for-the-badge" alt="GPL-3.0">
   <img src="https://img.shields.io/badge/ESP32--S3%20%7C%20ESP32--C5-1A1A1A?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-S3 and ESP32-C5">
+  <img src="https://img.shields.io/badge/PlatformIO-build-F5822A?style=for-the-badge&logo=platformio&logoColor=white" alt="PlatformIO">
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Wi--Fi-2.4%20%2B%205%20GHz-2EA44F?style=for-the-badge" alt="Wi-Fi 2.4 and 5 GHz">
   <img src="https://img.shields.io/badge/Bluetooth-LE-0A7BD6?style=for-the-badge&logo=bluetooth&logoColor=white" alt="Bluetooth LE">
-  <img src="https://img.shields.io/badge/PlatformIO-build-F5822A?style=for-the-badge&logo=platformio&logoColor=white" alt="PlatformIO">
+  <img src="https://img.shields.io/badge/Ethernet-W5500-E67E22?style=for-the-badge" alt="Ethernet W5500">
+  <img src="https://img.shields.io/badge/LoRa-868%20MHz-8E44AD?style=for-the-badge" alt="LoRa 868 MHz">
+  <img src="https://img.shields.io/badge/Mesh-Meshtastic%20%C2%B7%20MeshCore%20%C2%B7%20Reticulum-6C3483?style=for-the-badge" alt="Meshtastic, MeshCore and Reticulum">
+  <img src="https://img.shields.io/badge/Sub--GHz-433%20MHz-C0392B?style=for-the-badge" alt="Sub-GHz 433 MHz">
+  <img src="https://img.shields.io/badge/nRF24-2.4%20GHz-CB4335?style=for-the-badge" alt="nRF24 2.4 GHz">
+  <img src="https://img.shields.io/badge/NFC-13.56%20MHz-16A085?style=for-the-badge" alt="NFC 13.56 MHz">
+  <img src="https://img.shields.io/badge/Infrared-38%20kHz-B7950B?style=for-the-badge" alt="Infrared 38 kHz">
+  <img src="https://img.shields.io/badge/GPS-NEO--6M-34495E?style=for-the-badge" alt="GPS NEO-6M">
 </p>
 
 <p align="center">
