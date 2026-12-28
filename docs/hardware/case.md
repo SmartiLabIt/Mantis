@@ -4,7 +4,10 @@
 
 The 3D-printed case of Mantis: a front shell, a back cover closed by six screws, an inner chassis
 behind the display, two coloured side panels and a small handle on top. Everything to print is in one
-file, **`Mantis.3mf`**. The wiring is in the [wiring map](wiring.md), the complete list of the parts in
+file, **`Mantis.3mf`**, to download from
+[MakerWorld](https://makerworld.com/en/models/3942326-mantis-esp32-security-multitool) or
+[Printables](https://www.printables.com/model/1983664-mantis-esp32-security-multitool-dual-band-wi-fi-lo).
+The wiring is in the [wiring map](wiring.md), the complete list of the parts in
 [Build your own](../build-your-own.md).
 
 <img src="../images/case-front.jpg" alt="Mantis seen from the front, with every module and port named" width="760">
