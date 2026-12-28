@@ -590,7 +590,7 @@ The small parts, by place. The complete list, with the modules, the antennas and
 
 ## Checks
 
-After assembly: first with the multimeter and no boards fitted, then from the console.
+After assembly: first with the multimeter and no boards fitted, then on the device and from the console.
 
 **With the multimeter**
 
@@ -598,6 +598,11 @@ After assembly: first with the multimeter and no boards fitted, then from the co
   once the boards are running). Cells between 3.0 and 4.2 V.
 - With the boards: 3V3 present on the S3 and on the C5, but the two 3V3 NOT connected to each other.
 - S3 GPIO 1 between about 1.5 and 2.1 V.
+
+**On the device**
+
+- System → Diagnostics: UP or DOWN for each module, on the S3 and on the C5
+  ([what each row checks](../tools/sysinfo.md#diagnostics-screen)).
 
 **From the console**
 

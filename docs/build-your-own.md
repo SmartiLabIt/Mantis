@@ -116,6 +116,11 @@ The [wiring map](hardware/wiring.md) has the full diagram, the plan of the
 one module, test it, then go on to the next: a fault is then always in the last thing you wired. The
 commands are typed in the [serial console](cli.md) of the board named in the table.
 
+**The device checks its modules too.** From step 1 on, open **System → Diagnostics** on the screen: one row
+per module, UP or DOWN, on a tab for the S3 and one for the C5, which answers once the link of step 9 is
+wired. A module not wired yet reads DOWN. What each row checks:
+[Diagnostics screen](tools/sysinfo.md#diagnostics-screen).
+
 | Step | Wire | Test on | Command | Good when |
 |-----:|------|---------|---------|-----------|
 | 1 | [Display and touch](hardware/wiring.md#display-28-ili9341--touch-xpt2046) | S3 | `lcd` | the menu is on the screen |
@@ -145,9 +150,13 @@ Follow [Assembly](hardware/case.md#assembly) in the case page.
 
 1. Multimeter first, as in [Checks](hardware/wiring.md#checks).
 2. Short press on the button: the splash screen, then the menu, with the battery level in the status bar.
-3. Run the commands of step 4 once more, with the case closed.
+3. With the case closed, open **System → Diagnostics**: every module you fitted reads UP, on the S3 tab and
+   on the C5 tab, as below. For a row that reads DOWN, and for the parts that have no row, go back to the
+   tests of step 4.
 4. Read [Responsible use](responsible-use.md). Mantis mostly listens; the tools that transmit are only
    for networks and devices that you own or are authorized to test.
+
+<img src="images/ui-diagnostics-s3.png" alt="Diagnostics, S3 tab: display, touch, SD card, I2C bus, NFC, infrared, GPS, Wi-Fi, BLE and link to the C5, all UP" width="240"> <img src="images/ui-diagnostics-c5.png" alt="Diagnostics, C5 tab: Wi-Fi, nRF24, Sub-GHz, LoRa and Ethernet, all UP" width="240">
 
 Then start from the [list of the tools](tools/README.md). Something does not work, or you built one?
 Open an issue on GitHub. The project page [smartilab.it/mantis](https://smartilab.it/mantis/) gathers

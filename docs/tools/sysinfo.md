@@ -40,15 +40,20 @@ Use it before wiring a new part.
 ## Diagnostics screen
 
 System → Diagnostics checks the modules of both boards, each by asking the part itself, with a tab for
-the S3 and one for the C5. A part the board profile has is always listed, so one that stops answering
-reads DOWN. The S3 checks repeat every second; the C5 tab asks the C5 every 2 s and shows only a report
-that arrived since the tab was opened, otherwise "C5 not responding".
+the S3 and one for the C5. A part the board profile has is always listed, so one that is not fitted or
+stops answering reads DOWN. The S3 checks repeat every second; the C5 tab asks the C5 every 2 s and shows
+only a report that arrived since the tab was opened, otherwise "C5 not responding".
+
+<img src="../images/ui-diagnostics-s3.png" alt="Diagnostics, S3 tab: display, touch, SD card, I2C bus, NFC, infrared, GPS, Wi-Fi, BLE and link to the C5, all UP" width="240"> <img src="../images/ui-diagnostics-c5.png" alt="Diagnostics, C5 tab: Wi-Fi, nRF24, Sub-GHz, LoRa and Ethernet, all UP" width="240">
+
+Three parts have no row; the console checks them: the joystick (`joy`), the DS3231 clock (`i2c`, address
+0x68) and the battery (`battery`).
 
 | Row | Board | Check |
 |-----|-------|-------|
 | Display | S3 | The panel started |
 | Touch | S3 | The XPT2046 answers: its temperature input reads mid-scale. A missing chip or a broken T_DO or T_CS line reads all zeros or all ones |
-| SD card | S3 | The card's first sector reads. A card pulled out after the mount reads DOWN |
+| SD card | S3 | The card's first sector reads. No card, or one pulled out after the mount, reads DOWN |
 | I2C bus | S3 | SDA and SCL idle high. A missing pull-up, a short or a device holding a line low reads DOWN |
 | NFC | S3 | The PN532 answers at its I2C address, 0x24 |
 | Infrared | S3 | A receiver is on the RX pin: the line, pulled low for a few microseconds and released, comes back high through the receiver's own pull-up; a bare pin stays low. The emitter LED cannot be checked: nothing comes back from it |

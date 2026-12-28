@@ -82,7 +82,10 @@ pins of the modules: the case has room for soldered wires, not for Dupont connec
    behind, and glue the IR LED and the IR receiver in their holes on the shoulders.
 5. **Cover.** Battery shield, PN532, RTC and W5500 on their posts. Lay the ESP32-S3 in its cradle,
    hook the clamp into the slot beside the board and fix it with its screw.
-6. **Close.** Six screws. Push the cap onto the power button from outside, glue the cork on the cover
+6. **Check before closing.** With the antennas on and the cover laid aside, turn the device on and open
+   **System → Diagnostics**: every module you fitted must read UP, on the S3 tab and on the C5 tab
+   ([what each row checks](../tools/sysinfo.md#diagnostics-screen)).
+7. **Close.** Six screws. Push the cap onto the power button from outside, glue the cork on the cover
    tab above the RJ45 (on the cover only, not on the side panel) and fix the handle with its two
    screws.
 

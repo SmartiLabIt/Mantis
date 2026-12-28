@@ -229,6 +229,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | Board profiles and hardware abstraction layer (ESP32-S3, ESP32-C5) | Available |
 | Serial console with commands, over USB | Available |
 | System information: chip, memory, radios | Available |
+| Diagnostics: a check of the modules of both boards, UP or DOWN, also while building the device | [Available](docs/tools/sysinfo.md#diagnostics-screen) |
 | 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
 | SD card: mount, information, browse the folders, erase, a file in hex; copy a file to the PC over USB | [Available](docs/tools/storage.md) |
 | SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC, without taking the card out | [Available](docs/tools/webshare.md) |
