@@ -230,8 +230,8 @@ Everything listed as available runs on the reference build. What changed, versio
 | Serial console with commands, over USB | Available |
 | System information: chip, memory, radios | Available |
 | 2.8" colour display (SPI, ILI9341) with touch, splash screen, status bar, menu | Available |
-| SD card: mount, information, browse the folders, erase, a file in hex; copy a file to the PC over USB | Available |
-| SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC, without taking the card out | Available |
+| SD card: mount, information, browse the folders, erase, a file in hex; copy a file to the PC over USB | [Available](docs/tools/storage.md) |
+| SD card over Wi-Fi: a web file browser to list, download, delete and format from a phone or PC, without taking the card out | [Available](docs/tools/webshare.md) |
 | Screenshots of the display from the PC | Available |
 | Utilities: two-factor codes (TOTP) and QR codes on the screen | Available |
 | Wi-Fi scanner, passive, with CSV export to the SD card | Available (2.4 GHz); 5 GHz with the ESP32-C5 |

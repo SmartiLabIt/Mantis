@@ -28,6 +28,8 @@ with one button to start or stop.
    password shown on screen.
 3. Open the address in a browser: `http://192.168.4.1/`.
 
+<img src="../images/web-file-browser.png" alt="The web file browser of Mantis: the space used on the card, the folder open, two files with their Get and delete buttons, and Format" width="760">
+
 The page shows the space used on the card, the folder open (with **Up** to go back) and what it holds,
 folders first: tap a folder to open it, **Get** to download a file, the bin to delete a file or a
 folder with everything in it, and **Format** for the whole card - a real format: a new, empty FAT file system, which also frees the space that deleting files cannot (clusters

@@ -148,5 +148,5 @@ The marked line is how the panel is wired.
 |---|---|
 | Profile | `display`, `touch` and `sd` in [`src/hal/boards/esp32s3_nano.h`](../../src/hal/boards/esp32s3_nano.h) |
 | Driver | [`src/ui/display.cpp`](../../src/ui/display.cpp), with the [LovyanGFX](https://github.com/lovyan03/LovyanGFX) library |
-| SD card | [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp) |
+| SD card | [`src/drivers/sdcard.cpp`](../../src/drivers/sdcard.cpp); tools: [storage](../tools/storage.md), and [webshare](../tools/webshare.md) to read the card over Wi-Fi |
 | User interface | [docs/ui.md](../ui.md) |

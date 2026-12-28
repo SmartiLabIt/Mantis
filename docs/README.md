@@ -49,4 +49,5 @@ The external parts Mantis supports or will support, how to wire them and what th
 ## Tools
 
 One page per tool, with its commands and an example of what it prints:
-[tools/README.md](tools/README.md).
+[tools/README.md](tools/README.md). Two of them serve the device itself: the
+[updates over the air](tools/update.md) and the [SD card over Wi-Fi](tools/webshare.md).
