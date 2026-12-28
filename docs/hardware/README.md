@@ -41,3 +41,26 @@ Listed under **Modules** in the menu. Most of the radios go on the C5's FSPI bus
 | W5500 | Wired Ethernet (link, DHCP, host/port/service scan, ARP watch/MITM, LLDP) | SPI | **Supported** (on the C5): [ethernet](../tools/ethernet.md) |
 | CC1101 | Sub-GHz (433 MHz): capture, scan and replay your own fixed-code remotes (OOK) | SPI | Wired and working (on the C5): [wiring](wiring.md#cc1101-433-mhz); driven from the S3's screen: [subghz](../tools/subghz.md) |
 | SX1262 (Core1262-868M) | LoRa (868 MHz): activity monitor, packet sniffer, network scanner, band waterfall, GPS logger, Mantis-to-Mantis messaging, range test and beacon, Meshtastic and MeshCore nodes, Reticulum reader and RNode | SPI | Wired and working (on the C5): [wiring](wiring.md#lora-core1262-868m); driven from the S3's screen: [lora](../tools/lora.md) |
+
+## Hardware used in the reference build
+
+The page each part of the reference build was bought from. Listings change: check each one against
+[the list of the parts](../build-your-own.md#1-get-the-parts) before ordering.
+
+| Part | Bought from |
+|------|-------------|
+| ESP32-S3 Nano N16R8 | [AliExpress](https://it.aliexpress.com/item/1005009972833287.html) |
+| Waveshare ESP32-C5-WIFI6-KIT | [Amazon](https://www.amazon.it/dp/B0GXVF2MWX) |
+| DS3231 real-time clock | [Amazon](https://www.amazon.it/DAOKAI-DS3231-Module-AT24C32-Memory/dp/B0BGXFDVMM) |
+| 2.8" TFT display with touch and SD slot | [AliExpress](https://it.aliexpress.com/item/1005008042359126.html) |
+| 5-way joystick | [Amazon](https://www.amazon.it/dp/B07QM88HP2) |
+| PN532 NFC | [Amazon](https://www.amazon.it/dp/B0FPQPMTGP) |
+| Infrared | [Amazon](https://www.amazon.it/dp/B00EFOTJZE) |
+| nRF24L01+ with PA and LNA | [Amazon](https://www.amazon.it/NRF24L01-Ricetrasmittente-antenna-compatibile-Arduino/dp/B07Y4ZLPTJ) |
+| CC1101 sub-GHz | [Amazon](https://www.amazon.it/dp/B07YX92NMP) |
+| SX1262 LoRa (Core1262-868M) | [Amazon](https://www.amazon.it/dp/B09MW6KD6F) |
+| W5500 Ethernet | [Amazon](https://www.amazon.it/Hailege-Ethernet-Network-Support-Microcontroller/dp/B0CJY22SWF) |
+| GPS (GY-NEO6MV2) | [AliExpress](https://it.aliexpress.com/item/1005006323393609.html) |
+| V8 battery shield for two 18650 cells | [AliExpress](https://it.aliexpress.com/item/4001282850260.html) |
+| 18650 Li-ion cells | [AliExpress](https://it.aliexpress.com/item/1005007845324846.html) |
+| ON/OFF push button | [AliExpress](https://it.aliexpress.com/item/4000888856096.html) |
