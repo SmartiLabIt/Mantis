@@ -40,6 +40,8 @@
   <a href="LICENSE">GPL-3.0</a> ·
   <a href="https://smartilab.it/mantis/">Project page</a> ·
   <a href="docs/build-your-own.md">Build your own</a> ·
+  3D case on <a href="https://makerworld.com/en/models/3942326-mantis-esp32-security-multitool">MakerWorld</a> and
+  <a href="https://www.printables.com/model/1983664-mantis-esp32-security-multitool-dual-band-wi-fi-lo">Printables</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/responsible-use.md">Responsible use</a> ·
   <a href="https://smartilab.it">SmartiLab</a>
