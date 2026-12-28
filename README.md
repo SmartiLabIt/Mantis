@@ -20,6 +20,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-A0D65A?style=for-the-badge" alt="GPL-3.0">
   <img src="https://img.shields.io/badge/ESP32--S3%20%7C%20ESP32--C5-1A1A1A?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-S3 and ESP32-C5">
   <img src="https://img.shields.io/badge/PlatformIO-build-F5822A?style=for-the-badge&logo=platformio&logoColor=white" alt="PlatformIO">
+  <img src="https://img.shields.io/badge/OTA-auto%20updates-00897B?style=for-the-badge" alt="Automatic updates over the air">
 </p>
 
 <p align="center">
@@ -260,7 +261,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | LoRa (SX1262, 868 MHz, on the C5): a Monitor that shows the activity and finds which spreading factor a transmission uses, a Sniffer that reads the packets and records them to the SD card, a Scanner that visits the frequencies of the known networks (LoRaWAN, Meshtastic, MeshCore, Reticulum) and names those on the air, a Waterfall of the activity across the band over time, a Logger that records the activity with the GPS position to a CSV, Messaging: short encrypted text between Mantis units, duty-cycle aware, a Range test: ping and echo with the signal both ways against the distance, a Beacon: a test beacon one way, the beacons missed and where they were heard, and a Meshtastic and a MeshCore node: the nodes heard, the chat of the public and your own channels, direct messages encrypted and acknowledged, in a shared chat look, and Reticulum: the destinations announced, with their signatures checked, and an RNode for a computer running Reticulum over USB | [Monitor, Sniffer, Scanner, Waterfall, Logger, Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; exclusion zones where the tools log no position; wardriving to a WiGLE CSV, with points of interest; the position of the LoRa Logger's rows | Available |
-| Update over the air from smartilab.it, both boards, over the Wi-Fi or the cable on the C5: a signed ticket, the version and the partition table checked, the previous version back if the new one does not start | [Available](docs/tools/update.md) |
+| Update over the air from smartilab.it, both boards, over the Wi-Fi or the cable on the C5: a signed ticket, the version and the partition table checked, the previous version back if the new one does not start; with the check at start turned on, a notice when a new version is out | [Available](docs/tools/update.md) |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#mantis), both boards | [Available](docs/install.md) |
 
 </details>
