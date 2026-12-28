@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" width="300" alt="Mantis menus: Wi-Fi, Bluetooth and wired-network tools on an ESP32-S3">
+  <img src="assets/demo.gif" width="300" alt="Mantis menus and tools: Wi-Fi on 2.4 and 5 GHz, Bluetooth, wired network, LoRa, NFC, infrared and sub-GHz">
 </p>
 
 <p align="center">
