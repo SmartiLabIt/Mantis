@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Serial console
 
 Every Mantis board has a text console on its USB port. It is the way to control Mantis before the

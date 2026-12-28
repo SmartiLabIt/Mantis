@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # DS3231 real-time clock
 
 Keeps the date and time while Mantis is off, from a coin cell on the module, so that the files

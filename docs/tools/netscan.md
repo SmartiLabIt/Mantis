@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # netscan - network link info and host port scan
 
 Joins a Wi-Fi network you own or are authorized to test, reads what the network handed it, and

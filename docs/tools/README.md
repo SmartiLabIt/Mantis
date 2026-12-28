@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # Tools
 
 Each function of Mantis is a tool. The console command `tools` lists them on the running board,

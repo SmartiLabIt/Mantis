@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # qr - show a QR code on the screen
 
 Shows a QR code on the display for any text: a URL to share, a Wi-Fi join string, a short handoff

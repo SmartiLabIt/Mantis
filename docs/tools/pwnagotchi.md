@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # pwnagotchi - Pwnagotchi detector
 
 Finds [Pwnagotchi](https://pwnagotchi.ai/) units nearby. A Pwnagotchi is a small battery device

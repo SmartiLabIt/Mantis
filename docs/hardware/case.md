@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # Case 3D
 
 The 3D-printed case of Mantis: a front shell, a back cover closed by six screws, an inner chassis

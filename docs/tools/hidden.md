@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # hidden - hidden-SSID revealer
 
 Reveals the names of **hidden** Wi-Fi networks. A hidden network sends its beacons with an empty name

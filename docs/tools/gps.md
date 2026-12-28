@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # gps - position and UTC time
 
 Reads a u-blox NEO-6M GPS module and shows the fix: position, altitude, speed, satellites in view and

@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # services - devices on the wired network (mDNS, SSDP, NetBIOS)
 
 Discovers the devices on the wired network by what they announce, three ways: **mDNS** (Bonjour /

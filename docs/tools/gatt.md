@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # gatt - GATT explorer
 
 Connects to one Bluetooth LE device and lists its **GATT** services and characteristics. GATT is how

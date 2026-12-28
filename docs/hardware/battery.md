@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # Battery and battery level
 
 The reference build runs on a V8 battery shield for two 18650 Li-ion cells in parallel, with

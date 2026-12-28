@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # nrf24 - 2.4 GHz activity view
 
 Sweeps an nRF24L01+ across its 126 channels and shows where the 2.4 GHz band is busy - Wi-Fi, BLE,

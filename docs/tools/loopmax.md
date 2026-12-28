@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # loopmax - LoopMaxPro device finder
 
 Finds the SmartiLab [LoopMaxPro](https://smartilab.it) devices around, by the two signatures of the

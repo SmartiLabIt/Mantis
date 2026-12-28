@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # i2c - Devices on the I2C bus
 
 Lists what answers on the I2C bus, with the usual part at each address. The first check after

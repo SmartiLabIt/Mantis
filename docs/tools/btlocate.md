@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # btlocate - find a Bluetooth tracker by its signal
 
 Locks onto one Bluetooth device, usually a tracker you want to find, and shows its signal on a large

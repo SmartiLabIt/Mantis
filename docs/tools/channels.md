@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # channels - 2.4 GHz channel congestion map
 
 Shows how crowded each 2.4 GHz Wi-Fi channel is and which one to use. 2.4 GHz channels are 5 MHz

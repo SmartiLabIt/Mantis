@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # flipper - Flipper Zero detector
 
 Finds [Flipper Zero](https://flipperzero.one/) devices nearby. A Flipper Zero is a pocket multi-tool

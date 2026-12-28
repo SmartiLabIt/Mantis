@@ -1,3 +1,5 @@
+[Home](../README.md)
+
 # Mantis documentation
 
 **Want to build one? Start from [Build your own](build-your-own.md)**: the parts, the prints, the firmware,

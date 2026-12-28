@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ESP32-C5 boards
 
 Environment: `esp32c5`. Profile: [`src/hal/boards/esp32c5.h`](../../src/hal/boards/esp32c5.h).

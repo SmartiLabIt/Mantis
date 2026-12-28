@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # wps - WPS audit
 
 Lists the access points around that leave **Wi-Fi Protected Setup (WPS)** on. WPS lets a device join

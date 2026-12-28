@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Dual-radio architecture
 
 Mantis runs on **two boards**: an ESP32-S3 as the brain and an ESP32-C5 as the Wi-Fi radio. The

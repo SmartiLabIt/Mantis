@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Architecture
 
 Mantis is a PlatformIO project on the Arduino framework (Arduino core 3.3 on ESP-IDF 5.5).

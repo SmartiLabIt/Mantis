@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # totp - two-factor (TOTP) codes
 
 Shows the six-digit two-factor codes of your accounts, like Google Authenticator, on the device. It

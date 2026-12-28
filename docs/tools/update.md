@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # update - Update over the air
 
 Installs the version of Mantis released on [smartilab.it](https://smartilab.it/firmware/#mantis) on

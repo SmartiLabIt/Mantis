@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # lldp - which switch and port you are on (LLDP/CDP)
 
 Shows the switch (or access point, IP phone, NAS) you are plugged into, from the **LLDP** (IEEE

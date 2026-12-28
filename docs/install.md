@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Install from the browser
 
 The Web Flasher at [smartilab.it/firmware/#mantis](https://smartilab.it/firmware/#mantis) installs the

@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # honeypot - Decoy access point
 
 Puts up an open access point with **Mantis's own name** and logs the devices that connect to it.

@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # Wiring map
 
 The complete wiring of the two-board build: an **ESP32-S3 Nano** (master) and a **Waveshare

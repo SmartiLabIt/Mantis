@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ethernet - wired network (W5500)
 
 Brings up a wired Ethernet link through a **W5500** controller on the SPI bus and shows the link

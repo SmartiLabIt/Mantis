@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # clock - Date, time and time zone
 
 Keeps the date and time, shown in the status bar and written in the files the tools save. Runs on

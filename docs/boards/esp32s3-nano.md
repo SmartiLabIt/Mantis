@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ESP32-S3 Nano N16R8
 
 The reference board of Mantis: the **brain**. It drives the display, touch, SD card, GPS, BLE and the

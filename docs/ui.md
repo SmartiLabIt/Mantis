@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # User interface
 
 On boards with a display, Mantis shows a splash screen at start, then a menu of the tools. Every

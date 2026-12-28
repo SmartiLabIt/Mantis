@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ir - infrared remote control
 
 Receives and replays infrared remote-control signals with a 3-pin 38 kHz demodulating IR receiver

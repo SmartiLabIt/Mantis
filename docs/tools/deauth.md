@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # deauth - Deauthentication and WPA handshake
 
 > **Transmits.** Use the deauth tool only on networks you own, or that you are authorized **in

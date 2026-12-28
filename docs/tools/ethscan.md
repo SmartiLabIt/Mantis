@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ethscan - wired port scan (W5500)
 
 Port-scans one host over the wired Ethernet link: it opens a TCP connection to each of a short list

@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # blescan - Bluetooth LE scanner and trackers
 
 Lists the Bluetooth Low Energy devices around from their advertisements, and recognises the

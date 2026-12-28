@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # Hardware modules
 
 The modules of Mantis, what each one is for and where its wiring is. A part that is missing only

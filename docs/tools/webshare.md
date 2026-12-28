@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # webshare — SD card over Wi-Fi
 
 Shares the SD card from the ESP32-S3 over Wi-Fi: a local access point and a small web server that

@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Hardware abstraction layer
 
 The HAL (`src/hal/`) is the only part of Mantis that knows which board it runs on. Everything

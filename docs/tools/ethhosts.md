@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # ethhosts - wired host discovery (W5500)
 
 Finds the hosts on the wired network with an **ARP sweep**: it sends a "who has?" request to every

@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # sysinfo - System information
 
 Shows what the device is made of and how it is doing: chip, memory, radios, board profile. The

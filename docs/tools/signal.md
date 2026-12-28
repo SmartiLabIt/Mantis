@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # signal - per-AP signal timeline
 
 Watches one access point's signal (RSSI) over time and draws it as a line, so you can see whether it

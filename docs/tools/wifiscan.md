@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # wifiscan - Wi-Fi scanner
 
 Lists the Wi-Fi access points around: name (SSID), address (BSSID), channel, signal, security

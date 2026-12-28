@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # power - Battery
 
 Measures the battery and shows its level in the status bar. Needs a board profile with a battery

@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Responsible use
 
 Mantis works with radio traffic. Most of what it does is listen; a few tools also transmit. Some of

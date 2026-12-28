@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Build your own Mantis
 
 Everything you need to build a Mantis, in the order you need it: the parts, the prints, the firmware,

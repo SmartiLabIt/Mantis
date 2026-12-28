@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # locate - Find an access point by its signal
 
 Helps you physically find one access point: it locks on the network's channel and shows how

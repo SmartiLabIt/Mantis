@@ -1,3 +1,5 @@
+[Home](../../README.md) · [Documentation](../README.md)
+
 # 2.8" SPI display with touch and SD slot
 
 The display of the reference build: a 2.8 inch, 240 × 320 colour TFT module, sold as

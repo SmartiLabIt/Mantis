@@ -1,3 +1,5 @@
+[Home](../README.md) · [Documentation](README.md)
+
 # Building and flashing
 
 To install the released firmware without building it, use the browser: [Install from the browser](install.md).
