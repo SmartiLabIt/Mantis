@@ -18,11 +18,12 @@ file, **`Mantis.3mf`**. The wiring is in the [wiring map](wiring.md), the comple
 ## Printing
 
 `Mantis.3mf` is a Bambu Studio project: every part is already oriented, on its plate, with its
-filament. Nothing needs supports.
+filament.
 
 | | |
 |---|---|
-| Settings | 0.4 mm nozzle, 0.2 mm layers, 3 walls, 20 % gyroid infill, automatic brim, no supports |
+| Settings | 0.4 mm nozzle, 0.2 mm layers, 3 walls, 20 % gyroid infill, automatic brim |
+| Supports | tree (auto), slim style, on build plate only, critical regions only; needed mostly by the side panels |
 | Body colour | `FrontShell`, `BackCover`, `Chassis`, `S3Clamp`, `RadioClip` (two pieces) |
 | Accent colour | `LeftSide`, `RightSide`, `CorkRj45`, and the inlays `FrontInserts` and `BackInserts` |
 | Any colour | `Handle`, `Eye-L`, `Eye-R` |
