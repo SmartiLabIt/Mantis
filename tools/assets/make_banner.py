@@ -30,8 +30,10 @@ LETTER_SPACING = 0.02  # of the font size, as on smartilab.it
 THEMES = {
     # Text and accent of smartilab.it; the logo body light/dark with the two radio signals in the
     # brand green and cyan - the two radios of the two-board design (dark / light theme).
-    "dark": {"mantis": "#BBFA15", "text": "#E6EDF5", "accent": "#22D3EE",
-             "logoBody": "#E6EDF5", "sigL": "#BBFA15", "sigR": "#22D3EE"},
+    # The dark banner can end up on a white page too (browser in dark mode, GitHub in light): its grey
+    # reads on both.
+    "dark": {"mantis": "#BBFA15", "text": "#9AA8BA", "accent": "#22D3EE",
+             "logoBody": "#9AA8BA", "sigL": "#BBFA15", "sigR": "#22D3EE"},
     "light": {"mantis": "#557A00", "text": "#0F1A2A", "accent": "#0891B2",
               "logoBody": "#0F1A2A", "sigL": "#557A00", "sigR": "#0891B2"},
 }
