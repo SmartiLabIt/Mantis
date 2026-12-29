@@ -56,6 +56,14 @@
 </p>
 
 <p align="center">
+  <img src="assets/rotation.gif" width="480" alt="Mantis turning slowly on a turntable: front, sides and back of the real device">
+</p>
+
+<p align="center">
+  <sub><i>All the way around: front, sides and back.</i></sub>
+</p>
+
+<p align="center">
   <img src="assets/demo.gif" width="300" alt="Mantis menus and tools: Wi-Fi on 2.4 and 5 GHz, Bluetooth, wired network, LoRa, NFC, infrared and sub-GHz">
 </p>
 
