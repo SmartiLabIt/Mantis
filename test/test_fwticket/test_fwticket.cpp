@@ -164,6 +164,50 @@ void test_parse_long_notes_are_cut() {
     TEST_ASSERT_TRUE(strlen(t.notes) < sizeof(t.notes));
     TEST_ASSERT_EQUAL_UINT8('n', t.notes[0]);
     TEST_ASSERT_EQUAL_UINT8('\n', t.notes[60]);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(t.notes) - 1, strlen(t.notes));  // all the room is used
+    TEST_ASSERT_EQUAL_STRING("...", t.notes + strlen(t.notes) - 3);
+}
+
+static bool parseNotesOf(const std::string& notes, fw::Ticket& t) {
+    const std::string json = "{\"v\":1,\"type\":\"fw-update\",\"product\":\"mantis\",\"board\":\"mantis-s3\",\"chip\":"
+                             "\"ESP32-S3\",\"version\":\"0.2.0\",\"notes\":" + notes +
+                             ",\"parts\":[{\"kind\":\"app\",\"offset\":65536,\"size\":1,\"sha256\":\"" + kShaA +
+                             "\",\"url\":\"u\"}]}";
+    return fw::parse(json.data(), json.size(), t);
+}
+
+// A line longer than 159 characters used to lose its end.
+void test_parse_long_line_is_whole() {
+    fw::Ticket t;
+    const std::string line(300, 'a');
+    TEST_ASSERT_TRUE(parseNotesOf("[\"" + line + "\",\"second\"]", t));
+    TEST_ASSERT_EQUAL_STRING((line + "\nsecond").c_str(), t.notes);
+    // Exactly the room there is: whole, with no "...".
+    const std::string full(sizeof(t.notes) - 1, 'b');
+    TEST_ASSERT_TRUE(parseNotesOf("[\"" + full + "\"]", t));
+    TEST_ASSERT_EQUAL_STRING(full.c_str(), t.notes);
+}
+
+// Too long: "..." at the end, never half a UTF-8 character, whatever its place.
+void test_parse_cut_notes_stay_utf8() {
+    fw::Ticket t;
+    for (size_t lead = 470; lead < 480; ++lead) {
+        for (const char* form : {"[\"%\"]", "\"%\"", "[\"%\",\"x\",\"y\"]"}) {
+            std::string notes = form;
+            notes.replace(notes.find('%'), 1, std::string(lead, 'a') + "\xC3\xA8\xC3\xA8\xC3\xA8\xC3\xA8\xC3\xA8");
+            TEST_ASSERT_TRUE(parseNotesOf(notes, t));
+            const size_t n = strlen(t.notes);
+            TEST_ASSERT_TRUE(n < sizeof(t.notes));
+            TEST_ASSERT_EQUAL_STRING("...", t.notes + n - 3);
+            size_t i = 0;
+            while (t.notes[i] == 'a') ++i;
+            while (static_cast<unsigned char>(t.notes[i]) == 0xC3) {
+                TEST_ASSERT_EQUAL_UINT8(0xA8, static_cast<unsigned char>(t.notes[i + 1]));
+                i += 2;
+            }
+            TEST_ASSERT_EQUAL_UINT32(n - 3, i);
+        }
+    }
 }
 
 void test_parse_rejects() {
@@ -214,6 +258,8 @@ int main(int, char**) {
     RUN_TEST(test_parse_merged_image_has_no_table);
     RUN_TEST(test_parse_escapes_and_unknown_fields);
     RUN_TEST(test_parse_long_notes_are_cut);
+    RUN_TEST(test_parse_long_line_is_whole);
+    RUN_TEST(test_parse_cut_notes_stay_utf8);
     RUN_TEST(test_parse_rejects);
     RUN_TEST(test_compare_versions);
     return UNITY_END();

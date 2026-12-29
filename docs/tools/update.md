@@ -136,7 +136,7 @@ One page, little text:
 - **Check for updates**: the answer in one line - "New version online: 0.1.1", "Up to date", "No version
   online yet", "Check failed" with the reason, or "Install it from the PC".
 - **Install 0.1.1** and **News**: when there is a new version. Install asks first, with the reminder to
-  connect the charger.
+  connect the charger. News shows what the version brings; if it takes more than a page, **More** goes on.
 - **Check at start**: On or Off.
 
 While it works: the step, a progress bar and "Keep the charger in and do not switch off".
@@ -172,6 +172,10 @@ one `firmware.factory.bin` can only be installed from the PC. The console takes 
 files themselves (offset 0x30 of each `firmware.bin`, the text of [`VERSION`](../../VERSION)), checks
 that the two boards match, and it must be newer than the one the boards run. The boards' codes are
 `mantis-s3` and `mantis-c5`.
+
+The news of a version is written there too, one item per line, and cannot be changed afterwards. The device
+keeps 479 characters in all. Up to 0.1.4 it also cuts an item at 159 characters and has room for 12 lines of
+about 30 characters, so keep the text within that while devices with those versions are around.
 
 A developer who flashes a board from the PC after it was updated over the air: the board may be running
 its second slot, so writing only the app at 0x10000 does not take effect - see

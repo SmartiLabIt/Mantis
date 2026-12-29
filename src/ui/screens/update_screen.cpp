@@ -147,12 +147,7 @@ public:
                     return true;
                 }
                 return false;
-            case View::Notes:
-                if (bigBtn(a, 1).contains(x, y)) {
-                    view_ = View::Main;
-                    return true;
-                }
-                return false;
+            case View::Notes: return tapNotes(x, y, a);
             default: break;
         }
         if (fwupdate::busy()) return false;
@@ -179,6 +174,7 @@ public:
         }
         if (installable(s) && hasNotes(s) && notesBtn(a).contains(x, y)) {
             view_ = View::Notes;
+            notesPage_ = 0;
             return true;
         }
         if (autoBtn(a).contains(x, y)) {
@@ -559,30 +555,61 @@ private:
         draw::button(g, bigBtn(a, 1), "Cancel");
     }
 
+    // The news, one paragraph each with a dash in front, a page of whole lines at a time: all of it is drawn,
+    // moved up by the pages already read, in a window that ends above the buttons.
     void drawNotes(Gfx& g, const Rect& a, const fwupdate::Status& s) {
+        constexpr int16_t kPitch = 15;
         const int16_t x = 12;
         const int16_t w = static_cast<int16_t>(a.w - 24);
-        int16_t y = static_cast<int16_t>(a.y + 10);
+        const int16_t top = static_cast<int16_t>(a.y + 34);
+        const int16_t pageH = static_cast<int16_t>((bigBtn(a, 1).y - 6 - top) / kPitch * kPitch);
         const fwupdate::BoardStatus& b = s.s3.notes[0] ? s.s3 : s.c5;
         g.setTextDatum(lgfx::textdatum_t::top_left);
+        g.setFont(theme::kFontSmall);
+        g.setTextColor(theme::kText);
+        g.setClipRect(x, top + 1, w, pageH);  // the font is 16 px high on a 15 px pitch, its first row empty
+        const int16_t y0 = static_cast<int16_t>(top - notesPage_ * pageH);
+        int16_t y = y0;
+        const char* p = b.notes;
+        while (*p) {
+            const char* e = strchr(p, '\n');
+            const size_t n = e ? static_cast<size_t>(e - p) : strlen(p);
+            char item[sizeof(b.notes) + 2];
+            snprintf(item, sizeof(item), "- %.*s", static_cast<int>(n), p);
+            y = draw::wrapped(g, item, x, y, w, kPitch);
+            p = e ? e + 1 : p + n;
+        }
+        g.clearClipRect();
+        notesPages_ = (y - y0 + pageH - 1) / pageH;
+
         g.setFont(theme::kFontBold);
         g.setTextColor(theme::kAccent);
         char head[40];
         snprintf(head, sizeof(head), "What is new in %s", b.latest);
-        g.drawString(head, x, y);
-        y += 24;
-        g.setFont(theme::kFontSmall);
-        g.setTextColor(theme::kText);
-        const char* p = b.notes;  // one line each, a dash in front
-        while (*p && y < a.y + a.h - 60) {
-            const char* e = strchr(p, '\n');
-            const size_t n = e ? static_cast<size_t>(e - p) : strlen(p);
-            char item[200];
-            snprintf(item, sizeof(item), "- %.*s", static_cast<int>(n), p);
-            y = draw::wrapped(g, item, x, y, w, 15);
-            p = e ? e + 1 : p + n;
+        g.drawString(head, x, static_cast<int16_t>(a.y + 10));
+        if (notesPages_ > 1) {
+            char page[24];
+            snprintf(page, sizeof(page), "%d/%d", notesPage_ + 1, notesPages_);
+            g.setFont(theme::kFontSmall);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.drawString(page, static_cast<int16_t>(x + w), static_cast<int16_t>(a.y + 11));
+            draw::button(g, halfBtn(a, 0), "Back");
+            draw::button(g, halfBtn(a, 1), "More");
+        } else {
+            draw::button(g, bigBtn(a, 1), "Back");
         }
-        draw::button(g, bigBtn(a, 1), "Back");
+    }
+
+    // More goes round: after the last page, the first.
+    bool tapNotes(int16_t x, int16_t y, const Rect& a) {
+        if (notesPages_ > 1 && halfBtn(a, 1).contains(x, y)) {
+            notesPage_ = (notesPage_ + 1) % notesPages_;
+            return true;
+        }
+        if (!bigBtn(a, 1).contains(x, y)) return false;
+        view_ = View::Main;
+        return true;
     }
 
     // A filled circle with a tick (ok) or a cross.
@@ -642,7 +669,16 @@ private:
         return {12, static_cast<int16_t>(a.y + a.h - (i == 0 ? 96 : 48)), static_cast<int16_t>(a.w - 24), 40};
     }
 
+    // The lower big button split in two: 0 left, 1 right.
+    Rect halfBtn(const Rect& a, int i) const {
+        const Rect b = bigBtn(a, 1);
+        const int16_t w = static_cast<int16_t>((b.w - 8) / 2);
+        return {static_cast<int16_t>(b.x + i * (w + 8)), b.y, w, b.h};
+    }
+
     View view_ = View::Main;
+    int notesPage_ = 0;   // the page of the news shown
+    int notesPages_ = 1;  // how many there are, as last drawn
     ListLayout list_;
     Keyboard kb_;
     char ssid_[33] = "";

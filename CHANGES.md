@@ -3,6 +3,12 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.5 - 2026-12-29
+
+- News of a version: a line longer than 159 characters lost its end, and a long text ran under the Back
+  button. The text is shown whole, in pages (More); past the 479 characters the device keeps, it ends with
+  "...".
+
 ## 0.1.4 - 2026-12-29
 
 - Updates: the two boards update together or not at all. The C5 must answer on the link before smartilab.it

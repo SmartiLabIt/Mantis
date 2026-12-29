@@ -250,31 +250,37 @@ bool parsePart(Reader& r, Part& part) {
     return kind && offset && size && sha && url && part.size > 0;
 }
 
-// The notes: an array of lines (what the console sends) or one string; joined with '\n', cut if long.
+// The notes: an array of lines (what the console sends) or one string; joined with '\n'. A line can be as
+// long as the room left; what does not fit in `cap` is dropped and the text then ends with "...".
 bool parseNotes(Reader& r, char* out, size_t cap) {
     out[0] = '\0';
     if (r.word("null")) return true;
+    bool cut = false;
     if (r.at('"')) {
-        bool cut = false;
-        return r.str(out, cap, &cut);
+        if (!r.str(out, cap, &cut)) return false;
+    } else {
+        if (!r.eat('[')) return false;
+        if (r.eat(']')) return true;
+        size_t n = 0;
+        do {
+            if (cut || n + 2 >= cap) {  // full: the other lines are only read past
+                cut = true;
+                if (!r.str(nullptr, 0)) return false;
+                continue;
+            }
+            if (n > 0) out[n++] = '\n';
+            if (!r.str(out + n, cap - n, &cut)) return false;
+            n += strlen(out + n);
+        } while (r.eat(','));
+        if (!r.eat(']')) return false;
     }
-    if (!r.eat('[')) return false;
-    if (r.eat(']')) return true;
-    size_t n = 0;
-    do {
-        char line[160];
-        bool cut = false;
-        if (!r.str(line, sizeof(line), &cut)) return false;
-        const size_t len = strlen(line);
-        const size_t sep = n > 0 ? 1 : 0;
-        if (n + sep + len + 1 <= cap) {
-            if (sep) out[n++] = '\n';
-            memcpy(out + n, line, len);
-            n += len;
-            out[n] = '\0';
-        }
-    } while (r.eat(','));
-    return r.eat(']');
+    if (cut) {
+        size_t n = strlen(out);
+        if (n > cap - 4) n = cap - 4;
+        while (n > 0 && (static_cast<unsigned char>(out[n]) & 0xC0) == 0x80) --n;  // not inside a UTF-8 character
+        memcpy(out + n, "...", 4);
+    }
+    return true;
 }
 
 }  // namespace

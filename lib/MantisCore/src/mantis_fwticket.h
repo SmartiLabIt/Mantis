@@ -39,7 +39,7 @@ struct Ticket {
     char version[24];       // "0.2.0"
     uint32_t release;       // the console's number of the version
     uint32_t at;            // when the ticket was made (Unix time, UTC)
-    char notes[480];        // the news, one per line ('\n' between them), cut if longer
+    char notes[480];        // the news, one per line ('\n' between them); longer: cut, with "..."
     bool hasPartitions;     // false when the version is one merged image
     uint8_t partitions[32]; // SHA-256 of the partition table (the 3072 bytes at 0x8000)
     Part parts[kMaxParts];
