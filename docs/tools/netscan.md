@@ -58,9 +58,10 @@ mantis> netscan scan
 
 **Network**, in **Wi-Fi → Scan**. Tap **Scan** to join the saved network and port-scan the gateway;
 the link info (address, gateway, subnet, DNS) then shows at the top and the open ports below, each
-with its service name. **Rescan** scans the gateway again; **Leave** disconnects. The network is set on
-the touch screen in System → Updates (the network button: the name, then the password, on the on-screen
-keyboard), or from the console (`netscan net`); both save the same network.
+with its service name; if they take more than a page, **More** goes on. **Rescan** scans the gateway
+again; **Leave** disconnects. The network is set on the touch screen in System → Updates (the network
+button: the name, then the password, on the on-screen keyboard), or from the console (`netscan net`);
+both save the same network.
 
 ## Notes
 

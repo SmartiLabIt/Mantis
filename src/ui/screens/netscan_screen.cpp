@@ -67,12 +67,16 @@ public:
 
     bool tap(int16_t x, int16_t y, const Rect& area) override {
         list_.place(area);
-        const int nb = netscan::joined() ? 2 : 1;
+        const int nb = buttons();
         if (list_.button(0, nb).contains(x, y)) {  // Scan / Rescan
             startScan();
             return true;
         }
-        if (nb == 2 && list_.button(1, nb).contains(x, y)) {  // Leave
+        if (nb == 3 && list_.button(2, nb).contains(x, y)) {  // More: after the last page, the first
+            portsPage_ = (portsPage_ + 1) % portsPages_;
+            return true;
+        }
+        if (nb >= 2 && list_.button(1, nb).contains(x, y)) {  // Leave
             netscan::leave();
             netscan::clearPorts();
             snprintf(message_, sizeof(message_), "Left the network");
@@ -83,13 +87,19 @@ public:
     }
 
 private:
+    // Scan; on a network Rescan and Leave, and More when the open ports take more than a page.
+    int buttons() const { return !netscan::joined() ? 1 : portsPages_ > 1 ? 3 : 2; }
+
     void startScan() {
         if (!netscan::hasCreds()) {
             snprintf(message_, sizeof(message_), "Set the network: System > Updates");
             messageAt_ = millis();
             return;
         }
-        if (worker::start(&netscanJob)) scanning_ = true;  // runs on the background task
+        if (worker::start(&netscanJob)) {  // runs on the background task
+            scanning_ = true;
+            portsPage_ = 0;
+        }
     }
 
     void drawBusy(Gfx& g, const Rect& area) {
@@ -163,6 +173,7 @@ private:
 
         const uint8_t* t = netscan::lastTarget();
         const int n = netscan::openCount();
+        portsPages_ = 1;
         g.setFont(theme::kFontSmall);
         g.setTextDatum(lgfx::textdatum_t::top_left);
         if (t[0] == 0 && t[1] == 0 && t[2] == 0 && t[3] == 0) {
@@ -171,12 +182,30 @@ private:
                           static_cast<int16_t>(area.w - 2 * x), 18);
             return;
         }
+        // The open ports, a page of whole rows at a time, in the room between this line and the buttons.
+        constexpr int16_t kHeadH = 20;
+        constexpr int16_t kRowH = 19;
+        const int fit = (list_.footer().y - 4 - (y + kHeadH)) / kRowH;
+        const int rows = fit > 0 ? fit : 1;
+        if (n > rows) portsPages_ = (n + rows - 1) / rows;
+        if (portsPage_ >= portsPages_) portsPage_ = 0;
+
+        int16_t headW = static_cast<int16_t>(area.w - 2 * x);
+        if (portsPages_ > 1) {
+            char page[24];
+            snprintf(page, sizeof(page), "%d/%d", portsPage_ + 1, portsPages_);
+            g.setTextColor(theme::kTextDim);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.drawString(page, static_cast<int16_t>(area.w - x), y);
+            g.setTextDatum(lgfx::textdatum_t::top_left);
+            headW = static_cast<int16_t>(headW - g.textWidth(page) - 8);
+        }
         char head[48];
-        snprintf(head, sizeof(head), "%u.%u.%u.%u: %d open port%s", t[0], t[1], t[2], t[3], n,
-                 n == 1 ? "" : "s");
+        snprintf(head, sizeof(head), "%u.%u.%u.%u: %d open%s", t[0], t[1], t[2], t[3], n,
+                 portsPages_ > 1 ? "" : n == 1 ? " port" : " ports");
         g.setTextColor(n > 0 ? theme::kText : theme::kTextDim);
-        draw::fitted(g, head, x, y, static_cast<int16_t>(area.w - 2 * x));
-        y += 20;
+        draw::fitted(g, head, x, y, headW);
+        y += kHeadH;
 
         if (n == 0) {
             g.setTextColor(theme::kTextDim);
@@ -186,18 +215,8 @@ private:
             return;
         }
 
-        // The open ports fit in the room below; if there are more than fit, say so.
-        const int16_t bottom = static_cast<int16_t>(list_.footer().y - 4);
-        const int rowH = 19;
-        int shown = 0;
-        for (int i = 0; i < n; ++i) {
-            if (y + rowH > bottom) {
-                char more[24];
-                snprintf(more, sizeof(more), "... %d more (console)", n - shown);
-                g.setTextColor(theme::kTextDim);
-                draw::fitted(g, more, x, y, static_cast<int16_t>(area.w - 2 * x));
-                break;
-            }
+        const int first = portsPage_ * rows;
+        for (int i = first; i < n && i < first + rows; ++i) {
             const uint16_t p = netscan::openAt(i);
             char num[8];
             snprintf(num, sizeof(num), "%u", p);
@@ -208,22 +227,25 @@ private:
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kText);
             draw::fitted(g, ports::name(p), x + 60, y, static_cast<int16_t>(area.w - 2 * x - 60));
-            y += rowH;
-            ++shown;
+            y += kRowH;
         }
     }
 
     void drawFooter(Gfx& g) {
-        if (netscan::joined()) {
-            draw::button(g, list_.button(0, 2), "Rescan");
-            draw::button(g, list_.button(1, 2), "Leave");
-        } else {
+        const int nb = buttons();
+        if (nb == 1) {
             draw::button(g, list_.button(0, 1), "Scan", netscan::hasCreds());
+            return;
         }
+        draw::button(g, list_.button(0, nb), "Rescan");
+        draw::button(g, list_.button(1, nb), "Leave");
+        if (nb == 3) draw::button(g, list_.button(2, nb), "More");
     }
 
     ListLayout list_;
     bool scanning_ = false;
+    int portsPage_ = 0;   // the page of the open ports shown
+    int portsPages_ = 1;  // how many there are, as last drawn
     char message_[80] = "";
     uint32_t messageAt_ = 0;
 };

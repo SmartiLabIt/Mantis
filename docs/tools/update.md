@@ -173,9 +173,29 @@ files themselves (offset 0x30 of each `firmware.bin`, the text of [`VERSION`](..
 that the two boards match, and it must be newer than the one the boards run. The boards' codes are
 `mantis-s3` and `mantis-c5`.
 
-The news of a version is written there too, one item per line, and cannot be changed afterwards. The device
-keeps 479 characters in all. Up to 0.1.4 it also cuts an item at 159 characters and has room for 12 lines of
-about 30 characters, so keep the text within that while devices with those versions are around.
+The news of a version goes with it in one `.json` file, `release-notes.json`, for both boards, and cannot be
+changed afterwards:
+
+```json
+{
+  "product": "mantis",
+  "version": "0.1.6",
+  "notes": {
+    "en": ["First change.", "Second change."],
+    "it": ["Prima novità.", "Seconda novità."],
+    "de": ["Erste Neuerung.", "Zweite Neuerung."],
+    "fr": ["Première nouveauté.", "Deuxième nouveauté."],
+    "es": ["Primera novedad.", "Segunda novedad."]
+  }
+}
+```
+
+The version is the one of the `firmware.bin` files. All five languages are there, with the same items in the
+same order, or the console refuses the file. An item is one plain sentence for who uses the device: no dash in
+front, no line break, no markup; the names of screens and buttons stay as on the device. The device shows the
+English text and keeps 479 characters of it in all. Up to 0.1.4 it also cuts an item at 159 characters and has
+room for 12 lines of about 30 characters, so keep the text within that while devices with those versions are
+around.
 
 A developer who flashes a board from the PC after it was updated over the air: the board may be running
 its second slot, so writing only the app at 0x10000 does not take effect - see

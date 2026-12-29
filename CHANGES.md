@@ -3,6 +3,11 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.6 - 2026-12-30
+
+- Network: with more open ports than the page holds, the line that said how many were left ran under Rescan
+  and sent to the console for them. All the ports are shown on the screen, in pages (More).
+
 ## 0.1.5 - 2026-12-29
 
 - News of a version: a line longer than 159 characters lost its end, and a long text ran under the Back
