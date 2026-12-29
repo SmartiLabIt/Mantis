@@ -4,8 +4,10 @@
 // signature, the product, the board, the chip, that the version is newer and that the partition table
 // is the same, then writes the new app into the free slot of each board - the C5 first, through the link,
 // then itself - and restarts. The network is the S3's Wi-Fi (its saved network) or the cable on the C5's
-// W5500, as the user chooses; without either, no check and no update. A new app proves itself before it
-// is kept: the bootloader goes back to the previous one if it does not (see fwupdate.cpp).
+// W5500, as the user chooses; without either, no check and no update. The two boards run one version, so
+// they update together: without an answer from the C5 the console is not even asked, and nothing is
+// installed unless the check went through for both. A new app proves itself before it is kept: the
+// bootloader goes back to the previous one if it does not (see fwupdate.cpp).
 //
 // The rules come from the SmartiLab console (docs/tools/update.md has them for this firmware).
 //
@@ -82,6 +84,7 @@ struct Status {
     char message[96];   // the outcome, or what went wrong
     uint32_t done;      // progress of the current step
     uint32_t total;
+    bool installable;       // the last check found a newer version and went through for both boards
     bool availableAtStart;  // the check at start found a newer version (for the menu)
 };
 
@@ -90,7 +93,7 @@ Status status();
 bool busy();
 
 // Start a check / an install on the job's task. False if one is running, or (install) if nothing can be
-// installed: the last check must have found a newer version and no board that needs the PC.
+// installed: see Status::installable.
 bool startCheck(Net net);
 bool startInstall();
 

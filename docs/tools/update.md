@@ -19,6 +19,11 @@ Screen: System → Updates. Console: `update` (S3). Source:
 
 ## Before updating
 
+- **Both boards, on the link.** The S3 and the C5 always run the same version, so they update together:
+  the C5 must answer on the [link](../hardware/wiring.md#link-between-the-boards). If it does not,
+  smartilab.it is not even asked and the page says "The C5 does not answer: the two boards update
+  together". So nothing is offered or installed while a device is being built and the C5 is not wired
+  yet. An S3 with this firmware and no C5 is updated from the PC.
 - **A network with internet.** Wi-Fi: on the Updates screen, **Change** lists the networks the S3 can
   join (it has 2.4 GHz only); tap one and type its password. The device connects at once and checks the
   internet (it reaches smartilab.it): a green tick when both work, a red cross with the reason when not
@@ -42,11 +47,15 @@ anything is written it checks:
 
 | Check | Fails with |
 |-------|------------|
+| The C5 answers on the link, before any network is used | "The C5 does not answer: the two boards update together" |
 | The signature, with the console's public key in the firmware | "the ticket's signature does not check out" |
 | Product `mantis`, the board's code, its chip (`ESP32-S3`, `ESP32-C5`) | "the ticket is for another board" |
 | A newer version than the one the board runs (numbers compared one by one; never an older one) | "Up to date" |
 | The same partition table: the SHA-256 of the 3072 bytes at 0x8000 | "install from the PC" |
 | An app file in the version (not one whole image) that fits the free slot | "install from the PC" |
+
+Nothing is installed unless the check goes through for both boards: if the answer for one of them cannot
+be had, or does not check out, the other is not updated either.
 
 The page shows the current version and, after a check, the released one with its news; the console
 (`update`) shows each board. When a version changes the partition table, or is one whole image, the
@@ -58,6 +67,8 @@ table and the settings (NVS: the touch calibration, the saved networks) are not 
 
 ## How it installs
 
+First the C5 is asked again whether it is there; if it is not, the install stops before any download.
+
 1. **The C5.** The S3 downloads the C5's app whole into its PSRAM and checks its size and SHA-256
    against the ticket before it sends a byte. Then it sends it over the link a piece at a time, each
    acknowledged before the next. The C5 writes it into its free slot, checks the size and the SHA-256
@@ -67,8 +78,9 @@ table and the settings (NVS: the touch calibration, the saved networks) are not 
    to start.
 3. Each board's installation is reported to the console (statistics only), then the S3 restarts.
 
-If one of the two boards has nothing newer, only the other is updated. If the S3's part fails after the
-C5's, the next attempt finds the C5 up to date and installs only the S3's.
+If one of the two boards already runs the released version, only the other is updated, and the two are the
+same again: if the S3's part fails after the C5's, the next attempt finds the C5 up to date and installs
+only the S3's. When the C5 is the one behind, the version shown as current is the C5's.
 
 **Over the cable** the C5 is the S3's way to the internet: the C5 runs without PSRAM (see the
 [C5 board](../boards/esp32c5.md)) and its RAM cannot hold the TLS buffers (16 KB each way), so it only
@@ -102,8 +114,9 @@ and says so.
 ## Check at start
 
 Off at first. When it is on, the device checks once as the menu comes up after the splash, with the
-chosen network (only while the menu is shown, so it does not take a radio from a tool in use). When it
-finds a new version it asks, in a box over the menu:
+chosen network (only while the menu is shown, so it does not take a radio from a tool in use). It waits
+until the C5 answers on the link - a few seconds after a power-off, when the C5 wakes after the S3. With
+no C5 there is no check. When it finds a new version it asks, in a box over the menu:
 
     New version available
     New release: 0.1.1

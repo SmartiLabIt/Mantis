@@ -3,6 +3,20 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.4 - 2026-12-29
+
+- Updates: the two boards update together or not at all. The C5 must answer on the link before smartilab.it
+  is asked; without it nothing is offered or installed. A device being built, with the C5 not wired yet, was
+  offered the new version and installed it on the S3 alone, leaving the two boards on different versions. The
+  same held for a check that went through for the S3 and failed for the C5.
+- The check at start waits for the C5 on the link, over Wi-Fi and over the cable. With the cable it was
+  skipped if the C5 was not on the link yet as the menu came up.
+- An install asks the C5 again before the download, instead of finding out after it.
+- When only the C5 is behind, the question at start and the Updates page show the C5's version as the current
+  one. They showed the S3's, the same number as the new version.
+- Diagnostics: the dot of a row that reads DOWN was drawn over the D; the dots are further left, in one
+  column.
+
 ## 0.1.3 - 2026-12-25
 
 - Joystick: RIGHT has a pin of its own, GPIO 16 on the S3 (module pin UP); the centre click (OK) stays on

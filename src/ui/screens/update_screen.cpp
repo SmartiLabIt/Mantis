@@ -196,9 +196,7 @@ private:
         return fwupdate::busy() && (s.phase == Phase::Installing || s.phase == Phase::Restarting);
     }
     static bool installable(const fwupdate::Status& s) {
-        if (s.phase != Phase::Checked) return false;
-        if (s.s3.state == Board::NeedsPc || s.c5.state == Board::NeedsPc) return false;
-        return s.s3.state == Board::Available || s.c5.state == Board::Available;
+        return s.phase == Phase::Checked && s.installable;
     }
     static bool hasNotes(const fwupdate::Status& s) { return s.s3.notes[0] != '\0' || s.c5.notes[0] != '\0'; }
     static const char* newest(const fwupdate::Status& s) {
@@ -271,9 +269,11 @@ private:
 
         g.drawFastHLine(x, static_cast<int16_t>(a.y + 98), w, theme::kSeparator);
 
-        // The version (the two boards run the same one: an update installs both).
+        // The version (the two boards run the same one: an update installs both). If the C5 alone turns out
+        // to be behind, its own: "New version online" next to the version already on the S3 says nothing.
         char cur[24];
-        shortVersion(MANTIS_VERSION_FULL, cur, sizeof(cur));
+        const bool c5Behind = installable(s) && s.s3.state != Board::Available;
+        shortVersion(c5Behind ? s.c5.current : MANTIS_VERSION_FULL, cur, sizeof(cur));
         g.setFont(theme::kFontText);
         g.setTextColor(theme::kTextDim);
         g.drawString("Current version", x, static_cast<int16_t>(a.y + 106));
@@ -321,14 +321,14 @@ private:
                 snprintf(head, sizeof(head), "New version online: %s", newest(s));
                 color = theme::kWarning;
                 snprintf(line, sizeof(line), "Install it from the PC: smartilab.it/firmware");
-            } else if (s.s3.state == Board::Available || s.c5.state == Board::Available) {
+            } else if (s.installable) {
                 snprintf(head, sizeof(head), "New version online: %s", newest(s));
                 color = theme::kAccent;
             } else if (s.s3.state == Board::Error || s.c5.state == Board::Error) {
                 snprintf(head, sizeof(head), "Check failed");
                 color = theme::kError;
                 snprintf(line, sizeof(line), "%s", s.s3.state == Board::Error ? s.s3.reason : s.c5.reason);
-            } else if (s.s3.state == Board::NotReleased) {
+            } else if (s.s3.state == Board::NotReleased || s.c5.state == Board::NotReleased) {
                 snprintf(head, sizeof(head), "No version online yet");
                 color = theme::kTextDim;
             } else {

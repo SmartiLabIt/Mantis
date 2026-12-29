@@ -59,7 +59,8 @@ int16_t drawRow(Gfx& g, int16_t x, int16_t y, int16_t w, const char* name, State
     g.drawString(name, x, static_cast<int16_t>(y + 11));
     const uint16_t c = s == State::Up ? theme::kAccent : s == State::Down ? theme::kError : theme::kTextDim;
     const int16_t right = static_cast<int16_t>(x + w);
-    g.fillCircle(static_cast<int16_t>(right - 52), static_cast<int16_t>(y + 11), 3, c);
+    // One column for the dots, clear of the widest word: DOWN is 58 px in this font.
+    g.fillCircle(static_cast<int16_t>(right - 68), static_cast<int16_t>(y + 11), 3, c);
     g.setFont(theme::kFontBold);
     g.setTextDatum(lgfx::textdatum_t::middle_right);
     g.setTextColor(c);

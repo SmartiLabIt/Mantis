@@ -99,7 +99,8 @@ Flash the boards **before** wiring them, each with its own USB cable and nothing
 - **From the browser** — with the Web Flasher at [smartilab.it/firmware](https://smartilab.it/firmware/#mantis): choose
   the board, connect the cable, install; the C5 first, then the S3. Nothing to set up on the PC. Step by
   step: [Install from the browser](install.md). Later versions install from the device itself, over
-  Wi-Fi or the cable (System → Updates, see [update](tools/update.md)).
+  Wi-Fi or the cable (System → Updates, see [update](tools/update.md)), once the two boards are linked
+  (step 9 below): they update together, so with no C5 on the link no update is offered.
 - **From the source** — with PlatformIO, one environment per board:
 
 ```sh

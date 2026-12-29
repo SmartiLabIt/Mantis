@@ -8,7 +8,8 @@
 // public key below), the product, the board, the chip, a newer version, the same partition table and a
 // size that fits the free slot. Only the app is written, into the free slot; the bootloader, the table
 // and the settings are never touched over the air. The C5 goes first: the S3 that drives it is the one
-// that works now. Then the S3 itself, which restarts last.
+// that works now. Then the S3 itself, which restarts last. Both or none: a device still being wired, with
+// no C5 on the link, would otherwise update its S3 alone and end up with two versions.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -334,6 +335,18 @@ bool askInfo(PeerOta& out, uint32_t timeoutMs) {
 bool askInfoTries(PeerOta& out) {
     for (int t = 0; t < 3; ++t)
         if (askInfo(out, 3000)) return true;
+    return false;
+}
+
+// Before any network: the C5 must answer, as the two boards update together. Not the link alone but the
+// update's own Hello, which also tells a C5 too old to be updated over the link. True on a board profile
+// without a link: there is no second board.
+bool peerReady(Net net, PeerOta& out) {
+    if (!c5::available()) return true;
+    setStep("C5: asking its version");
+    if (askInfoTries(out)) return true;
+    if (net == Net::Lan) setCable(Cable::NoC5);
+    fail("The C5 does not answer: the two boards update together.");
     return false;
 }
 
@@ -770,8 +783,17 @@ void runCheck(Net net, bool atStart) {
     setBoard(true, c5);
     S->planS3 = AppPlan{};
     S->planC5 = AppPlan{};
+    portENTER_CRITICAL(&g_mux);
+    S->st.installable = false;
+    portEXIT_CRITICAL(&g_mux);
     setPhase(Phase::Connecting);
     setMessage("%s", "");
+    PeerOta peer{};
+    if (!peerReady(net, peer)) {
+        setReason(c5, Board::Missing, "the C5 does not answer");
+        setBoard(true, c5);
+        return;
+    }
     if (!connect(net)) return;
     setPhase(Phase::Checking);
 
@@ -787,17 +809,19 @@ void runCheck(Net net, bool atStart) {
     if (net == Net::Wifi && s3.state != Board::Error) setWifi(WifiState::Online, "%s", netscan::savedSsid());
     else if (net == Net::Wifi) setWifi(WifiState::NoInternet, "No internet: %s", s3.reason);
 
-    setStep("C5: asking smartilab.it");
-    PeerOta peer{};
-    if (!c5::available() || !askInfoTries(peer)) {
-        setReason(c5, Board::Missing, "the C5 does not answer");
+    if (!c5::available()) {
+        setReason(c5, Board::Missing, "no second board");
     } else {
+        setStep("C5: asking smartilab.it");
         strncpy(c5.current, peer.version, sizeof(c5.current) - 1);
         checkBoard(net, kBoardC5, kChipC5, peer.version, peer.capable, peer.slotSize, peer.table, c5, S->planC5);
     }
     setBoard(true, c5);
     disconnect(net);
 
+    // Both or none: a board whose check did not go through holds the other one back too.
+    auto checked = [](const BoardStatus& b) { return b.state == Board::UpToDate || b.state == Board::Available; };
+    if (!checked(s3) || (c5::available() && !checked(c5))) S->planS3.go = S->planC5.go = false;
     const bool any = S->planS3.go || S->planC5.go;
     const bool pc = s3.state == Board::NeedsPc || c5.state == Board::NeedsPc;
     if (pc) {
@@ -806,14 +830,15 @@ void runCheck(Net net, bool atStart) {
         setMessage("A newer version is ready to install.");
     } else if (s3.state == Board::Error || c5.state == Board::Error) {
         setMessage("The check did not complete.");
-    } else if (s3.state == Board::NotReleased && c5.state != Board::UpToDate) {
+    } else if (s3.state == Board::NotReleased || c5.state == Board::NotReleased) {
         setMessage("smartilab.it has no released version yet.");
     } else {
         setMessage("Up to date.");
     }
     portENTER_CRITICAL(&g_mux);
     S->st.phase = Phase::Checked;
-    if (atStart && any && !pc) S->st.availableAtStart = true;
+    S->st.installable = any;
+    if (atStart && any) S->st.availableAtStart = true;
     portEXIT_CRITICAL(&g_mux);
 }
 
@@ -981,8 +1006,13 @@ bool installS3(Net net) {
 void runInstall(Net net) {
     const bool c5 = S->planC5.go;
     const bool s3 = S->planS3.go;
+    portENTER_CRITICAL(&g_mux);
+    S->st.installable = false;  // used up: the next install wants a new check
+    portEXIT_CRITICAL(&g_mux);
     setPhase(Phase::Installing);
     setMessage("%s", "");
+    PeerOta peer{};
+    if (!peerReady(net, peer)) return;  // it was there at the check: still, before the download
     if (!connect(net)) return;
     if (c5) {
         const bool ok = sendC5OverLink(net);
@@ -1015,6 +1045,9 @@ void runInstall(Net net) {
         ESP.restart();
     }
     disconnect(net);
+    portENTER_CRITICAL(&g_mux);
+    S->st.availableAtStart = false;
+    portEXIT_CRITICAL(&g_mux);
     setMessage("Done: the C5 runs %s.", S->planC5.version);
     setPhase(Phase::Checked);
 }
@@ -1224,9 +1257,7 @@ bool startCheck(Net net) { return S != nullptr && startJob(Kind::Check, net); }
 bool startInstall() {
     if (S == nullptr) return false;
     const Status s = status();
-    if (s.phase != Phase::Checked) return false;
-    if (s.s3.state == Board::NeedsPc || s.c5.state == Board::NeedsPc) return false;
-    if (!S->planS3.go && !S->planC5.go) return false;
+    if (s.phase != Phase::Checked || !s.installable) return false;
     return startJob(Kind::Install, s.net);
 }
 
@@ -1296,6 +1327,8 @@ void openUpdatesPage() { ui::openScreenTitled("Updates"); }
 
 // The check at start: once, a while after the start, if it is on and the chosen network can be had - and
 // only while the menu is shown, so it does not take the Wi-Fi radio or the C5's bus from a tool in use.
+// It waits for the C5 on the link: after a power-off the C5 wakes a few seconds after the S3, and on a
+// device still being built it is not there, so no check runs and no update is offered.
 // When it finds a new version it asks, once, over the menu: Yes opens the Updates page, No does nothing.
 void mainLoop() {
     static bool asked = false;
@@ -1304,17 +1337,18 @@ void mainLoop() {
         if (s.availableAtStart) {
             asked = true;
             char release[40], current[40];
-            snprintf(release, sizeof(release), "New release: %s",
-                     s.s3.state == Board::Available ? s.s3.latest : s.c5.latest);
-            snprintf(current, sizeof(current), "Current: %s", MANTIS_VERSION);
+            const BoardStatus& b = s.s3.state == Board::Available ? s.s3 : s.c5;  // the board that is behind
+            snprintf(release, sizeof(release), "New release: %s", b.latest);
+            snprintf(current, sizeof(current), "Current: %.*s", static_cast<int>(strcspn(b.current, "+")), b.current);
             ui::ask("New version available", release, current, "Update now?", "Yes", "No", openUpdatesPage);
         }
     }
     if (S == nullptr || g_startChecked || !g_atStart || millis() < kCheckAtStartMs || !ui::onMenu() || g_busy)
         return;
+    if (c5::available() && !c5::linkUp()) return;
     g_startChecked = true;
     if (g_net == Net::Wifi && !netscan::hasCreds()) return;
-    if (g_net == Net::Lan && !c5::linkUp()) return;
+    if (g_net == Net::Lan && !c5::available()) return;
     startJob(Kind::CheckAtStart, g_net);
 }
 
