@@ -30,7 +30,7 @@ namespace services {
 
 namespace {
 
-constexpr int kMax = 48;
+constexpr int kMax = 128;
 
 struct Query {
     const char* service;  // the mDNS service, without the "._tcp"
@@ -241,10 +241,21 @@ void startScan() {  // async discovery on a task, so the C5's inter-board link k
 
 int scan(char* status, size_t statusSize) {
     if (c5::available()) {  // the W5500 is on the C5: discover there and ingest the streamed services
+        const uint32_t seq = c5::ethJobSeq();
         const uint32_t prev = c5::servicesDoneMs();
         c5::requestServices();
         const uint32_t t0 = millis();
-        while (c5::servicesDoneMs() == prev && millis() - t0 < 50000) delay(50);  // mDNS is slow (~40 s)
+        // the C5 brings its link up first (10 s at most), then mDNS is slow (~40 s)
+        while (c5::servicesDoneMs() == prev && millis() - t0 < 65000) delay(50);
+        if (c5::servicesDoneMs() == prev) {
+            say(status, statusSize, "no answer from the C5");
+            return -1;
+        }
+        if (c5::ethJobSeq() != seq && c5::ethJobKind() == link::EthJobServices &&
+            c5::ethJobResult() != link::EthJobOk) {
+            say(status, statusSize, ethernet::jobText(c5::ethJobResult()));
+            return -1;
+        }
         char msg[48];
         snprintf(msg, sizeof(msg), "%d service%s on the wire", count(), count() == 1 ? "" : "s");
         say(status, statusSize, msg);

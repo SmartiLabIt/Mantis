@@ -11,8 +11,10 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/psram.h"
 #include "drivers/sdcard.h"
 #include "hal/hal.h"
+#include "tools/subghz/subghz.h"  // kMaxEdges
 #include "tools/link/link.h"  // c5::sendSubghzCap / subghzReplay - the CC1101 is on the C5
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -136,12 +138,12 @@ private:
     void replaySelected() {
         char path[80];
         snprintf(path, sizeof(path), "%s/%s", subghzstore::dir(), names_[selected_]);
-        static uint16_t edges[512];
+        static PsramArray<uint16_t, subghztool::kMaxEdges> edges;  // in PSRAM (core/psram.h)
         uint32_t freq = 0;
         int n = 0;
-        if (subghzstore::load(path, freq, edges, 512, n) && n > 0) {
+        if (subghzstore::load(path, freq, edges.data(), subghztool::kMaxEdges, n) && n > 0) {
             c5::subghzSetFreq(freq);
-            c5::sendSubghzCap(edges, n);  // stream the edges into the C5's capture buffer...
+            c5::sendSubghzCap(edges.data(), n);  // stream the edges into the C5's capture buffer...
             c5::subghzReplay();           // ...then transmit them (commands run in order on the C5)
             char disp[40];
             strlcpy(disp, names_[selected_], sizeof(disp));

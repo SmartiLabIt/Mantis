@@ -5,6 +5,8 @@ dist/
 *.elf
 *.map
 
+/public-releases/
+
 # Generated at build time by tools/pio/version.py
 include/mantis_version.h
 

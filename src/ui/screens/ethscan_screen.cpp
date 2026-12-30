@@ -17,6 +17,7 @@
 #include "hal/hal.h"
 #include "mantis_ports.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"
 #include "tools/ethhosts/ethhosts.h"
 #include "tools/ethscan/ethscan.h"
 #include "ui/draw.h"
@@ -36,13 +37,13 @@ uint8_t g_target[4] = {0, 0, 0, 0};
 
 void findHostsJob() {
     char tmp[48];
-    if (!ethernet::started()) ethernet::up(tmp, sizeof(tmp));  // up() handles the shared SD bus
+    if (!c5::available() && !ethernet::started()) ethernet::up(tmp, sizeof(tmp));  // the C5 brings its own up
     ethhosts::scan(g_status, sizeof(g_status));
 }
 
 void portScanJob() {
     char tmp[48];
-    if (!ethernet::started()) ethernet::up(tmp, sizeof(tmp));
+    if (!c5::available() && !ethernet::started()) ethernet::up(tmp, sizeof(tmp));  // the C5 brings its own up
     ethscan::scanHost(g_target, g_status, sizeof(g_status));
 }
 
@@ -160,7 +161,7 @@ private:
             const Rect r = list_.row(0);
             draw::wrapped(g,
                           "Tap 'Find' to list the hosts on the wire (an ARP sweep), then tap one to "
-                          "port-scan it. Unmount the SD card first. Only a network you may test.",
+                          "port-scan it. Only a network you may test.",
                           r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {
@@ -170,14 +171,14 @@ private:
             snprintf(ip, sizeof(ip), "%u.%u.%u.%u", host.ip[0], host.ip[1], host.ip[2], host.ip[3]);
             snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", host.mac[0], host.mac[1],
                      host.mac[2], host.mac[3], host.mac[4], host.mac[5]);
+            // The IP above, the MAC below it: side by side, a long IP ran into the MAC.
             g.setFont(theme::kFontBold);
             g.setTextColor(theme::kAccent);
             g.setTextDatum(lgfx::textdatum_t::middle_left);
-            g.drawString(ip, r.x + 8, r.y + r.h / 2);
+            g.drawString(ip, r.x + 8, static_cast<int16_t>(r.y + 11));
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::middle_right);
-            g.drawString(mac, static_cast<int16_t>(r.x + r.w - 4), r.y + r.h / 2);
+            g.drawString(mac, r.x + 8, static_cast<int16_t>(r.y + 26));
             g.drawFastHLine(r.x + 6, r.y + r.h - 1, r.w - 12, theme::kSeparator);
         }
         list_.drawFrame(g, n);

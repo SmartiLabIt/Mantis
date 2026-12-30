@@ -49,7 +49,8 @@ struct Obs {
 };
 
 PsramArray<Station, kMaxStations> g_st;  // in PSRAM (core/psram.h)
-int g_order[kMaxStations];
+// The display order, in PSRAM with the table (core/psram.h).
+PsramArray<int, kMaxStations> g_order;
 int g_count = 0;
 bool g_running = false;
 std::atomic<uint32_t> g_frames {0};

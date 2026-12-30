@@ -15,7 +15,10 @@
 
 namespace mantis::subghztool {
 
-constexpr int kMaxEdges = 512;  // a captured OOK frame (with repeats) as raw mark/space microseconds
+// A captured OOK frame (with repeats) as raw mark/space microseconds. A gate remote filled the 512 of
+// before 0.1.7 (510 edges); the C5 keeps two such buffers in its internal RAM (the receive interrupt writes
+// one), 8 KB.
+constexpr int kMaxEdges = 2048;
 
 void begin();
 bool begun();

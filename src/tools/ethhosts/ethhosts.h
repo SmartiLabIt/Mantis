@@ -27,6 +27,15 @@ struct Host {
 // hosts found, or -1 if the link is not up.
 int scan(char* status, size_t statusSize);
 
+// The sweep in steps, for the C5's link loop, which must not block: sweepBegin() sets it up (false,
+// with the reason in status, without an address on the wire); sweepStep() sends the next few ARP
+// requests and returns true once both rounds are sent (a reply lost in the first is asked for again);
+// kSettleMs later, sweepEnd() stops listening. scan() runs them in a row.
+constexpr uint32_t kSettleMs = 1500;
+bool sweepBegin(char* status, size_t statusSize);
+bool sweepStep();
+void sweepEnd();
+
 int count();
 const Host& at(int i);
 void clear();

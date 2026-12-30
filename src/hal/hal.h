@@ -70,4 +70,9 @@ void setLed(bool on);
 
 [[noreturn]] void restart();
 
+// Sets the board's drive strength (BoardDef::busPads) on an SPI bus's clock and data-out pads and on a
+// chip-select. A no-op on a board that keeps the chip default. Call it after a driver (re)attaches the
+// bus, as attaching may configure the pads again.
+void busPads(const SpiBus& bus, int8_t cs);
+
 }  // namespace mantis::hal

@@ -54,7 +54,7 @@ list is pushed back to the C5 first) or **Delete** removes the file. Each signal
 ## How it works
 
 The CC1101 receives on one frequency, 433.92 MHz at start, and puts the demodulated on/off signal (OOK)
-on its GDO0 pin. A capture is the list of pulse and pause times, up to 512, ending at the first pause
+on its GDO0 pin. A capture is the list of pulse and pause times, up to 2048, ending at the first pause
 longer than about 15 ms. Very short glitches from the demodulator are merged out before decoding. To
 name the signal the tool builds a histogram of the edge widths, takes the shortest well-populated width
 as the base time, finds the two long sync pauses, and decodes the one clean frame between them; if it

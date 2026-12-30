@@ -25,7 +25,7 @@ struct Probe {
     uint32_t lastSeen;
 };
 
-constexpr int kMaxProbes = 96;
+constexpr int kMaxProbes = 192;
 constexpr uint32_t kFreshMs = 60000;
 
 void start();

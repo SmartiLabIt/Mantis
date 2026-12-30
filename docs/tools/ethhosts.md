@@ -18,9 +18,11 @@ also reads the ARP replies. It then sends an ARP request to each address in the 
 address and mask the link was given) and, after a short settle, lists the senders it heard. The ARP
 frames are built and parsed in lib/MantisCore (`mantis_arp`), with host tests (`test/test_arp`).
 
-The sweep is capped so a large subnet does not take too long; a home /24 (254 addresses) takes a
-couple of seconds. The W5500 is on the C5; this tool runs there, driven from the S3 over the link.
-Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
+Every address is asked twice, so a reply lost the first time is asked for again. The sweep is capped
+(1024 addresses) so a large subnet does not take too long; a home /24 (254 addresses) takes a few
+seconds. Up to 254 hosts are listed. The W5500 is
+on the C5; this tool runs there, driven from the S3 over the link. The C5 brings the wired link up by
+itself first; when it cannot, the result says why (no cable, no DHCP address).
 
 ## Command `ethhosts`
 
@@ -30,8 +32,6 @@ Bring the wired link up first with the [ethernet](ethernet.md) tool (`eth up`).
 | `ethhosts scan` | Sweeps the local subnet with ARP and lists the hosts |
 
 ```
-mantis> eth up
-  bringing the C5's wired link up... (run 'eth' for the result)
 mantis> ethhosts scan
   sweeping on the C5... (run 'ethhosts' for the result)
 mantis> ethhosts
@@ -43,9 +43,9 @@ mantis> ethhosts
 
 ## Screen
 
-**Hosts**, in the **Ethernet** interface. Tap **Scan** to bring the link up if needed and sweep the
-subnet; the hosts (IP and MAC) then list, with **Rescan** to run it again. Hosts past the ones that
-fit are shown on the console.
+**Hosts**, in the **Ethernet** interface. Tap **Scan** to sweep the subnet (the link comes up by
+itself); the hosts then list, each with its IP and the MAC below it, with **Rescan** to run it again.
+The arrows page through a long list.
 
 ## Notes
 

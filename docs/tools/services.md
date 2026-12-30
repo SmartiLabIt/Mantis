@@ -20,12 +20,12 @@ With the link up, the tool runs three passes over the wired interface:
 - **NetBIOS**: a node-status query to each host on the subnet, reading the unique workstation name out
   of the reply (the builder and parser are in `lib/MantisCore`, `mantis_netbios`, with host tests).
 
-It records one row per endpoint - the name, a friendly kind label, the IP and the port. The whole scan
-takes about twenty seconds.
+It records one row per endpoint (up to 128) - the name, a friendly kind label, the IP and the port. The whole scan
+takes about forty seconds.
 
-The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
-up first with the [ethernet](ethernet.md) tool (`eth up`). Discovery takes about forty seconds; it
-runs on the C5 so the inter-board link stays live while it works.
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. The C5 brings the
+wired link up by itself first; the discovery runs on a task of its own, so the link between the boards
+stays live while it works. When it cannot run, the result says why (no cable, no DHCP address).
 
 ## Command `services`
 

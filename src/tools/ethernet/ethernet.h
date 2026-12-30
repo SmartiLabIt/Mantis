@@ -34,6 +34,12 @@ struct Link {
 // seconds; writes a short result into `status`. Returns true if the controller was found and the
 // driver started (even if no cable is in yet).
 bool up(char* status, size_t statusSize);
+// The first half of up(): starts the driver and returns at once, without waiting for the link or DHCP
+// (the C5 waits in its link loop, which must not block). Local only. false, with the reason, if the
+// W5500 cannot be started.
+bool upBegin(char* status, size_t statusSize);
+// What the result of a wired job on the C5 means, for the screens (link::EthJobResult).
+const char* jobText(uint8_t result);
 void down();            // stop the interface
 bool started();
 // Whether the W5500 answers on SPI, for the Diagnostics screen: true while the interface is up (the

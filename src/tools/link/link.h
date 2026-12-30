@@ -21,6 +21,14 @@ using Handler = void (*)(const uint8_t* payload, uint8_t len);
 void send(const uint8_t* payload, uint8_t len);
 void setHandler(Handler handler);
 
+// The link's speed. The update raises it for a transfer, both boards together (otalink Speed), and puts it
+// back to the board's own after; what was already sent leaves at the old speed first. Safe from any task.
+void setBaud(uint32_t baud);
+uint32_t baud();
+uint32_t ownBaud();
+// Frames this board received that did not check out, since the start (the link's error count).
+uint32_t droppedFrames();
+
 }  // namespace mantis::linkota
 
 namespace mantis::c5 {
@@ -137,6 +145,14 @@ void ethDown();
 void ethRefresh();
 const link::EthStatus& ethStatus();
 uint32_t ethStatusMs();
+
+// Every wired job on the C5 (up, hosts, port scan, services, LLDP, ARP watch) ends with an EthJob frame:
+// its kind and result (link::EthJobKind, link::EthJobResult). ethJobSeq() counts them: a proxy reads it
+// before sending, then waitEthJob() waits, on the worker task, for the job of that kind to end.
+uint32_t ethJobSeq();
+uint8_t ethJobKind();
+uint8_t ethJobResult();
+bool waitEthJob(uint8_t kind, uint32_t seq, uint32_t timeoutMs);
 
 // Ask the C5 to ARP-sweep the wired subnet and stream the hosts into the local ethhosts table (the
 // Hosts screen renders them). requestEthHosts() clears the table and sends the command; the C5 runs

@@ -21,6 +21,10 @@ namespace mantis::neighbor {
 void start(char* status, size_t statusSize);  // begin listening (the link must be up)
 void stop();
 bool running();
+// The master's side, when the W5500 is on the C5: the C5 could not start the watch (no cable, no DHCP
+// address...); running() turns false and problem() says why, until the next start().
+void failed(const char* why);
+const char* problem();
 
 bool has();                         // a neighbour has been captured
 const lldp::Neighbour& get();

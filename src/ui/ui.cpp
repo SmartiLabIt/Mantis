@@ -680,9 +680,11 @@ void render() {
 
 // The wired tools bring the Ethernet up when they need it. Leaving one takes it down again, which puts
 // the W5500 back in reset (its clock disturbs the GPS), unless a wired job keeps running behind the menu
-// (the ARP guard, the neighbour watch, the ARP MITM).
+// (the ARP guard, the neighbour watch, the ARP MITM). With the W5500 on the C5 the C5 brings it up by itself for a job, so the
+// S3's mirror of its state may not show it yet: there it is always taken down.
 void releaseWired() {
-    if (!hal::has(hal::CapEthernet) || !ethernet::started()) return;
+    if (!hal::has(hal::CapEthernet)) return;
+    if (!c5::available() && !ethernet::started()) return;
     if (arpguard::running() || neighbor::running() || arpmitm::running()) return;
     ethernet::down();
 }

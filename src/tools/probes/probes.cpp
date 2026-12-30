@@ -46,7 +46,8 @@ struct Obs {
 };
 
 PsramArray<Probe, kMaxProbes> g_pr;  // in PSRAM (core/psram.h)
-int g_order[kMaxProbes];
+// The display order, in PSRAM with the table (core/psram.h).
+PsramArray<int, kMaxProbes> g_order;
 int g_count = 0;
 bool g_running = false;
 std::atomic<uint32_t> g_requests {0};

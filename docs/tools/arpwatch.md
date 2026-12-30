@@ -13,7 +13,7 @@ Run it on a second device to catch a man-in-the-middle in the act. Needs the W55
 
 With the link up, the tool taps the received ARP frames ([`net/ethl2`](../../src/net/ethl2.h)) and
 feeds each (IP, MAC) pair to the detector in lib/MantisCore (`mantis_arpwatch`), which keeps the
-bindings and decides when a pair is an alert:
+bindings (up to 254, a whole /24) and decides when a pair is an alert:
 
 - **MAC changed** - a known IP is now at a different MAC. If that IP is the gateway, it is the classic
   sign of a man-in-the-middle.
@@ -42,7 +42,8 @@ mantis> arpwatch
 ## Screen
 
 **ARP watch**, in the **Ethernet** interface, section **Defense**. Tap **Start** to watch; alerts
-(the host, its new MAC, and why) show in red, with **Clear** to reset. Bring the link up first.
+show in red: the host's IP, and below it the MAC and why (**MAC changed** or **many IPs**), with
+**Clear** to reset. The C5 brings the wired link up by itself; when it cannot, the screen says why.
 
 ## Notes
 

@@ -33,7 +33,12 @@ public:
     const char* icon() const override { return "lan"; }
     uint16_t order() const override { return 25; }
 
-    bool update() override { return neighbor::running(); }
+    bool update() override {  // while it runs, and once more when it stops (a failure shows)
+        const bool r = neighbor::running();
+        const bool changed = r != wasRunning_;
+        wasRunning_ = r;
+        return r || changed;
+    }
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
@@ -73,7 +78,7 @@ private:
             draw::fitted(g, message_, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
             return;
         }
-        const char* t = neighbor::has() ? "Neighbour found" : (neighbor::running() ? "Listening..." : "Stopped");
+        const char* t = neighbor::has() ? "Neighbour found" : (neighbor::running() ? "Listening..." : (neighbor::problem()[0] ? neighbor::problem() : "Stopped"));
         g.setTextColor(neighbor::has() ? theme::kText : theme::kTextDim);
         draw::fitted(g, t, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
     }
@@ -90,7 +95,7 @@ private:
                 ? "Listening for the switch you are plugged into. A managed switch (or AP, phone, NAS) "
                   "sends LLDP or CDP about every 30 seconds - give it a moment."
                 : "Tap Start to find which switch and port you are on, from the LLDP/CDP it sends. "
-                  "Bring the link up first. Unmanaged switches stay silent.";
+                  "Unmanaged switches stay silent.";
             draw::wrapped(g, msg, x, y, static_cast<int16_t>(area.w - 2 * x), 18);
             return;
         }
@@ -139,6 +144,7 @@ private:
 
     ListLayout list_;
     char message_[80] = "";
+    bool wasRunning_ = false;
     uint32_t messageAt_ = 0;
 };
 

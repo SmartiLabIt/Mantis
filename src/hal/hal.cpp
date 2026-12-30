@@ -6,10 +6,21 @@
 #include <esp_chip_info.h>
 #include <esp_mac.h>
 #include <esp_system.h>
+#include <driver/gpio.h>
 #include <esp_timer.h>
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+
+// The console on the chip's own USB (USB Serial/JTAG, the S3): see usbLeave below.
+#include <soc/soc_caps.h>
+#if defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE == 1 && defined(ARDUINO_USB_CDC_ON_BOOT) && \
+    ARDUINO_USB_CDC_ON_BOOT == 1 && SOC_USB_SERIAL_JTAG_SUPPORTED
+#include <esp_rom_sys.h>
+#include <soc/usb_serial_jtag_struct.h>
+#define MANTIS_USB_CONSOLE 1
+#endif
 
 #include "drivers/i2c.h"
 #include "drivers/rtc.h"
@@ -62,7 +73,27 @@ const char* resetReasonText(esp_reset_reason_t r) {
 
 }  // namespace
 
+#if defined(MANTIS_USB_CONSOLE)
+namespace {
+// Before a software restart the console's USB leaves the bus for a moment (D+ without its pull-up), as it
+// does at the reset button: the PC sees the board go and come back, and opens a new session once the new
+// start connects it again (the Arduino core's HWCDC::begin turns the pull-up back on). Without it the PC
+// kept its session across the restart while the board started its USB afresh, and the port sometimes
+// stopped answering until the reset button was pressed: seen when the update restarted the S3 with the
+// port open. A shutdown handler: it runs on every esp_restart (the update and its rollback, Restart, the
+// console's restart), not on a crash.
+void usbLeave() {
+    USB_SERIAL_JTAG.conf0.pad_pull_override = 1;
+    USB_SERIAL_JTAG.conf0.dp_pullup = 0;
+    esp_rom_delay_us(100000);  // long enough for the PC's hub to see the board gone
+}
+}  // namespace
+#endif
+
 void begin() {
+#if defined(MANTIS_USB_CONSOLE)
+    esp_register_shutdown_handler(usbLeave);
+#endif
     g_caps = kBoard.caps;
     if (psramFound()) g_caps |= CapPsram;
 
@@ -124,6 +155,15 @@ void begin() {
 }
 
 const BoardDef& board() { return kBoard; }
+
+void busPads(const SpiBus& bus, int8_t cs) {
+    const uint8_t drive = kBoard.busPads.drive;
+    if (drive == 0) return;
+    const gpio_drive_cap_t cap = static_cast<gpio_drive_cap_t>(drive - 1);
+    for (const int8_t pin : {bus.sck, bus.mosi, cs}) {
+        if (pin >= 0) gpio_set_drive_capability(static_cast<gpio_num_t>(pin), cap);
+    }
+}
 
 uint32_t caps() { return g_caps; }
 
@@ -206,6 +246,9 @@ void setLed(bool on) {
     digitalWrite(kBoard.led.pin, (on != kBoard.led.activeLow) ? HIGH : LOW);
 }
 
+// The console's output goes out before the restart: a restart in the middle of a transfer to the PC (the
+// update restarted the S3 that way, with the PC asking for its state) left the S3's USB port unanswering on
+// the PC until the reset button was pressed. Then usbLeave (above) takes the USB off the bus for a moment.
 void restart() {
     Serial.flush();
     delay(100);

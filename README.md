@@ -222,7 +222,7 @@ signals above the mantis in the logo stand for it. See
 | Board | Chip | Radios | Status | Guide |
 |-------|------|--------|--------|-------|
 | **ESP32-S3 Nano N16R8** | ESP32-S3, 2 cores, 16 MB flash, 8 MB PSRAM | Wi-Fi 2.4 GHz, BLE 5 | Brain and link master; runs standalone | [esp32s3-nano](docs/boards/esp32s3-nano.md) |
-| **Waveshare ESP32-C5-WIFI6-KIT** (or DevKitC-1) | ESP32-C5, 1 core, PSRAM not used by the firmware | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Wi-Fi radio and the SPI radio modules: runs the Wi-Fi and wired-network tools and streams to the S3 over the link | [esp32c5](docs/boards/esp32c5.md) |
+| **Waveshare ESP32-C5-WIFI6-KIT** (or DevKitC-1) | ESP32-C5, 1 core, 8 MB PSRAM (in the ESP32-C5HR8) | Wi-Fi 6 (2.4 + 5 GHz), BLE 5 | Wi-Fi radio and the SPI radio modules: runs the Wi-Fi and wired-network tools and streams to the S3 over the link | [esp32c5](docs/boards/esp32c5.md) |
 
 Adding a board means writing one profile file: see [the HAL guide](docs/hal.md).
 
@@ -272,7 +272,7 @@ Everything listed as available runs on the reference build. What changed, versio
 | LoRa (SX1262, 868 MHz, on the C5): a Monitor that shows the activity and finds which spreading factor a transmission uses, a Sniffer that reads the packets and records them to the SD card, a Scanner that visits the frequencies of the known networks (LoRaWAN, Meshtastic, MeshCore, Reticulum) and names those on the air, a Waterfall of the activity across the band over time, a Logger that records the activity with the GPS position to a CSV, Messaging: short encrypted text between Mantis units, duty-cycle aware, a Range test: ping and echo with the signal both ways against the distance, a Beacon: a test beacon one way, the beacons missed and where they were heard, and a Meshtastic and a MeshCore node: the nodes heard, the chat of the public and your own channels, direct messages encrypted and acknowledged, in a shared chat look, and Reticulum: the destinations announced, with their signatures checked, and an RNode for a computer running Reticulum over USB | [Monitor, Sniffer, Scanner, Waterfall, Logger, Messaging, Range test, Beacon, Meshtastic, MeshCore, Reticulum](docs/tools/lora.md) |
 | On-screen keyboard and navigation-joystick support, so every tool works from the device alone | Available |
 | GPS (NEO-6M): position and UTC time; exclusion zones where the tools log no position; wardriving to a WiGLE CSV, with points of interest; the position of the LoRa Logger's rows | Available |
-| Update over the air from smartilab.it, both boards, over the Wi-Fi or the cable on the C5: a signed ticket, the version and the partition table checked, the previous version back if the new one does not start; with the check at start turned on, a notice when a new version is out | [Available](docs/tools/update.md) |
+| Update over the air from smartilab.it, both boards in about a minute and a half, the C5 fetching for both over its Wi-Fi (2.4 or 5 GHz) or its cable: a signed ticket, the version and the partition table checked, both new versions written and checked before either starts, kept by both boards together or given up by both; with the check at start turned on, a notice when a new version is out | [Available](docs/tools/update.md) |
 | Install from the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#mantis), both boards | [Available](docs/install.md) |
 
 </details>

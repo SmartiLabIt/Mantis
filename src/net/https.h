@@ -1,10 +1,10 @@
 // Mantis - the device's own HTTPS requests (to smartilab.it, for the update over the air).
 //
-// A small HTTP/1.1 client over TLS (mbedTLS), on a transport the caller picks: a TCP socket on the S3's
-// Wi-Fi, or a TCP connection the C5 opens on its wired Ethernet and carries over the link (the C5 has no
-// memory for TLS: the S3 encrypts, the C5 only passes the bytes on). Only the roots in https_roots.h are
-// trusted. One request at a time, blocking: call it from a task of its own, never from the main loop.
-// The body of a GET is handed to a sink as it arrives. Built for the boards with a display (the S3).
+// A small HTTP/1.1 client over TLS (mbedTLS), on a transport the caller picks: a TCP socket on the board's
+// own Wi-Fi or Ethernet, or (on the S3) a TCP connection the C5 opens on its wired Ethernet and carries
+// over the link. Only the roots in https_roots.h are trusted. One request at a time, blocking: call it
+// from a task of its own, never from the main loop. The body of a GET is handed to a sink as it arrives.
+// Built for both boards: the C5 fetches its own app with it (its 8 MB of PSRAM hold the TLS buffers).
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab

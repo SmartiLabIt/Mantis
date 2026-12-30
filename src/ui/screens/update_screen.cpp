@@ -75,8 +75,10 @@ public:
         const uint32_t now = millis();
         const fwupdate::Status s = fwupdate::status();
         const bool busy = fwupdate::busy();
+        // The progress is not in it: redrawn at each 4 KB, the page took the S3's app over the link at half the
+        // speed (19 redraws a second held up the link's receive interrupt, and pieces were lost).
         const uint32_t sig = static_cast<uint32_t>(s.phase) * 7919u + static_cast<uint32_t>(s.wifi) * 131u +
-                             static_cast<uint32_t>(s.cable) * 17u + s.done / 4096u + (busy ? 1u : 0u);
+                             static_cast<uint32_t>(s.cable) * 17u + (busy ? 1u : 0u);
         // While a job runs: four times a second (the spinner, the progress); otherwise when something changes.
         if (sig != lastSig_ || (busy && now - lastDraw_ >= 250)) {
             lastSig_ = sig;
@@ -404,11 +406,12 @@ private:
             const bool saved = netscan::hasCreds() && strcmp(n.ssid, netscan::savedSsid()) == 0;
             g.setTextColor(saved ? theme::kAccent : theme::kText);
             draw::fitted(g, n.ssid, r.x + 8, r.y + r.h / 2, static_cast<int16_t>(r.w - 80));
-            if (n.open) {
+            if (n.open || n.band5) {
                 g.setFont(theme::kFontSmall);
                 g.setTextColor(theme::kTextDim);
                 g.setTextDatum(lgfx::textdatum_t::middle_right);
-                g.drawString("open", static_cast<int16_t>(r.x + r.w - 36), r.y + r.h / 2);
+                const char* tag = n.band5 ? (n.open ? "5G open" : "5 GHz") : "open";
+                g.drawString(tag, static_cast<int16_t>(r.x + r.w - 36), r.y + r.h / 2);
             }
             draw::signalBars(g, static_cast<int16_t>(r.x + r.w - 28), static_cast<int16_t>(r.y + r.h - 9), n.rssi, false);
         }

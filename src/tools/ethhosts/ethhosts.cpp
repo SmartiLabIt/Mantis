@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "core/log.h"
+#include "core/psram.h"
 #include "core/tool.h"
 #include "core/worker.h"
 #include "hal/hal.h"
@@ -25,11 +26,15 @@ namespace ethhosts {
 
 namespace {
 
-constexpr int kMaxHosts = 64;
+constexpr int kMaxHosts = 254;  // a whole /24
 constexpr uint32_t kMaxSweep = 1024;  // cap the probes on a big subnet
-constexpr uint32_t kSettleMs = 1500;  // wait for the last replies after the sweep
+constexpr int kStepFrames = 16;       // ARP requests per step: a step stays far below the link's timing
 
-Host g_hosts[kMaxHosts];
+uint32_t g_next = 0;  // the sweep in steps: the next address, the round (two), the requests sent
+uint8_t g_round = 0;
+uint32_t g_sent = 0;
+
+PsramArray<Host, kMaxHosts> g_hosts;  // in PSRAM (core/psram.h)
 volatile int g_count = 0;
 volatile bool g_capturing = false;
 
@@ -101,59 +106,85 @@ void ingest(const uint8_t ip[4], const uint8_t mac[6]) {
     }
 }
 
-int scan(char* status, size_t statusSize) {
-    if (c5::available()) {  // the W5500 is on the C5: sweep there and ingest the hosts it streams back
-        const uint32_t prev = c5::ethHostsDoneMs();
-        c5::requestEthHosts();  // clears the local table, asks the C5 to sweep
-        const uint32_t t0 = millis();
-        while (c5::ethHostsDoneMs() == prev && millis() - t0 < 20000) delay(50);
-        char msg[48];
-        snprintf(msg, sizeof(msg), "%d host%s on the wire", count(), count() == 1 ? "" : "s");
-        say(status, statusSize, msg);
-        return count();
-    }
+bool sweepBegin(char* status, size_t statusSize) {
     if (!ethernet::started() || !ethernet::link().hasIp) {
         say(status, statusSize, "bring the wired link up first");
-        return -1;
+        return false;
     }
     if (!ethl2::begin()) {
         say(status, statusSize, "raw L2 not ready");
-        return -1;
+        return false;
     }
-
     const ethernet::Link& l = ethernet::link();
     ETH.macAddress(g_ourMac);
     g_ourIp = ip32(l.ip);
     const uint32_t mask = ip32(l.mask);
     g_net = g_ourIp & mask;
     g_bcast = g_net | ~mask;
-
     g_count = 0;
+    g_next = g_net + 1;
+    g_round = 0;
+    g_sent = 0;
     g_capturing = true;
     ethl2::setTap(&tap, nullptr);
+    return true;
+}
 
+bool sweepStep() {
+    const ethernet::Link& l = ethernet::link();
     uint8_t frame[arp::kFrameLen];
-    uint32_t sent = 0;
-    for (uint32_t host = g_net + 1; host < g_bcast && sent < kMaxSweep; ++host) {
+    for (int i = 0; i < kStepFrames; ++i) {
+        if (g_next >= g_bcast || g_sent >= kMaxSweep) {
+            if (g_round == 1) return true;
+            g_round = 1;  // the second round: a reply lost the first time is asked for again
+            g_next = g_net + 1;
+            g_sent = 0;
+        }
+        const uint32_t host = g_next++;
         if (host == g_ourIp) continue;
         uint8_t targetIp[4];
         toBytes(host, targetIp);
         if (arp::buildRequest(frame, sizeof(frame), g_ourMac, l.ip, targetIp)) {
             ethl2::send(frame, arp::kFrameLen);
-            ++sent;
+            ++g_sent;
         }
-        delay(3);  // let the wire breathe; keeps the TX queue from overflowing
+        delay(2);  // let the wire breathe; keeps the TX queue from overflowing
     }
+    return false;
+}
 
-    delay(kSettleMs);  // collect the late replies
+void sweepEnd() {
     g_capturing = false;
-    delay(50);  // let any in-flight tap finish before we read
+    delay(50);  // let any in-flight tap finish before the table is read
     ethl2::setTap(nullptr, nullptr);
+    MLOGI("ethhosts", "swept the subnet twice, %d hosts", g_count);
+}
 
+int scan(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: it sweeps and streams the hosts back
+        const uint32_t seq = c5::ethJobSeq();
+        c5::requestEthHosts();  // clears the local table, asks the C5 to sweep
+        if (!c5::waitEthJob(link::EthJobHosts, seq, 30000)) {  // link up (10 s at most), then the sweep
+            say(status, statusSize, "no answer from the C5");
+            return -1;
+        }
+        if (c5::ethJobResult() != link::EthJobOk) {
+            say(status, statusSize, ethernet::jobText(c5::ethJobResult()));
+            return -1;
+        }
+        char msg[48];
+        snprintf(msg, sizeof(msg), "%d host%s on the wire", count(), count() == 1 ? "" : "s");
+        say(status, statusSize, msg);
+        return count();
+    }
+    if (!sweepBegin(status, statusSize)) return -1;
+    while (!sweepStep()) {
+    }
+    delay(kSettleMs);  // collect the late replies
+    sweepEnd();
     char msg[48];
     snprintf(msg, sizeof(msg), "%d host%s on the wire", g_count, g_count == 1 ? "" : "s");
     say(status, statusSize, msg);
-    MLOGI("ethhosts", "swept %u addresses, %d hosts", (unsigned)sent, g_count);
     return g_count;
 }
 
@@ -198,6 +229,7 @@ void cmdEthhosts(int argc, const char* const argv[], Output& out, void*) {
         } else {
             out.println("  'ethhosts scan' finds the hosts on the wired network (ARP sweep)");
         }
+        if (g_cmdStatus[0]) out.printf("  last sweep: %s\r\n", g_cmdStatus);
     } else {
         out.println("usage: ethhosts [scan]");
     }

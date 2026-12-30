@@ -59,5 +59,6 @@ bool hasCreds();
 void saveCreds(const char* ssid, const char* pass);
 void forgetCreds();
 const char* savedSsid();
+const char* savedPass();  // for the S3 to pass the network on to the C5 (the update over the air)
 
 }  // namespace mantis::netscan

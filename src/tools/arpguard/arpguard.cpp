@@ -32,6 +32,7 @@ Alert g_alerts[kRing];
 volatile int g_alertTotal = 0;
 int g_head = 0;  // next slot to write
 volatile bool g_running = false;
+char g_problem[40] = "";  // why the C5 could not start the watch (master side)
 int g_mirrorBindings = 0;  // bindings count mirrored from the C5 (master side)
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -70,6 +71,13 @@ ethl2::Action tap(uint8_t* frame, uint32_t len, void*) {
 
 bool running() { return g_running; }
 
+void failed(const char* why) {
+    strncpy(g_problem, why ? why : "", sizeof(g_problem) - 1);
+    g_problem[sizeof(g_problem) - 1] = '\0';
+    g_running = false;
+}
+const char* problem() { return g_problem; }
+
 void ingestSnapshot(int bindings, int alertTotal, const Alert* alerts, int n) {
     portENTER_CRITICAL(&g_mux);
     g_mirrorBindings = bindings;
@@ -81,6 +89,7 @@ void ingestSnapshot(int bindings, int alertTotal, const Alert* alerts, int n) {
 }
 
 void start(char* status, size_t statusSize) {
+    g_problem[0] = '\0';
     if (c5::available()) {  // the W5500 is on the C5: watch there; the C5 streams snapshots to us
         c5::arpwatchStart();
         g_running = true;
@@ -181,7 +190,7 @@ void cmdArpwatch(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "start")) {
-        if (!ethernet::started() || !ethernet::link().hasIp) {
+        if (!c5::available() && (!ethernet::started() || !ethernet::link().hasIp)) {  // the C5 brings its own up
             out.println("  bring the wired link up first: 'eth up' (unmount the SD card first)");
             return;
         }

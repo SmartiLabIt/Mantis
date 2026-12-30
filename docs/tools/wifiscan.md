@@ -16,7 +16,7 @@ sends a probe request, so it is not seen by the networks it lists.
   **ESP32-C5** attached the scan runs on the C5 and covers the **5 GHz channels too** (so a pass
   takes longer), streaming the networks to the S3 over the link; the screen shows a spinner while it
   runs. A standalone S3 scans its own 2.4 GHz band.
-- The scanner repeats the passes and keeps a table of up to 80 access points, with the last and
+- The scanner repeats the passes and keeps a table of up to 200 access points, with the last and
   the best signal, when each was first and last heard, and in how many passes.
 - An access point not heard for 30 seconds is shown as gone (dimmed); it stays in the table, and
   in the saved file, until the table is full or cleared.

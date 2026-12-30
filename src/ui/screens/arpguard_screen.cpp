@@ -33,7 +33,12 @@ public:
     const char* icon() const override { return "lan"; }
     uint16_t order() const override { return 10; }
 
-    bool update() override { return arpguard::running(); }  // refresh the alerts while watching
+    bool update() override {  // while it runs, and once more when it stops (a failure shows)
+        const bool r = arpguard::running();
+        const bool changed = r != wasRunning_;
+        wasRunning_ = r;
+        return r || changed;
+    }
 
     void draw(Gfx& g, const Rect& area) override {
         list_.place(area);
@@ -85,7 +90,7 @@ private:
                      arpguard::bindingCount() == 1 ? "" : "s");
             g.setTextColor(alerts > 0 ? theme::kError : theme::kText);
         } else {
-            snprintf(text, sizeof(text), "%s", "Stopped");
+            snprintf(text, sizeof(text), "%s", arpguard::problem()[0] ? arpguard::problem() : "Stopped");
             g.setTextColor(theme::kTextDim);
         }
         draw::fitted(g, text, h.x + 8, h.y + h.h / 2, static_cast<int16_t>(h.w - 16));
@@ -100,7 +105,7 @@ private:
             g.setTextColor(theme::kTextDim);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             draw::wrapped(g, "Tap Start to watch the wire for ARP spoofing: a known host changing MAC, "
-                             "or one MAC answering for several. Bring the link up first. Run it on a "
+                             "or one MAC answering for several. Run it on a "
                              "second device to catch a man-in-the-middle.",
                           x, y, static_cast<int16_t>(area.w - 2 * x), 18);
             return;
@@ -123,18 +128,19 @@ private:
             snprintf(ip, sizeof(ip), "%u.%u.%u.%u", a[i].ip[0], a[i].ip[1], a[i].ip[2], a[i].ip[3]);
             snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", a[i].mac[0], a[i].mac[1],
                      a[i].mac[2], a[i].mac[3], a[i].mac[4], a[i].mac[5]);
+            // The IP, then its MAC and what it did on the line below: side by side, a long IP ran into
+            // the MAC.
             g.setFont(theme::kFontBold);
             g.setTextColor(theme::kError);
             g.setTextDatum(lgfx::textdatum_t::top_left);
             g.drawString(ip, x, y);
+            y += 15;
             g.setFont(theme::kFontSmall);
             g.setTextColor(theme::kTextDim);
-            g.setTextDatum(lgfx::textdatum_t::top_right);
-            g.drawString(mac, static_cast<int16_t>(area.w - x), y + 1);
-            y += 15;
+            g.drawString(mac, x, y);
             g.setTextColor(theme::kWarning);
-            g.setTextDatum(lgfx::textdatum_t::top_left);
-            g.drawString(a[i].kind == 1 ? "MAC changed" : "one MAC, many IPs", x, y);
+            g.setTextDatum(lgfx::textdatum_t::top_right);
+            g.drawString(a[i].kind == 1 ? "MAC changed" : "many IPs", static_cast<int16_t>(area.w - x), y);
             y += 19;
         }
     }
@@ -146,6 +152,7 @@ private:
 
     ListLayout list_;
     char message_[80] = "";
+    bool wasRunning_ = false;
     uint32_t messageAt_ = 0;
 };
 

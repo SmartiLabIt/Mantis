@@ -81,6 +81,10 @@ const char* savedSsid() {
     loadCreds();
     return g_ssid;
 }
+const char* savedPass() {
+    loadCreds();
+    return g_pass;
+}
 
 void saveCreds(const char* ssid, const char* pass) {
     strncpy(g_ssid, ssid ? ssid : "", sizeof(g_ssid) - 1);

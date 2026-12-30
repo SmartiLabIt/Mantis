@@ -22,12 +22,11 @@ home and office networks today run on 5 GHz, invisible to the ESP32-S3.
 
 | | |
 |---|---|
-| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM, **no PSRAM in use** (about 65 KB free heap at rest, under 40 KB with the Ethernet up). The chip on the Waveshare board (ESP32-C5HR8) has 8 MB of PSRAM inside, but the Arduino core's libraries do not start it ("PSRAM chip is not connected, or wrong PSRAM line mode", also when started by hand after boot). So the C5 runs no TLS: for the [update over the air](../tools/update.md) over the cable it only carries the bytes, and the S3 encrypts |
+| Chip | ESP32-C5: 1 RISC-V core at 240 MHz, 384 KB of internal RAM. The chip on the Waveshare board (ESP32-C5HR8) has **8 MB of PSRAM inside**, in use since 0.1.7: about 130 KB of internal heap free at rest, about 125 KB with the Ethernet up, and allocations over 4 KB go to the PSRAM. The board definition is a "no PSRAM" one, so the build adds `-DBOARD_HAS_PSRAM` ([`boards/esp32c5.ini`](../../boards/esp32c5.ini)): without it the Arduino core leaves out its PSRAM start, and the C5 had about 52 KB free, too little to start its Wi-Fi with the Ethernet up. A board without PSRAM runs the same image (`info` shows `PSRAM none`). For the [update over the air](../tools/update.md) the C5 reaches smartilab.it for both boards (TLS buffers in the PSRAM) and holds the S3's new app in the PSRAM until the S3 has taken it |
 | Radios | Wi-Fi 6 (802.11 ax) at 2.4 GHz and 5 GHz, Bluetooth LE 5 |
 | USB | Two USB-C on the Waveshare board: "UART" (a CH343 to UART0, the console) and "USB" (the chip's USB Serial/JTAG); see [Build and flash](#build-and-flash) |
 
-The small heap (no PSRAM) is why a capture is **EAPOL-only** over the link: a full-rate capture fits
-neither the RAM nor the 115200-baud link.
+A capture is **EAPOL-only** over the link: a full-rate capture does not fit the 115200-baud link.
 
 ## Pins
 
@@ -60,7 +59,10 @@ take their 3.3 V from the C5's 3V3 pin (P1-1), never joined to the S3's 3.3 V.
 **Do NOT use GPIO 6 as the SPI clock.** It is the chip's native FSPICLK, but on this Waveshare board
 GPIO 6 (= ADC A5) is the battery-ADC pin, tied to the LiPo divider with a 100 nF cap to ground — the
 clock is dead there, and SPI fails with any MOSI/MISO pins. The SPI runs on free GPIOs through the
-matrix instead; keep the clock to a few MHz on dupont wires (1 MHz here). Pins to avoid: **6**
+matrix instead; keep the clock to a few MHz on these wires (1 MHz here). The bus's clock, data-out
+and chip-select pads run at drive strength CAP_1 (`BusPadsDef` in the profile): at the chip default
+the W5500 read about 2 % of its registers wrong on the bus to four modules, at CAP_1 none in 640
+(`eth probe` reads them). Pins to avoid: **6**
 (battery), **2/3/7/25/26/27/28** (strapping), **11/12** (CH343 UART), **13/14** (USB), **15**
 (PSRAM), **23/24** (the S3 link — RST must not sit on 23). Free for SPI signals: 0, 1, 5, 8, 9, 10.
 

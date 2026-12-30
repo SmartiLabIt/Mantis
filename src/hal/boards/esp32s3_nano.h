@@ -87,6 +87,7 @@ inline constexpr BoardDef kEsp32s3Nano = {
     // with the backlight, the PN532 and the buses on. Reception was fine all along. Why the top step
     // fails here (3V3 sag on the transmit peaks, or the antenna) is not measured yet.
     {68},
+    {0},  // bus pads: the chip default
     kEsp32s3NanoReserved,
     sizeof(kEsp32s3NanoReserved),
 };

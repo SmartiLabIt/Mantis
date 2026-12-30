@@ -54,6 +54,7 @@
 #include "tools/services/services.h"
 #include "tools/signal/signal.h"
 #include "tools/stations/stations.h"
+#include "core/psram.h"
 #include "tools/subghz/subghz.h"
 #include "tools/wifiscan/wifiscan.h"
 
@@ -137,6 +138,7 @@ uint32_t g_pingRecv = 0;
 uint32_t g_pongRecv = 0;
 uint32_t g_cmdRecv = 0;    // commands handled (the slave side)
 linkota::Handler g_otaHandler = nullptr;  // gets the update's frames (both boards)
+uint32_t g_baud = 0;  // the link's speed now: the board's own, or the update's fast one for a transfer
 link::PeerInfo g_peerInfo {};  // the C5's hardware summary (master side), from the "get info" Resp
 uint32_t g_peerInfoMs = 0;     // when it last arrived (0 = never)
 link::DiagReport g_diag {};    // the C5's module self-check (master side), from a DiagInfo frame
@@ -148,7 +150,7 @@ link::SubghzStatus g_subghzStatus {};  // the C5's Sub-GHz (CC1101) status (mast
 uint32_t g_subghzStatusMs = 0;         // when it last arrived (0 = never)
 c5::SubghzScanResult g_subghzScan {};  // the C5's Sub-GHz frequency sweep (master side), from a SubghzScan frame
 uint32_t g_subghzScanMs = 0;           // when it last arrived (0 = never)
-uint16_t g_subghzCapBuf[512];          // the C5's capture edges (master side), from SubghzCapData, to save to SD
+PsramArray<uint16_t, subghztool::kMaxEdges> g_subghzCapBuf;  // the C5's capture edges (master side), from SubghzCapData, to save to SD
 int g_subghzCapN = 0;                  // edges received so far / total after SubghzCapEnd
 uint32_t g_subghzCapMs = 0;            // when the capture transfer last completed (0 = never)
 link::LoraStatus g_loraStatus {};      // the C5's LoRa receive snapshot (master side), from a LoraSnap frame
@@ -173,6 +175,9 @@ uint32_t g_ethHostsDoneMs = 0;   // when the C5's ARP sweep last finished (maste
 uint32_t g_ethScanDoneMs = 0;    // when the C5's wired port scan last finished (master side; 0 = never)
 uint32_t g_servicesDoneMs = 0;   // when the C5's service discovery last finished (master side; 0 = never)
 bool g_pendingServices = false;  // slave: an async service discovery is running; stream it when it ends
+volatile uint32_t g_ethJobSeq = 0;  // master: EthJob frames received (a wired job on the C5 ended)
+volatile uint8_t g_ethJobKind = 0;  // master: the last one's kind and result
+volatile uint8_t g_ethJobResult = 0;
 uint32_t g_lastArpSend = 0;      // slave: when the arpwatch snapshot was last pushed
 uint32_t g_lastNbrSend = 0;      // slave: when the lldp snapshot was last pushed
 uint32_t g_lastMitmSend = 0;     // slave: when the mitm snapshot was last pushed
@@ -754,6 +759,149 @@ void streamServices() {
     sendFrame(link::EthSvcEnd);
 }
 
+// ---- the wired jobs (slave) ----
+// The master's wired commands (bring the link up, sweep the hosts, scan a host's ports, discover the
+// services, start the LLDP or ARP watch) run here in short steps, from linkPoll: nothing may block it,
+// or the pings go unanswered and the master sees the link down. Each job brings the Ethernet up if it
+// is not and waits for a DHCP address, then runs, and ends with an EthJob frame (kind, result), so the
+// master always learns why a job did not run. One job at a time.
+constexpr uint32_t kWiredIpWaitMs = 10000;  // the link and a DHCP address, after the driver starts
+enum : uint8_t { kWiredIdle, kWiredStart, kWiredWaitIp, kWiredRun, kWiredSettle };
+struct WiredJob {
+    uint8_t kind = 0;
+    uint8_t phase = kWiredIdle;
+    uint32_t since = 0;   // when the phase began
+    uint32_t polled = 0;  // when the link state was last read
+    uint8_t ip[4] = {};
+};
+WiredJob g_wired;
+
+// A wired job's end for the master: EthJob (kind, result), then the end frame its proxy waits for.
+void sendJobEnd(uint8_t kind, uint8_t result) {
+    const uint8_t p[2] = {kind, result};
+    sendFrame(link::EthJob, p, sizeof(p));
+    if (kind == link::EthJobHosts) sendFrame(link::EthHostEnd);
+    else if (kind == link::EthJobScan) sendFrame(link::EthScanEnd);
+    else if (kind == link::EthJobServices && result != link::EthJobOk) sendFrame(link::EthSvcEnd);  // else when it ends
+}
+
+void wiredEnd(uint8_t result) {
+    const uint8_t kind = g_wired.kind;
+    g_wired = WiredJob{};
+    char st[48];
+    if (result == link::EthJobOk) {
+        if (kind == link::EthJobHosts) {
+            for (int i = 0; i < ethhosts::count(); ++i) {
+                const ethhosts::Host& h = ethhosts::at(i);
+                uint8_t p[10];
+                memcpy(p, h.ip, 4);
+                memcpy(p + 4, h.mac, 6);
+                sendFrame(link::EthHost, p, sizeof(p));
+            }
+        } else if (kind == link::EthJobScan) {
+            for (int i = 0; i < ethscan::openCount(); ++i) {
+                const uint16_t port = ethscan::openAt(i);
+                const uint8_t p[2] = {(uint8_t)(port & 0xFF), (uint8_t)(port >> 8)};
+                sendFrame(link::EthPort, p, sizeof(p));
+            }
+        } else if (kind == link::EthJobServices) {
+            services::startScan();  // on a task: the loop streams the services when it ends
+            g_pendingServices = true;
+        } else if (kind == link::EthJobLldp) {
+            neighbor::start(st, sizeof(st));
+            if (!neighbor::running()) result = link::EthJobNoChip;
+        } else if (kind == link::EthJobArpWatch) {
+            arpguard::start(st, sizeof(st));
+            if (!arpguard::running()) result = link::EthJobNoChip;
+        }
+    }
+    sendEthStatus();  // the wired state first, so the master's mirror follows (the status bar, leaving a page)
+    sendJobEnd(kind, result);
+}
+
+void wiredStart(uint8_t kind, const uint8_t* ip) {
+    if (g_wired.kind != 0) {
+        sendJobEnd(kind, link::EthJobBusy);
+        return;
+    }
+    if (kind == link::EthJobHosts) ethhosts::clear();  // never stream an old table
+    if (kind == link::EthJobScan) ethscan::clearPorts();
+    g_wired.kind = kind;
+    g_wired.phase = kWiredStart;
+    if (ip != nullptr) memcpy(g_wired.ip, ip, 4);
+}
+
+// The link was taken down, the master stopped the watch, or a radio took the bus, while a job was on.
+void wiredStop(uint8_t result = link::EthJobStopped) {
+    if (g_wired.kind == 0) return;
+    if (g_wired.kind == link::EthJobHosts && g_wired.phase >= kWiredRun) ethhosts::sweepEnd();
+    const uint8_t kind = g_wired.kind;
+    g_wired = WiredJob{};
+    sendJobEnd(kind, result);
+}
+
+void wiredRun() {
+    char st[48];
+    if (g_wired.kind == link::EthJobHosts) {
+        if (!ethhosts::sweepBegin(st, sizeof(st))) wiredEnd(link::EthJobNoChip);
+        else g_wired.phase = kWiredRun;
+    } else if (g_wired.kind == link::EthJobScan) {
+        if (!ethscan::scanBegin(g_wired.ip, st, sizeof(st))) wiredEnd(link::EthJobNoIp);
+        else g_wired.phase = kWiredRun;
+    } else {
+        wiredEnd(link::EthJobOk);  // up, or a job that only needed the link: it starts in wiredEnd
+    }
+}
+
+void wiredPoll(uint32_t now) {
+    if (g_wired.kind == 0) return;
+    if (g_wired.phase > kWiredStart && !ethernet::started()) {  // a radio tool took the shared bus back
+        wiredStop(link::EthJobRadio);
+        return;
+    }
+    switch (g_wired.phase) {
+        case kWiredStart: {
+            char st[48];
+            if (!ethernet::started() && !ethernet::upBegin(st, sizeof(st))) {
+                wiredEnd(link::EthJobNoChip);
+                return;
+            }
+            g_wired.phase = kWiredWaitIp;
+            g_wired.since = now;
+            g_wired.polled = 0;
+            return;
+        }
+        case kWiredWaitIp:
+            if (now - g_wired.polled < 100) return;
+            g_wired.polled = now;
+            ethernet::refresh();
+            if (ethernet::link().hasIp) {
+                wiredRun();
+            } else if (now - g_wired.since >= kWiredIpWaitMs) {
+                wiredEnd(ethernet::link().linkUp ? link::EthJobNoIp : link::EthJobNoLink);
+            }
+            return;
+        case kWiredRun:
+            if (g_wired.kind == link::EthJobHosts) {
+                if (ethhosts::sweepStep()) {
+                    g_wired.phase = kWiredSettle;
+                    g_wired.since = now;
+                }
+            } else if (g_wired.kind == link::EthJobScan) {
+                if (ethscan::scanStep()) wiredEnd(link::EthJobOk);
+            }
+            return;
+        case kWiredSettle:
+            if (now - g_wired.since >= ethhosts::kSettleMs) {  // the last replies are in
+                ethhosts::sweepEnd();
+                wiredEnd(link::EthJobOk);
+            }
+            return;
+        default:
+            return;
+    }
+}
+
 // The slave's module self-check, for the Diagnostics screen's C5 tab. Each module is asked again: the
 // Wi-Fi driver is started, and the radios on the shared SPI bus (nRF24, CC1101, SX1262, W5500) are read
 // back - but only while nothing holds that bus; while a tool or the wired link has it, the last answers
@@ -935,50 +1083,30 @@ void handleCmd(uint8_t cmd) {
         delay(30);
         esp_deep_sleep_start();  // wakes only when the master pulses this board's EN line (see wake())
     } else if (cmd == kCmdEthUp) {
-        char st[48];
-        ethernet::up(st, sizeof(st));  // blocks a few seconds for DHCP; the master waits for the reply
-        sendEthStatus();
+        wiredStart(link::EthJobUp, nullptr);  // in steps from linkPoll: the driver, then DHCP
     } else if (cmd == kCmdEthDown) {
+        wiredStop();
         ethernet::down();
         sendEthStatus();
     } else if (cmd == kCmdEthStatus) {
         ethernet::refresh();
         sendEthStatus();
     } else if (cmd == kCmdEthHosts) {
-        char st[48];
-        ethhosts::scan(st, sizeof(st));  // blocks a few seconds (the ARP sweep)
-        for (int i = 0; i < ethhosts::count(); ++i) {
-            const ethhosts::Host& h = ethhosts::at(i);
-            uint8_t p[10];
-            memcpy(p, h.ip, 4);
-            memcpy(p + 4, h.mac, 6);
-            sendFrame(link::EthHost, p, sizeof(p));
-        }
-        sendFrame(link::EthHostEnd);
+        wiredStart(link::EthJobHosts, nullptr);
     } else if (cmd == kCmdEthScan) {
-        const uint8_t* a = g_parser.payload();  // [1..4] = host IP
-        if (g_parser.length() >= 5) {
-            char st[48];
-            ethscan::scanHost(a + 1, st, sizeof(st));  // blocks a few seconds
-            for (int i = 0; i < ethscan::openCount(); ++i) {
-                const uint16_t port = ethscan::openAt(i);
-                uint8_t p[2] = {(uint8_t)(port & 0xFF), (uint8_t)(port >> 8)};
-                sendFrame(link::EthPort, p, sizeof(p));
-            }
-        }
-        sendFrame(link::EthScanEnd);
+        if (g_parser.length() >= 5) wiredStart(link::EthJobScan, g_parser.payload() + 1);  // [1..4] = host IP
+        else sendJobEnd(link::EthJobScan, link::EthJobStopped);
     } else if (cmd == kCmdServices) {
-        services::startScan();  // async on a task: the loop streams it when done, so the link stays live
-        g_pendingServices = true;
+        wiredStart(link::EthJobServices, nullptr);  // the discovery itself then runs on a task
     } else if (cmd == kCmdNbrStart) {
-        char st[48];
-        neighbor::start(st, sizeof(st));
+        wiredStart(link::EthJobLldp, nullptr);
     } else if (cmd == kCmdNbrStop) {
+        if (g_wired.kind == link::EthJobLldp) wiredStop();
         neighbor::stop();
     } else if (cmd == kCmdArpStart) {
-        char st[48];
-        arpguard::start(st, sizeof(st));
+        wiredStart(link::EthJobArpWatch, nullptr);
     } else if (cmd == kCmdArpStop) {
+        if (g_wired.kind == link::EthJobArpWatch) wiredStop();
         arpguard::stop();
     } else if (cmd == kCmdArpClear) {
         arpguard::clear();
@@ -1145,9 +1273,15 @@ void linkBegin() {
     static HardwareSerial uart(l.uart);  // the GPS holds UART1 on the S3, so the link uses UART2 there
     g_port = &uart;
     // Room for a few whole frames between two passes of the loop (an update's pieces are ~250 bytes and a
-    // flash erase can hold the loop up for tens of milliseconds); the default is 256 bytes.
-    g_port->setRxBufferSize(1024);
+    // flash erase can hold the loop up for tens of milliseconds); the default is 256 bytes. The master takes
+    // a whole burst of an update's pieces at the link's fast speed (see linkota::setBaud): 16 of them.
+    g_port->setRxBufferSize(l.master ? 4096 : 1024);
     g_port->begin(l.baud, SERIAL_8N1, l.rx, l.tx);
+    // The receive interrupt when 32 bytes wait in the chip's 128-byte FIFO, not 120 (the core's default):
+    // 8 bytes of room were 87 us at the update's 921600 baud, and the S3 drawing its screen held the
+    // interrupt longer than that - pieces were lost. 96 bytes of room: about 1 ms at 921600, 8 ms at 115200.
+    g_port->setRxFIFOFull(32);
+    g_baud = l.baud;
     g_parser.reset();
     g_bootMs = millis();
     if (l.master && l.resetPeer != hal::kNoPin)
@@ -1160,9 +1294,20 @@ void linkBegin() {
           static_cast<unsigned>(l.uart), l.tx, l.rx, static_cast<unsigned long>(l.baud));
 }
 
+// How often the link is read (the main loop's pace): the time between two linkPoll calls, on average and at
+// the longest since the last `link`. A frame waits that long in the receive buffer before it is handled.
+uint32_t g_pollLast = 0, g_pollCount = 0, g_pollSum = 0, g_pollMax = 0;
+
 void linkPoll() {
     const hal::LinkDef& l = hal::board().link;
     const uint32_t now = millis();
+    if (g_pollLast != 0) {
+        const uint32_t gap = now - g_pollLast;
+        g_pollSum += gap;
+        ++g_pollCount;
+        if (gap > g_pollMax) g_pollMax = gap;
+    }
+    g_pollLast = now;
     if (l.master && now - g_lastPing >= 1000) {
         g_lastPing = now;
         sendFrame(link::Ping);
@@ -1177,6 +1322,7 @@ void linkPoll() {
     }
     if (!l.master) {
         checkScan();  // the slave streams a scan the moment it completes
+        wiredPoll(now);  // the wired job in progress, one short step at a time
         if (g_tracking && now - g_lastTrackSend >= 250) {  // and an RSSI sample ~4x a second
             g_lastTrackSend = now;
             const uint8_t s[2] = {static_cast<uint8_t>(signal::lastRaw()),
@@ -1254,8 +1400,19 @@ void linkPoll() {
         if (g_wasCapturing && !capNow) sendFrame(link::CaptureEnd);
         g_wasCapturing = capNow;
     }
-    while (g_port && g_port->available()) {
-        if (g_parser.feed(static_cast<uint8_t>(g_port->read()))) {
+    // What has arrived, read a block at a time: a byte at a time costs two driver calls per byte, which
+    // held a burst of the update's pieces (3.4 KB at 921600 baud, 37 ms on the wire) to 129 ms.
+    uint8_t rx[256];
+    size_t rxN = 0, rxI = 0;
+    for (;;) {
+        if (rxI == rxN) {
+            const int avail = g_port ? g_port->available() : 0;
+            if (avail <= 0) break;
+            rxN = g_port->read(rx, static_cast<size_t>(avail) < sizeof(rx) ? static_cast<size_t>(avail) : sizeof(rx));
+            rxI = 0;
+            if (rxN == 0) break;
+        }
+        if (g_parser.feed(rx[rxI++])) {
             g_lastRx = now;
             const uint8_t t = g_parser.type();
             if (t == link::Ping) {
@@ -1309,14 +1466,14 @@ void linkPoll() {
                 if (g_parser.length() >= 3) {
                     const int offset = p[0] | (p[1] << 8);
                     const int nedges = (g_parser.length() - 2) / 2;
-                    for (int i = 0; i < nedges && offset + i < 512; ++i)
+                    for (int i = 0; i < nedges && offset + i < subghztool::kMaxEdges; ++i)
                         g_subghzCapBuf[offset + i] =
                             static_cast<uint16_t>(p[2 + i * 2] | (p[2 + i * 2 + 1] << 8));
                 }
             } else if (t == link::SubghzCapEnd && l.master) {  // the capture transfer is complete
                 const uint8_t* p = g_parser.payload();
                 int n = g_parser.length() >= 2 ? (p[0] | (p[1] << 8)) : 0;
-                if (n > 512) n = 512;
+                if (n > subghztool::kMaxEdges) n = subghztool::kMaxEdges;
                 g_subghzCapN = n;
                 g_subghzCapMs = now;
             } else if (t == link::LoraSnap && l.master) {  // the C5's LoRa activity-monitor snapshot
@@ -1387,6 +1544,17 @@ void linkPoll() {
                 }
             } else if (t == link::EthHost && l.master) {  // one host from the C5's ARP sweep
                 if (g_parser.length() >= 10) ethhosts::ingest(g_parser.payload(), g_parser.payload() + 4);
+            } else if (t == link::EthJob && l.master) {  // a wired job on the C5 ended (the result says how)
+                if (g_parser.length() >= 2) {
+                    const uint8_t kind = g_parser.payload()[0], result = g_parser.payload()[1];
+                    g_ethJobKind = kind;
+                    g_ethJobResult = result;
+                    g_ethJobSeq = g_ethJobSeq + 1;
+                    if (result != link::EthJobOk && result != link::EthJobStopped) {
+                        if (kind == link::EthJobLldp) neighbor::failed(ethernet::jobText(result));
+                        else if (kind == link::EthJobArpWatch) arpguard::failed(ethernet::jobText(result));
+                    }
+                }
             } else if (t == link::EthHostEnd && l.master) {
                 g_ethHostsDoneMs = now;
             } else if (t == link::EthPort && l.master) {  // one open port from the C5's port scan
@@ -1718,9 +1886,19 @@ void cmdLink(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     out.printf("  role      %s\r\n", l.master ? "master (sends PING)" : "slave (replies PONG)");
-    out.printf("  uart%u     tx=%d rx=%d @ %lu baud\r\n", static_cast<unsigned>(l.uart), l.tx, l.rx,
-               static_cast<unsigned long>(l.baud));
+    out.printf("  uart%u     tx=%d rx=%d @ %lu baud", static_cast<unsigned>(l.uart), l.tx, l.rx,
+               static_cast<unsigned long>(g_baud));
+    if (g_baud != l.baud) out.printf(" (fast, for a transfer; its own %lu)", static_cast<unsigned long>(l.baud));
+    out.printf("\r\n");
     out.printf("  link      %s\r\n", linkUp() ? "UP" : "down (no peer yet)");
+    out.printf("  dropped   %lu frame%s that did not check out\r\n", static_cast<unsigned long>(g_parser.bad()),
+               g_parser.bad() == 1 ? "" : "s");
+    if (g_pollCount > 0) {
+        out.printf("  read      every %lu.%lu ms on average, %lu ms at the longest (since the last 'link')\r\n",
+                   static_cast<unsigned long>(g_pollSum / g_pollCount),
+                   static_cast<unsigned long>((g_pollSum * 10 / g_pollCount) % 10), static_cast<unsigned long>(g_pollMax));
+        g_pollSum = g_pollCount = g_pollMax = 0;
+    }
     out.printf("  ping      sent %lu, received %lu\r\n", static_cast<unsigned long>(g_pingSent),
                static_cast<unsigned long>(g_pingRecv));
     out.printf("  pong      received %lu\r\n", static_cast<unsigned long>(g_pongRecv));
@@ -2013,6 +2191,19 @@ namespace linkota {
 void send(const uint8_t* payload, uint8_t len) { sendFrame(link::Ota, payload, len); }
 void setHandler(Handler handler) { g_otaHandler = handler; }
 
+void setBaud(uint32_t baud) {
+    if (g_port == nullptr || baud == 0) return;
+    if (g_txMutex) xSemaphoreTake(g_txMutex, portMAX_DELAY);  // no frame half sent at one speed, half at the other
+    g_port->flush();  // what was sent goes out at the old speed first
+    g_port->updateBaudRate(baud);
+    g_baud = baud;
+    if (g_txMutex) xSemaphoreGive(g_txMutex);
+    MLOGI("link", "speed %lu baud", static_cast<unsigned long>(baud));
+}
+uint32_t baud() { return g_baud; }
+uint32_t ownBaud() { return hal::board().link.baud; }
+uint32_t droppedFrames() { return g_parser.bad(); }
+
 }  // namespace linkota
 
 namespace c5 {
@@ -2088,6 +2279,17 @@ void ethDown() { const uint8_t c = kCmdEthDown; sendFrame(link::Cmd, &c, 1); }
 void ethRefresh() { const uint8_t c = kCmdEthStatus; sendFrame(link::Cmd, &c, 1); }
 const link::EthStatus& ethStatus() { return g_ethStatus; }
 uint32_t ethStatusMs() { return g_ethStatusMs; }
+uint32_t ethJobSeq() { return g_ethJobSeq; }
+uint8_t ethJobKind() { return g_ethJobKind; }
+uint8_t ethJobResult() { return g_ethJobResult; }
+bool waitEthJob(uint8_t kind, uint32_t seq, uint32_t timeoutMs) {
+    const uint32_t t0 = millis();
+    while (millis() - t0 < timeoutMs) {
+        if (g_ethJobSeq != seq && g_ethJobKind == kind) return true;
+        delay(50);
+    }
+    return false;
+}
 
 void subghzSetFreq(uint32_t hz) {
     const uint8_t p[5] = {kCmdSubghzFreq, static_cast<uint8_t>(hz), static_cast<uint8_t>(hz >> 8),
@@ -2179,7 +2381,7 @@ void requestSubghzCap() {
     const uint8_t c = kCmdSubghzGetCap;
     sendFrame(link::Cmd, &c, 1);
 }
-const uint16_t* subghzCapBuf() { return g_subghzCapBuf; }
+const uint16_t* subghzCapBuf() { return g_subghzCapBuf.data(); }
 int subghzCapN() { return g_subghzCapN; }
 uint32_t subghzCapMs() { return g_subghzCapMs; }
 void sendSubghzCap(const uint16_t* edges, int n) {

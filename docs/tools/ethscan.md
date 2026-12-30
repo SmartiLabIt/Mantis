@@ -21,20 +21,19 @@ and finds little the gateway scan does not. The probe and the port list are shar
 scanner: [`src/net/portscan`](../../src/net/portscan.h) and lib/MantisCore (`mantis_ports`), with
 host tests (`test/test_ports`).
 
-The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
-up first with the [ethernet](ethernet.md) tool (`eth up`).
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. The C5 brings the
+wired link up by itself first, and probes one port at a time so the link between the boards stays live;
+when it cannot scan, the result says why (no cable, no DHCP address).
 
 ## Command `ethscan`
 
 | Command | What it does |
 |---------|--------------|
 | `ethscan` | Shows the last scan's open ports |
-| `ethscan scan` | Brings the link up if needed and port-scans the gateway |
-| `ethscan scan <ip>` | Port-scans that host (the link must already be up) |
+| `ethscan scan` | Port-scans the gateway (the link must be up, to know it: `eth up`) |
+| `ethscan scan <ip>` | Port-scans that host |
 
 ```
-mantis> eth up
-  bringing the C5's wired link up... (run 'eth' for the result)
 mantis> ethscan scan
   scanning 192.168.1.1 on the C5... (run 'ethscan' for the result)
 mantis> ethscan
@@ -50,9 +49,9 @@ mantis> ethscan
 
 ## Screen
 
-**Port scan**, in the **Ethernet** interface. Tap **Scan** to bring the wired link up and scan the
-gateway; the gateway address and the open ports (number and service name) then show, with **Rescan**
-to run it again. Ports past the ones that fit are shown on the console.
+**Port scan**, in the **Ethernet** interface. Tap **Find** to list the hosts on the wire (each with
+its IP and the MAC below it), then tap one to scan it: its open ports (number and service name) show,
+with **Back** to the hosts. The arrows page through long lists.
 
 ## Notes
 

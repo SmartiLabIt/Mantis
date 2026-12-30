@@ -21,7 +21,7 @@ enum class Alert {
     MultiClaim,   // one MAC now claims several IPs (a host answering for others: poisoning)
 };
 
-constexpr int kMaxBindings = 64;
+constexpr int kMaxBindings = 254;  // a whole /24
 constexpr int kMultiClaimThreshold = 3;  // a MAC claiming this many IPs is suspicious
 
 struct Binding {

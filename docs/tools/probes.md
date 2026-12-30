@@ -17,7 +17,7 @@ streams to the S3 over the link. Source: [`src/tools/probes/`](../../src/tools/p
   phones mostly do this, for privacy. They are counted together as *(no name - scanning)*, so you
   can see how many devices are actively scanning.
 
-A network is kept while it is heard; not heard for a minute, it is shown as old.
+A network is kept (up to 192 names) while it is heard; not heard for a minute, it is shown as old.
 
 > Named probe requests have become rarer: recent phones hide the names and send mostly broadcast
 > probes. You see named ones from older devices, and from a phone while its Wi-Fi settings screen

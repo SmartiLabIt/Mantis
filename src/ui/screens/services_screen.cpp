@@ -12,6 +12,7 @@
 #include "core/worker.h"
 #include "hal/hal.h"
 #include "tools/ethernet/ethernet.h"
+#include "tools/link/link.h"
 #include "tools/services/services.h"
 #include "ui/draw.h"
 #include "ui/list.h"
@@ -27,7 +28,7 @@ constexpr uint32_t kMessageMs = 5000;
 char g_jobStatus[48] = "";
 void servicesJob() {
     char tmp[48];
-    if (!ethernet::started()) ethernet::up(tmp, sizeof(tmp));
+    if (!c5::available() && !ethernet::started()) ethernet::up(tmp, sizeof(tmp));  // the C5 brings its own up
     services::scan(g_jobStatus, sizeof(g_jobStatus));
 }
 
@@ -117,7 +118,7 @@ private:
             draw::wrapped(g,
                           "Tap Scan to find the devices on the wired network by what they announce: "
                           "mDNS (web, printers, AirPlay, Chromecast), SSDP/UPnP (TVs, routers) and "
-                          "NetBIOS (Windows names). Unmount the SD card first.",
+                          "NetBIOS (Windows names).",
                           r.x + 8, static_cast<int16_t>(r.y + 6), static_cast<int16_t>(r.w - 16), 18);
         }
         for (int v = 0; v < list_.rows() && list_.first() + v < n; ++v) {

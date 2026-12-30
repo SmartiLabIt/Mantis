@@ -69,7 +69,7 @@ the board has all of them. The console command `board` lists them.
 | `hal::isReserved(pin)` | True for flash, PSRAM and USB pins |
 | `hal::systemInfo()` | Chip model and revision, cores, clock, flash, PSRAM, heap, MAC, reset reason, ESP-IDF version, uptime |
 | `hal::setLed(on)` | Drives the status LED, if any |
-| `hal::restart()` | Restarts the chip |
+| `hal::restart()` | Restarts the chip, the console's output sent first. On the S3 (console on the chip's own USB) every restart takes the USB off the bus for a moment, as the reset button does, so the PC opens a new session: a shutdown handler registered by `hal::begin()` |
 
 ## Adding a board
 

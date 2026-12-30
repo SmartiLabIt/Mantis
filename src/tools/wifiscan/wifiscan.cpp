@@ -33,7 +33,8 @@ constexpr uint32_t kGapMs = 100;     // pause between two passes
 uint32_t g_dwellMs = kDefaultDwellMs;
 
 PsramArray<Network, kMaxNetworks> g_nets;  // in PSRAM (core/psram.h)
-int g_order[kMaxNetworks];
+// The display order, in PSRAM with the table (core/psram.h).
+PsramArray<int, kMaxNetworks> g_order;
 int g_count = 0;
 bool g_running = false;
 uint32_t g_passes = 0;
@@ -48,7 +49,7 @@ void sortNetworks() {
         if (fa != fb) return fa;
         return a.rssi > b.rssi;
     };
-    for (int i = 1; i < g_count; ++i) {  // insertion sort: at most 80 entries
+    for (int i = 1; i < g_count; ++i) {  // insertion sort: at most kMaxNetworks entries
         const int v = g_order[i];
         int j = i - 1;
         while (j >= 0 && before(g_nets[v], g_nets[g_order[j]])) {

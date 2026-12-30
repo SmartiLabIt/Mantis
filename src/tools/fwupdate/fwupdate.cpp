@@ -3,8 +3,15 @@
 // Keeping a new app only once it has proved itself. Both bootloaders can go back to the previous app
 // (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE), but the Arduino core marks a new app as good the moment it
 // starts, unless verifyRollbackLater() says to wait - so here it does, and the app is marked good only
-// once it works: the S3 when its main loop has run for ten seconds, the C5 when the link to the S3 is up.
-// If the new app crashes or restarts before that, the bootloader starts the previous one.
+// once it works. If the new app crashes or restarts before that, the bootloader starts the previous one.
+// The two boards keep their new apps together, as they update together:
+//  - the S3 keeps its own once its main loop has run for ten seconds and the C5 answers with the same
+//    version; then it tells a C5 still on trial to keep its own (Keep). An S3 on trial that does not get
+//    there in two minutes goes back, and takes a C5 on trial back with it (Revert). An S3 that finds the
+//    C5 on trial with another version (its own new app went back) takes the C5 back too. (fwupdate_main.cpp)
+//  - the C5, installed by an S3 of 0.1.7 or later (Commit), waits for that Keep; installed piece by piece
+//    by an older S3 (Begin/Data/Finish), it keeps its new app when the link to the S3 is up, as that S3
+//    expects. (fwupdate_radio.cpp)
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -69,6 +76,7 @@ const esp_partition_t* freeSlot() { return esp_ota_get_next_update_partition(nul
 uint8_t writerBegin(Writer& w, uint32_t size, const uint8_t sha[32]) {
     writerAbort(w);
     w.ready = false;
+    w.staged = false;
     w.part = freeSlot();
     if (w.part == nullptr) return ol::NoSlot;
     if (size == 0 || size > w.part->size) return ol::BadArgs;
@@ -96,7 +104,7 @@ uint8_t writerWrite(Writer& w, const uint8_t* data, size_t len) {
     return ol::Ok;
 }
 
-uint8_t writerEnd(Writer& w) {
+uint8_t writerEnd(Writer& w, bool setBoot) {
     if (!w.open) return ol::NotStarted;
     uint8_t got[32];
     mbedtls_sha256_finish(&w.sha, got);
@@ -113,10 +121,28 @@ uint8_t writerEnd(Writer& w) {
         MLOGW("update", "the image does not pass the check: %s", esp_err_to_name(e));
         return e == ESP_ERR_OTA_VALIDATE_FAILED ? ol::ImageInvalid : ol::FlashError;
     }
+    w.staged = true;
+    if (!setBoot) {
+        MLOGI("update", "new app in %s, checked; not set to start yet", w.part->label);
+        return ol::Ok;
+    }
+    return writerCommit(w);
+}
+
+uint8_t writerCommit(Writer& w) {
+    if (!w.staged || w.part == nullptr) return ol::NotStarted;
     if (esp_ota_set_boot_partition(w.part) != ESP_OK) return ol::FlashError;
+    w.staged = false;
     w.ready = true;
     MLOGI("update", "new app in %s, set to start", w.part->label);
     return ol::Ok;
+}
+
+bool runningPending() {
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    esp_ota_img_states_t st;
+    return running != nullptr && esp_ota_get_state_partition(running, &st) == ESP_OK &&
+           st == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
 void writerAbort(Writer& w) {
@@ -135,22 +161,26 @@ namespace {
 
 using namespace fwupdate::detail;
 
-// Marks the running app good once it has proved itself (see the top of the file). Runs every loop.
+// Marks the running app good once it has proved itself (see the top of the file). Runs every loop. The S3
+// with its display proves itself with the C5 in fwupdate_main.cpp.
 void proveRunningApp() {
     static bool settled = false;
     if (settled) return;
-    const esp_partition_t* running = esp_ota_get_running_partition();
-    esp_ota_img_states_t st;
-    if (running == nullptr || esp_ota_get_state_partition(running, &st) != ESP_OK || st != ESP_OTA_IMG_PENDING_VERIFY) {
+    if (!runningPending()) {
         settled = true;  // an app flashed from the PC, or one already kept
         return;
     }
+#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
+    return;  // the S3: with the C5, in fwupdate_main.cpp
+#else
     const bool radio = hal::has(hal::CapLink) && !hal::board().link.master;
+    if (radio && radioAwaitsKeep()) return;  // the S3 keeps it (Keep), or takes it back (Revert)
     const bool proved = radio ? c5::linkUp() : millis() > kProveMainMs;
     if (!proved) return;
     esp_ota_mark_app_valid_cancel_rollback();
     settled = true;
     MLOGI("update", "the new app %s works: kept", MANTIS_VERSION_FULL);
+#endif
 }
 
 void printOwn(Output& out) {
@@ -160,7 +190,11 @@ void printOwn(Output& out) {
     if (running) esp_ota_get_state_partition(running, &st);
     out.printf("  board      %s (%s), firmware %s\r\n", ownBoard(), ownChip(), MANTIS_VERSION_FULL);
     out.printf("  running    %s%s\r\n", running ? running->label : "?",
-               st == ESP_OTA_IMG_PENDING_VERIFY ? " (new, not proved yet)" : "");
+               st == ESP_OTA_IMG_PENDING_VERIFY ? " (new, on trial: not kept yet)" : "");
+#if !(defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY)
+    if (st == ESP_OTA_IMG_PENDING_VERIFY)
+        out.printf("  trial      %s\r\n", radioAwaitsKeep() ? "kept when the S3 says so (Keep)" : "kept when the link is up");
+#endif
     if (next)
         out.printf("  free slot  %s, %lu KB\r\n", next->label, static_cast<unsigned long>(next->size >> 10));
     else
@@ -207,7 +241,18 @@ public:
         }
     }
 
-    static void cmdRadio(int, const char* const[], Output& out, void*) { printOwn(out); }
+    static void cmdRadio(int argc, const char* const argv[], Output& out, void*) {
+#if defined(MANTIS_OTA_TEST) && !(defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY)
+        if (argc > 1 && strcmp(argv[1], "awaitkeep") == 0) {  // test builds only
+            radioTestAwaitKeep();
+            out.printf("  test: the running app waits for the S3's Keep\r\n");
+            return;
+        }
+#endif
+        (void)argc;
+        (void)argv;
+        printOwn(out);
+    }
 
 private:
     bool radio_ = false;

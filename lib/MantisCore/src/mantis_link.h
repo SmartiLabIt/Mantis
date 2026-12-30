@@ -76,8 +76,29 @@ enum Type : uint8_t {
                            // the LoraPkt that follows carries the full len and the rest of the payload
     LoraBand = 0x64,       // slave -> master, one row of the Waterfall's band sweep: n(1) sweeps(1) then n bins,
                            // each the strongest reading as -dBm (0 = no reading)
+    EthJob = 0x65,         // slave -> master, a wired job ended: kind(1) result(1) (EthJobKind, EthJobResult)
     Ota = 0x70,            // both ways, the update over the air: payload[0] is the operation. FROZEN, see
                            // mantis_otalink.h - every version keeps it, so any S3 can update any C5
+};
+
+// A wired job the master asks the slave for. The slave brings its Ethernet up and waits for an address
+// first, so a job can end without having run; the EthJob frame says how it ended.
+enum EthJobKind : uint8_t {
+    EthJobUp = 1,
+    EthJobHosts = 2,
+    EthJobScan = 3,
+    EthJobServices = 4,
+    EthJobLldp = 5,
+    EthJobArpWatch = 6,
+};
+enum EthJobResult : uint8_t {
+    EthJobOk = 0,
+    EthJobNoChip = 1,   // the W5500 does not answer
+    EthJobNoLink = 2,   // no cable, or no link on it
+    EthJobNoIp = 3,     // a link, but no DHCP address
+    EthJobBusy = 4,     // another wired job is running
+    EthJobStopped = 5,  // the link was taken down, or the job stopped, before it ended
+    EthJobRadio = 6,    // a radio tool took the shared SPI bus back while the job ran
 };
 
 // The slave's hardware summary, sent as the Resp to the "get info" command, for the System screen.
@@ -183,6 +204,9 @@ public:
     uint8_t type() const { return type_; }
     const uint8_t* payload() const { return payload_; }
     uint8_t length() const { return len_; }
+    // Frames dropped since the start: a body between two flags that did not check out (a byte lost or
+    // changed on the wire, or bytes cut off). What the link loses, for its error count.
+    uint32_t bad() const { return bad_; }
 
 private:
     bool validate();                     // checks the collected body (len + crc), fills type_/len_/payload_
@@ -193,6 +217,7 @@ private:
     uint8_t type_ = 0;
     uint8_t len_ = 0;
     uint8_t payload_[kMaxPayload];
+    uint32_t bad_ = 0;
 };
 
 }  // namespace mantis::link

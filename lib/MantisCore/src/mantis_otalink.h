@@ -21,6 +21,40 @@
 //   TcpSend   offset(4) bytes...                  -> Ack: written to the connection
 //   TcpAck    next(4)                             (the S3 has the received bytes up to `next`)
 //   TcpClose  -                                   -> Status(TcpClose)
+//
+// Since 0.1.7 the slave is the device's way to the internet for the update (CapsInfo kCapNet): it reaches
+// smartilab.it over its Wi-Fi (2.4 or 5 GHz) or its cable, for both boards. The network of a request is
+// via(1): 0 = the Wi-Fi network of WifiCreds, 1 = the wired Ethernet; the slave joins or brings it up at the
+// first request and keeps it until Leave.
+//   Caps      -                                   -> CapsInfo (a slave older than 0.1.7 does not answer)
+//   WifiCreds ssid NUL pass NUL                   -> Status(WifiCreds)
+//   Fetch     via(1) size(4) sha256(32) url NUL   -> FetchProgress..., then Status(Fetch): the slave downloads
+//                                                    its own app, writes it to its free slot and checks it
+//                                                    against size and sha256. Staged only: Commit starts it
+//   Get       via(1) max(4) sha256(32) url NUL    -> FetchProgress..., then Status(Get): the slave downloads a
+//                                                    body (at most max bytes; with a sha256 other than all
+//                                                    zeros, exactly max bytes of that hash) and holds it for
+//                                                    Pull. value: its length when Ok, else the HTTP status
+//   Pull      offset(4) count(1)                  -> up to `count` PullData, back to back, from `offset`
+//   Post      via(1) url NUL json NUL             -> Status(Post): value is the HTTP status
+//   Leave     -                                   -> Status(Leave): the slave drops the body it holds, and the
+//                                                    network it joined or brought up for the requests
+//   Commit    -                                   -> Status(Commit): the staged app is set to boot; the slave
+//                                                    restarts into it a moment later, and keeps it only on Keep
+//   Keep      -                                   -> Status(Keep): the running app, new, is kept (value 1), or
+//                                                    was kept already (value 0)
+//   Revert    -                                   -> Status(Revert): the running app, new and not kept, is
+//                                                    given up: the slave restarts with it still on trial, and
+//                                                    its bootloader starts the previous one
+//   Speed     baud(4)                             -> Status(Speed) at the present speed, then both ends change
+//                                                    to `baud`. The slave goes back to its board's speed by
+//                                                    itself after 3 s with no frame
+//   Pattern   size(4)                             -> Status(Pattern): the slave holds `size` bytes of the test
+//                                                    pattern (testPattern) for Pull: the link test
+//   Again     forOp(1)                            -> Status(forOp): the outcome of the last Fetch, Get or Post
+//                                                    again (Busy while it runs, NotStarted if none). For a
+//                                                    master that may have lost it: one writing its flash
+//                                                    loses what arrives on the link meanwhile
 // Slave -> master:
 //   Info      proto(1) capable(1) pending(1) running(1) slotSize(4) tableSha(32) version NUL board NUL chip NUL
 //   Status    forOp(1) code(1) value(4) message
@@ -28,6 +62,11 @@
 //   TcpData   offset(4) bytes...                  (received; sent again until a TcpAck covers it)
 //   TcpEnd    code(1) total(4)                    (the other end closed the connection, or it broke)
 //   Net       linkUp(1) hasIp(1) ip(4)
+//   CapsInfo  flags(4)
+//   FetchProgress done(4) total(4)                (about four a second while it downloads)
+//   PullData  offset(4) crc32(4) bytes...         (at most kMaxChunk; none at or past the end). The CRC-32
+//                                                    (crc32 below) of the bytes: the link's own 8-bit check
+//                                                    lets one damaged frame in 256 through
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
@@ -51,6 +90,19 @@ enum Op : uint8_t {
     TcpSend = 0x08,
     TcpAck = 0x09,
     TcpClose = 0x0A,
+    Caps = 0x0B,
+    WifiCreds = 0x0C,
+    Fetch = 0x0D,
+    Get = 0x0E,
+    Pull = 0x0F,
+    Post = 0x10,
+    Leave = 0x11,
+    Commit = 0x12,
+    Keep = 0x13,
+    Revert = 0x14,
+    Speed = 0x15,
+    Pattern = 0x16,
+    Again = 0x17,
 
     Info = 0x81,
     Status = 0x82,
@@ -58,6 +110,9 @@ enum Op : uint8_t {
     TcpData = 0x84,
     TcpEnd = 0x85,
     Net = 0x86,
+    CapsInfo = 0x87,
+    FetchProgress = 0x88,
+    PullData = 0x89,
 };
 
 enum Code : uint8_t {
@@ -73,7 +128,23 @@ enum Code : uint8_t {
     NetError = 9,      // the connection broke
     NotStarted = 10,   // Data or Finish with no Begin, TcpSend with no connection
     ConnectFailed = 11,  // TcpOpen: the host could not be reached
+    WifiFailed = 12,     // the Wi-Fi network could not be joined (the message says why)
+    DownloadFailed = 13, // the HTTPS request failed (the message says why; value: the HTTP status, if any)
+    NoPrevious = 14,     // (not used: a Revert always goes back, through the bootloader)
 };
+
+// CapsInfo flags.
+constexpr uint32_t kCapNet = 1u << 0;  // WifiCreds, Fetch, Get, Pull, Post, Leave, Commit, Keep, Revert, Speed, Pattern, Again
+
+// The link's speeds for a transfer (Speed): the fastest that holds is used, the board's own otherwise.
+constexpr uint32_t kMinBaud = 115200;
+constexpr uint32_t kMaxBaud = 3000000;
+
+// CRC-32 (IEEE 802.3, as zlib's crc32) of `len` bytes, starting from `crc` (0 for the first piece).
+uint32_t crc32(const uint8_t* data, size_t len, uint32_t crc = 0);
+
+// The link test's bytes (Pattern): every byte value, the link's flag and escape included.
+void testPattern(uint8_t* out, size_t len);
 
 // Bytes of data per Data/TcpSend/TcpData frame, at most: the frame (op, offset and these) stays under the link's
 // 255-byte payload, and its byte-stuffed form under the sender's buffer (see fitStuffed).

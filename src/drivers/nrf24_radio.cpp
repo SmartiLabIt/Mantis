@@ -68,6 +68,7 @@ void busAcquire() {
     }
     if (g_spi == nullptr) g_spi = new SPIClass(arduinoBus(d.bus.host));
     g_spi->begin(d.bus.sck, d.bus.miso, d.bus.mosi, d.csn);
+    hal::busPads(d.bus, d.csn);  // the board's drive strength on the shared bus (BusPadsDef)
     g_busUp = true;
 }
 

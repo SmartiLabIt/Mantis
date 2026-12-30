@@ -23,8 +23,19 @@ run on Ethernet as on Wi-Fi. This tool brings the interface up, waits for the li
 address, and reports the address, gateway, subnet mask and DNS server, with the link speed and the
 controller's MAC address.
 
-Bringing the link up blocks for a few seconds (install the driver, wait for the cable and DHCP); on
-the screen a **"working"** indicator shows first.
+Bringing the link up takes a few seconds (install the driver, wait for the cable and DHCP); on the
+screen a **"working"** indicator shows first. The other wired tools do not need it first: on the C5
+each of them brings the link up by itself and waits for a DHCP address (10 seconds at most) before it
+runs, in short steps, so the link between the boards stays live. When a tool cannot run, the S3 says
+why: `no cable / no link`, `link up, no DHCP address` or `the W5500 does not answer`. The bus is
+shared with the radios, one at a time: a radio tool that keeps running in the background (the LoRa
+Beacon, Messaging, a Meshtastic or MeshCore node, Reticulum) takes it back, and the wired tool stops
+with `a radio tool has the shared bus` - stop that tool first.
+
+The W5500 shares the C5's SPI bus with the radios, on wires to four modules. The C5 drives the bus's
+clock, data-out and chip-select pads at a lower strength than the chip default (`BusPadsDef` in the
+board profile): at the default the W5500 read about 2 % of its registers wrong on these wires, enough
+to lose received frames, so DHCP never answered.
 
 ## Wiring (ESP32-C5)
 
@@ -63,8 +74,9 @@ mantis> eth
 ```
 
 If `eth up` prints `no answer from the C5`, the C5 is not responding on the link (check the link and
-that the C5 is powered). If it prints `W5500 not found`, the controller did not answer on the C5's
-SPI bus: check the chip-select, the bus lines and the 3V3 supply (see the board page).
+that the C5 is powered). If it prints `the W5500 does not answer`, the controller did not answer on the
+C5's SPI bus: check the chip-select, the bus lines and the 3V3 supply (see the board page). `no cable /
+no link` and `link up, no DHCP address` are about the cable and the network.
 
 ## Screen
 

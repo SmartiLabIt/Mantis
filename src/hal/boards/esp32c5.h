@@ -62,6 +62,10 @@ inline constexpr BoardDef kEsp32c5 = {
     // is kNoPin (the master, not the slave, drives the EN line; the S3's GPIO 9 goes to this board's EN).
     {24, 23, 115200, false, 1, kNoPin},
     {0},  // Wi-Fi: full transmit power (the chip default)
+    // The shared SPI bus (W5500, nRF24, CC1101, SX1262) at drive CAP_1: at the chip default (CAP_2) the
+    // W5500 read about 2 % of its registers wrong on these wires (313-316 right of 320, every time), so
+    // received frames were dropped and DHCP never answered; at CAP_1 and CAP_0, 640 right of 640.
+    {2},
     nullptr,
     0,
 };

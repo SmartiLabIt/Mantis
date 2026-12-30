@@ -218,6 +218,13 @@ struct WifiDef {
     int8_t maxTxPower;
 };
 
+// The drive strength of the pads of an SPI bus that runs on dupont wires to several modules: its clock,
+// data-out and chip-select pins. `drive` 1..4 is GPIO_DRIVE_CAP_0..3; 0 leaves the chip default
+// (CAP_2). Too strong a drive on long wires with several loads gives wrong reads (hal::busPads).
+struct BusPadsDef {
+    uint8_t drive;
+};
+
 struct BoardDef {
     const char* id;            // short name, as in the PlatformIO environment: "esp32s3_nano"
     const char* name;          // shown to the user: "ESP32-S3 Nano (N16R8)"
@@ -239,6 +246,7 @@ struct BoardDef {
     IrDef ir;
     LinkDef link;
     WifiDef wifi;
+    BusPadsDef busPads;
     const int8_t* reserved;    // pins that must not be wired: flash, PSRAM, USB
     uint8_t reservedCount;
 };

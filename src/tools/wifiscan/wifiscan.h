@@ -32,7 +32,7 @@ struct Network {
     uint16_t heard;       // passes in which it was heard
 };
 
-constexpr int kMaxNetworks = 80;
+constexpr int kMaxNetworks = 200;  // both bands in a busy place (80 filled up before 0.1.7)
 constexpr uint32_t kFreshMs = 30000;        // not heard for longer: shown as gone
 constexpr uint32_t kDefaultDwellMs = 150;   // listening time per channel; a beacon comes every ~102 ms
 

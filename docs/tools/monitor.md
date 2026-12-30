@@ -64,7 +64,7 @@ never transmits, so it cannot generate an attack to test itself on the air.
   one in promiscuous mode, and Wireshark would mark every frame as damaged.
 - Capturing on one channel misses nothing on it; hopping records a little of every channel.
 
-On the two-board device the capture runs on the **ESP32-C5** (no PSRAM, ~85 KB heap) and streams the
+On the two-board device the capture runs on the **ESP32-C5** and streams the
 PCAP over the 115200-baud link to the S3's SD card. A full-rate capture does not fit that link, so
 the Monitor's **Rec** button captures the **WPA handshake (EAPOL) only** — tiny, and the one thing
 worth catching over the link; it works on 5 GHz too. The full-frame capture above is the standalone

@@ -15,8 +15,8 @@ The two radios do not work at the same time yet; see [What two radios will unloc
 
 | Board | Role |
 |-------|------|
-| **ESP32-S3** | The brain: display, touch, SD card, GPS, NFC, infrared, real-time clock, battery level, BLE, the user interface, 16 MB flash and 8 MB PSRAM (the tools' big tables live there, `core/psram.h`, so the internal RAM stays free for Wi-Fi, BLE and the tasks). It is the **link master**, the local 2.4 GHz radio when no C5 is attached, and it runs the update over the air for both boards. |
-| **ESP32-C5** | The Wi-Fi radio: **2.4 GHz and 5 GHz**, plus the SPI radio modules on one shared bus (W5500 Ethernet, nRF24, CC1101, SX1262 LoRa). It runs the scans, the monitor, the attacks, the capture and the wired-network tools, and streams the results to the S3. It is the **link slave**. No PSRAM in use (about 65 KB free heap at rest), no SD card, no display. |
+| **ESP32-S3** | The brain: display, touch, SD card, GPS, NFC, infrared, real-time clock, battery level, BLE, the user interface, 16 MB flash and 8 MB PSRAM (the tools' big tables live there, `core/psram.h`, so the internal RAM stays free for Wi-Fi, BLE and the tasks). It is the **link master**, the local 2.4 GHz radio when no C5 is attached, and it runs the update over the air for both boards (the C5 fetches it). |
+| **ESP32-C5** | The Wi-Fi radio: **2.4 GHz and 5 GHz**, plus the SPI radio modules on one shared bus (W5500 Ethernet, nRF24, CC1101, SX1262 LoRa). It runs the scans, the monitor, the attacks, the capture and the wired-network tools, and streams the results to the S3. It is the **link slave**. 8 MB of PSRAM inside the chip (in use since 0.1.7), no SD card, no display. |
 
 ## The link
 
@@ -37,9 +37,11 @@ master; the C5 answers.
 - The C5's single GP-SPI (FSPI) is reserved for the C5's **own** modules (the W5500, the nRF24, the
   CC1101 and the SX1262 LoRa), not for an inter-board stream.
 - The **update over the air** uses its own frames on the link (type 0x70,
-  [`mantis_otalink.h`](../lib/MantisCore/src/mantis_otalink.h)), frozen so that any S3 can update any C5:
-  the C5's new app goes over the link a piece at a time, each acknowledged (about 8.7 KB/s), and over the
-  cable the C5 carries a TCP connection for the S3, which runs the TLS - see [update](tools/update.md).
+  [`mantis_otalink.h`](../lib/MantisCore/src/mantis_otalink.h)), frozen so that any S3 can update any C5.
+  Since 0.1.7 the C5 reaches smartilab.it for both boards (its Wi-Fi on 2.4 or 5 GHz, or its cable) and
+  runs the TLS: it downloads its own app into its free slot, and the S3's into its PSRAM, which the S3
+  takes over the link with the speed raised to 2 Mbaud for it (about 130 KB/s, each piece with its
+  CRC-32) - see [update](tools/update.md).
 
 ## What two radios will unlock
 

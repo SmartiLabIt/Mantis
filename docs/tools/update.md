@@ -3,33 +3,37 @@
 # update - Update over the air
 
 Installs the version of Mantis released on [smartilab.it](https://smartilab.it/firmware/#mantis) on
-both boards, without a cable to the PC: the C5 first, then the S3, which restarts last. It needs a
-network with internet: the S3's Wi-Fi (the network saved on the device) or a cable on the C5's
-Ethernet (W5500), as the user chooses. Without either there is no check and no update over the air -
-but a version can always be installed from a PC instead, with the Web Flasher in the browser at
-[smartilab.it/firmware](https://smartilab.it/firmware/#mantis), with the boards on the PC's USB:
-[Install from the browser](../install.md). The first firmware of a device built at home is installed
-that way; the later versions over the air.
+both boards, without a cable to the PC. The S3 runs it, with its screen and buttons; the C5 is the
+device's way to the internet, for both boards: its Wi-Fi (the network saved on the device, 2.4 or
+5 GHz) or a cable on its Ethernet (W5500), as the user chooses. Without either there is no check and no
+update over the air - but a version can always be installed from a PC instead, with the Web Flasher in
+the browser at [smartilab.it/firmware](https://smartilab.it/firmware/#mantis), with the boards on the
+PC's USB: [Install from the browser](../install.md). The first firmware of a device built at home is
+installed that way; the later versions over the air.
 
 Screen: System → Updates. Console: `update` (S3). Source:
 [`src/tools/fwupdate/`](../../src/tools/fwupdate/), the link frames in
-[`mantis_otalink.h`](../../lib/MantisCore/src/mantis_otalink.h), the ticket in
-[`mantis_fwticket.h`](../../lib/MantisCore/src/mantis_fwticket.h), HTTPS in
+[`mantis_otalink.h`](../../lib/MantisCore/src/mantis_otalink.h), keeping the new apps in
+[`mantis_otatrial.h`](../../lib/MantisCore/src/mantis_otatrial.h), the ticket in
+[`mantis_fwticket.h`](../../lib/MantisCore/src/mantis_fwticket.h), HTTPS (on the C5) in
 [`src/net/https.cpp`](../../src/net/https.cpp).
 
 ## Before updating
 
-- **Both boards, on the link.** The S3 and the C5 always run the same version, so they update together:
-  the C5 must answer on the [link](../hardware/wiring.md#link-between-the-boards). If it does not,
-  smartilab.it is not even asked and the page says "The C5 does not answer: the two boards update
-  together". So nothing is offered or installed while a device is being built and the C5 is not wired
-  yet. An S3 with this firmware and no C5 is updated from the PC.
-- **A network with internet.** Wi-Fi: on the Updates screen, **Change** lists the networks the S3 can
-  join (it has 2.4 GHz only); tap one and type its password. The device connects at once and checks the
-  internet (it reaches smartilab.it): a green tick when both work, a red cross with the reason when not
-  ("Wrong password", "Network not found", "No internet"). The network is saved only if the password is
-  accepted, and the Network tool uses the same one. Cable: plug it into the C5's Ethernet, nothing to set:
-  the update brings the wired link up and takes an address by DHCP.
+- **Both boards, on the link.** The S3 and the C5 always run the same version, so they update together;
+  and the C5 is the way to the internet. It must answer on the
+  [link](../hardware/wiring.md#link-between-the-boards) with a version of 0.1.7 or later. If it does
+  not answer, smartilab.it is not even asked and the page says "The C5 does not answer: the two boards
+  update together". So nothing is offered or installed while a device is being built and the C5 is not
+  wired yet. An S3 with this firmware and no C5, or a C5 older than 0.1.7 next to it (boards flashed
+  one by one), is updated from the PC.
+- **A network with internet.** Wi-Fi: on the Updates screen, **Change** lists the networks the C5
+  hears, on both bands ("5 GHz" beside a network heard on 5 GHz only); tap one and type its password.
+  The C5 connects at once and checks the internet (it reaches smartilab.it): a green tick when both
+  work, a red cross with the reason when not ("Wrong password", "Network not found", "No internet").
+  The network is saved only if the C5 could join it, and the Network tool uses the same one (the S3's
+  own radio has 2.4 GHz only). Cable: plug it into the C5's Ethernet, nothing to set: the update brings
+  the wired link up, takes an address by DHCP, and takes the link down again when it ends.
 - **The charger.** The device runs on its battery: connect the charging USB to the LiPo module before
   installing, so it does not switch off halfway. The screen asks for it before it starts. A power cut
   in the middle does not break a board (see [Keeping a new version](#keeping-a-new-version)), but the
@@ -48,6 +52,7 @@ anything is written it checks:
 | Check | Fails with |
 |-------|------------|
 | The C5 answers on the link, before any network is used | "The C5 does not answer: the two boards update together" |
+| The C5 runs 0.1.7 or later: it is the one that reaches smartilab.it | "The C5 runs ..., too old for this update: install it on both boards from the PC" |
 | The signature, with the console's public key in the firmware | "the ticket's signature does not check out" |
 | Product `mantis`, the board's code, its chip (`ESP32-S3`, `ESP32-C5`) | "the ticket is for another board" |
 | A newer version than the one the board runs (numbers compared one by one; never an older one) | "Up to date" |
@@ -68,48 +73,78 @@ table and the settings (NVS: the touch calibration, the saved networks) are not 
 ## How it installs
 
 First the C5 is asked again whether it is there; if it is not, the install stops before any download.
+The C5 reaches smartilab.it for both boards, over its Wi-Fi or its cable; the S3 tells it what to fetch,
+from the tickets it checked, and shows each step with its progress. The install goes in three steps.
 
-1. **The C5.** The S3 downloads the C5's app whole into its PSRAM and checks its size and SHA-256
-   against the ticket before it sends a byte. Then it sends it over the link a piece at a time, each
-   acknowledged before the next. The C5 writes it into its free slot, checks the size and the SHA-256
-   again, has its bootloader check the image, sets it to start and restarts. The S3 waits until the C5
-   answers with the new version and has kept it.
-2. **The S3.** It downloads its own app straight into its free slot, with the same checks, and sets it
-   to start.
-3. Each board's installation is reported to the console (statistics only), then the S3 restarts.
+**1. Both new apps written and checked, neither set to start.**
+
+- The C5 downloads the S3's app into its PSRAM (8 MB) and checks its size and the SHA-256 of the ticket.
+- The S3 takes it over the link. For that the two boards raise the link from 115200 to 2 Mbaud together
+  (921600 if a first exchange at 2 Mbaud does not come back whole), and come back to 115200 after - each
+  one on its own after 3 seconds with no frame, should the other one not answer or restart. The app comes
+  in bursts of 14 pieces of up to 232 bytes; each piece carries its CRC-32, and a piece lost or damaged on
+  the way is asked again with what follows it (the link's own 8-bit check lets one damaged frame in 256
+  through). Should the fast speed stop holding, the transfer goes on at 115200 from where it was. The S3
+  checks the whole app against its ticket (the SHA-256).
+- Then the C5 downloads its own app straight into its free slot, while the S3 writes its app into its own
+  free slot. Each checks what it wrote: the size and the SHA-256, then its bootloader's own check of the
+  image. The two can run side by side because the S3 already has its app: while a board writes its flash,
+  the bytes arriving on its link are lost, so the S3 asks the C5 for the outcome of its download again
+  when it has finished writing (the C5 keeps it).
+
+A failure in this step changes nothing: each board still starts the app it runs. Each board's
+installation is then reported to the console (statistics only) and the C5 lets go of the network.
+
+**2. The new apps set to start, the C5's first.** The C5 restarts into its new app; the S3 waits until it
+answers with the new version. If it does not answer in a minute, the S3 restarts it from its EN line:
+its new app, not kept, gives way to the previous one, the S3's new app is not set to start, and the page
+says so. When the C5 is back, the S3 sets its own new app to start and restarts.
+
+**3. The new apps kept, both together**: see [Keeping a new version](#keeping-a-new-version).
 
 If one of the two boards already runs the released version, only the other is updated, and the two are the
-same again: if the S3's part fails after the C5's, the next attempt finds the C5 up to date and installs
-only the S3's. When the C5 is the one behind, the version shown as current is the C5's.
+same again. When the C5 is the one behind, the version shown as current is the C5's.
 
-**Over the cable** the C5 is the S3's way to the internet: the C5 runs without PSRAM (see the
-[C5 board](../boards/esp32c5.md)) and its RAM cannot hold the TLS buffers (16 KB each way), so it only
-opens a TCP connection on its Ethernet and carries the bytes over the link; the S3 runs TLS. The C5's app therefore crosses the link twice (in, encrypted; out, to
-the C5's slot) and the S3's once.
+**Times**, measured on the device with the Updates page open (an install of both boards, 2.2 and
+2.4 MB):
 
-**Times.** The link carries about 8.7 KB/s. A 2.2 MB app takes about four and a half minutes over it.
+| Network | Check | C5 downloads the S3's app | Over the link | S3 writes its app / C5 downloads its own | Restarts | Install |
+|---------|-------|---------------------------|---------------|-------------------------------------------|----------|---------|
+| Wi-Fi 2.4 GHz | 8 s | 19 s | 18 s | 25 s / 27 s, side by side | 7 s | 74 s |
+| Wi-Fi 5 GHz | 10 s | 24 s | 18 s | 26 s / 29 s | 6 s | 79 s |
+| Cable | 13 s | 42 s | 19 s | 26 s / 49 s (the W5500 is slower) | 6 s | 118 s |
 
-| Network | C5 | S3 | Together |
-|---------|----|----|----------|
-| Wi-Fi | download + ~4.5 min over the link | download and write, under a minute | about 6 minutes (measured) |
-| Cable | ~4.5 min in + ~4.5 min out | ~4.5 min in | about 14 minutes (estimated) |
+The link at 2 Mbaud carries about 130 KB/s with the Updates page open (`update linktest`): the S3's
+app (2.4 MB) takes about 18 seconds; at 115200 it took four and a half minutes. While a job runs the page
+is redrawn four times a second: redrawn at each 4 KB of progress, it held up the link's receive interrupt
+and pieces were lost. Before 0.1.7 the S3 downloaded the apps itself, over
+its own Wi-Fi or through a TCP connection the C5 carried for it over the cable, and the C5's app went over
+the link at 115200: about 6 minutes over Wi-Fi.
 
 While it installs the screen cannot be left (another tool could take the radio the download runs on)
 and the device does not stand by.
 
-Tested on the hardware with real releases on smartilab.it: 0.1.0 -> 0.1.1 -> 0.1.2 over Wi-Fi, both
-boards, the start-up question included; over the cable the check is tested, an install not yet.
-
 ## Keeping a new version
 
-Both bootloaders can go back to the previous app. A new app is kept only once it has proved itself:
+Both bootloaders can go back to the previous app: a new app starts "on trial", and the bootloader goes
+back to the previous one at the next start unless the app is kept first. The two boards keep their new
+apps together, so that they never stay on two versions:
 
-- the S3 when its main loop has run for ten seconds;
-- the C5 when the link to the S3 is up.
+- The C5 keeps its new app when the S3 tells it to (Keep), not before.
+- The S3 keeps its own once its main loop has run for ten seconds and the C5 answers with the same
+  version; then it tells the C5 to keep its own.
+- If the S3's new app crashes or restarts before that, its bootloader starts its previous app; that one
+  finds the C5 on trial with another version and takes it back (Revert): the C5 restarts into its
+  previous app too.
+- If the C5's new app crashes at its start, its bootloader starts its previous app; the S3's new app
+  finds the C5 on another version, not on trial, and goes back too.
+- If the S3's new app does not hear from the C5 for two minutes, it goes back, and the C5 with it (told
+  over the link, or restarted from its EN line: a new app on trial does not survive a restart).
 
-If the new app crashes or restarts before that, the bootloader starts the previous one again. The S3
-also checks that the C5 came back with the new version; if it went back to the old one, the update stops
-and says so.
+A C5 updated by an S3 older than 0.1.7 (which sends it the app piece by piece) keeps its new app as soon
+as the link is up, as that S3 expects. The rules are in
+[`mantis_otatrial.h`](../../lib/MantisCore/src/mantis_otatrial.h), tested on the PC
+(`pio test -e native -f test_otatrial`) and on the device.
 
 ## Check at start
 
@@ -145,15 +180,17 @@ While it works: the step, a progress bar and "Keep the charger in and do not swi
 
 | Command | What it does |
 |---------|--------------|
-| `update` | The network, the check at start, the state, each board's version and the last result |
+| `update` | The network, the check at start, the state, each board's version, the last result, and while a new app is watched, whether the S3's is still on trial |
 | `update check [wifi \| lan]` | Check now, with the saved network or the one given |
 | `update install` | Install what the last check found (both boards, the C5 first) |
 | `update net wifi \| lan` | The network for the update (saved) |
 | `update auto on \| off` | The check at start (saved) |
 | `update slots` | This board's running slot, its free slot and the hash of its partition table |
-| `update linktest [KB]` | Sends a test pattern of that many KB (default 256) to the C5's free slot like an app: the C5 writes and hashes all of it, then refuses it as not an app, so nothing changes. Measures the link |
+| `update linktest [KB] [baud]` | The link test: the C5 holds a test pattern of that many KB (default 256, up to 4096; the S3 must hold it twice in its PSRAM), the S3 takes it as it takes its app, at that speed (default the board's own, 115200) and compares it byte by byte. It reports the KB/s, whether the data came right, and the bursts: asked again / pieces failing the CRC-32 / pieces after a lost one / frames the link dropped, then the average wait for a burst's first piece and the time to its last, in ms. Nothing is written |
 
-On the C5, `update` (or `c5 update` from the S3) shows the C5's slots, version and table hash.
+On the C5, `update` (or `c5 update` from the S3) shows the C5's slots, version and table hash, and when
+its new app is on trial, how it is to be kept. `link` (on either board) shows the frames that did not
+check out and how often the link is read.
 
 ## Publishing a version
 

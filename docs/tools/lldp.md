@@ -19,8 +19,9 @@ An **unmanaged** switch (a plain home switch or router) sends nothing, so the to
 "listening" - that is the network, not a fault. The frame counter in the status confirms the link is
 live while you wait.
 
-The W5500 is on the C5; this tool runs there, driven from the S3 over the link. Bring the wired link
-up first with the [ethernet](ethernet.md) tool (`eth up`).
+The W5500 is on the C5; this tool runs there, driven from the S3 over the link. The C5 brings the
+wired link up by itself before it listens; when it cannot, the screen says why (no cable, no DHCP
+address) instead of "Listening".
 
 ## Command `lldp`
 

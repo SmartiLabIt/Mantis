@@ -1,13 +1,15 @@
 // Mantis - tool "update": the update over the air from smartilab.it, for both boards.
 //
-// The S3 runs it: it asks the console for the ticket of each board's released version, checks the
-// signature, the product, the board, the chip, that the version is newer and that the partition table
-// is the same, then writes the new app into the free slot of each board - the C5 first, through the link,
-// then itself - and restarts. The network is the S3's Wi-Fi (its saved network) or the cable on the C5's
-// W5500, as the user chooses; without either, no check and no update. The two boards run one version, so
-// they update together: without an answer from the C5 the console is not even asked, and nothing is
-// installed unless the check went through for both. A new app proves itself before it is kept: the
-// bootloader goes back to the previous one if it does not (see fwupdate.cpp).
+// The S3 runs it, with its screen and buttons; the C5 is the device's way to the internet for it, over its
+// Wi-Fi (the saved network, 2.4 or 5 GHz) or the cable on its W5500, as the user chooses. The S3 has the
+// console's ticket of each board's released version (fetched by the C5), checks the signature, the
+// product, the board, the chip, that the version is newer and that the partition table is the same. Then
+// both new apps are written into the free slots and checked - the C5 downloads its own, and the S3's,
+// which the S3 takes over the link - before either is set to start: the C5's first, then the S3's. The two
+// boards run one version, so they update together: without an answer from the C5 the console is not even
+// asked, and nothing is installed unless the check went through for both. A new app proves itself before
+// it is kept, and the two boards keep theirs together: one that does not goes back, and takes the other
+// board's back too (see fwupdate.cpp).
 //
 // The rules come from the SmartiLab console (docs/tools/update.md has them for this firmware).
 //
@@ -69,7 +71,8 @@ enum class Cable : uint8_t { Unknown, Up, NoCable, NoAddress, NoC5 };
 struct WifiNet {
     char ssid[33];
     int8_t rssi;
-    bool open;  // no password
+    bool open;   // no password
+    bool band5;  // heard on 5 GHz only
 };
 
 struct Status {
@@ -97,8 +100,9 @@ bool busy();
 bool startCheck(Net net);
 bool startInstall();
 
-// The Wi-Fi network: a scan of the networks the S3 can join (2.4 GHz), and a test that connects to one
-// and saves it only if it works. False if a job is running.
+// The Wi-Fi network: a scan of the networks the C5 can join (2.4 and 5 GHz), and a test in which the C5
+// connects to one and asks smartilab.it; the network is saved only if the C5 joined it. False if a job is
+// running.
 bool startScan();
 int scanCount();
 bool scanAt(int i, WifiNet& out);

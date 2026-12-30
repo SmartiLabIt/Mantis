@@ -114,8 +114,18 @@ def main():
     port = open_port(args.port)
     try:
         print("Rebooting the device...")
-        send(port, "reboot", wait=0.5)
+        # The S3 takes its USB off the bus as it restarts (hal::restart): the port goes away and comes
+        # back, so it is closed here and opened again once the board is up.
+        port.write(b"reboot\r")
+        time.sleep(0.5)
+        port.close()
         time.sleep(4.0)  # boot + splash
+        for _ in range(20):
+            try:
+                port = open_port(args.port)
+                break
+            except serial.SerialException:
+                time.sleep(1.0)
         send(port, "", wait=0.5)  # wake the console
 
         # 1. Liveness: the main loop must have drawn the menu on its own.

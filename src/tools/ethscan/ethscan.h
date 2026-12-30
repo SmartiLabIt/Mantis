@@ -23,6 +23,11 @@ namespace mantis::ethscan {
 // Fills the open-ports store (replacing what was there). Returns the number of open ports, or -1 if
 // the link is not up or the host is empty.
 int scanHost(const uint8_t ip[4], char* status, size_t statusSize);
+// The scan in steps, for the C5's link loop, which must not block: scanBegin() sets it up (false,
+// with the reason, without an address on the wire), scanStep() probes the next port and returns true
+// when all are done. scanHost() runs them in a row.
+bool scanBegin(const uint8_t ip[4], char* status, size_t statusSize);
+bool scanStep();
 int scanGateway(char* status, size_t statusSize);  // scans the gateway from the link info
 
 // Bring the link up if needed, then scan the gateway. One blocking call for the screen's job.

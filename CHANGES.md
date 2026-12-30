@@ -3,6 +3,77 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.7 - 2026-12-30
+
+- Update over the air: the C5 reaches smartilab.it for both boards, over its Wi-Fi (2.4 or 5 GHz) or its
+  cable, and runs the TLS (its PSRAM holds the buffers); the S3 no longer goes on the internet for it.
+  The S3 still checks the tickets and drives it all from its screen. The C5 downloads the S3's app into
+  its PSRAM; the S3 takes it over the link with the speed raised to 2 Mbaud for it (921600 if that does not
+  hold; both boards together, back to 115200 after, each on its own if the other falls silent), in bursts
+  of pieces each with its CRC-32, a piece lost asked again. Then the C5 downloads its own app into its free
+  slot while the S3 writes its own (the S3 asks for the outcome of the C5's download again afterwards, as
+  a board writing its flash loses what arrives on its link). Both apps are written and checked before
+  either is set to start, so a failure in the middle changes nothing. Measured with the Updates page open: Wi-Fi 2.4 GHz
+  74 s for both boards (it was about 6 minutes), Wi-Fi 5 GHz 79 s (the S3 alone could not use it), cable
+  118 s.
+- Update over the air: the two boards keep their new apps together (`mantis_otatrial.h`, tested on the
+  PC). The C5 keeps its new app only when the S3, running its own new one with the C5 at the same
+  version, tells it to; a new app that does not get there goes back, and takes the other board's back
+  with it (over the link, or by restarting the C5 from its EN line), so the two boards do not stay on
+  two versions. A C5 updated by an older S3 keeps its app as before.
+- Updates: the list of networks comes from the C5 and shows both bands ("5 GHz" beside a network heard on
+  5 GHz only); the test of a network runs on the C5. Over the cable the update takes the C5's wired link
+  down again when it ends.
+- Link: what arrives is read a block at a time instead of a byte at a time (two driver calls per byte),
+  which held a burst of 3.4 KB at 921600 baud to 129 ms; now 34 ms. The receive interrupt comes when 32
+  bytes wait in the chip's 128-byte FIFO instead of 120 (the core's default): 8 bytes of room were 87 us at
+  921600 baud, and the S3 drawing its screen held the interrupt longer, so frames were lost. `link` shows
+  the frames that did not check out and how often the link is read. `update linktest [KB] [baud]`
+  measures the link at a speed: the C5 holds a test pattern, the S3 takes it as it takes its app and
+  compares it byte by byte. On the device's wiring, with the Updates page open: 130 KB/s at 2 Mbaud with no
+  frame lost in 11 MB, 183 KB/s at 3 Mbaud with none in 6 MB.
+- Updates: while a job runs the page is redrawn four times a second, no longer at each 4 KB of progress
+  (about 19 times a second during the transfer, which held up the link's receive interrupt).
+- S3: every restart (the update and its rollback, Restart, `reboot`) lets the console's output out first
+  and takes the USB off the bus for a moment, as the reset button does. The update restarted the S3 in the
+  middle of an answer to the PC, and the S3's USB port then stopped answering on the PC until the reset
+  button was pressed.
+- C5 tools, with the PSRAM: the tables hold more. Wi-Fi networks 80 -> 200, stations 128 -> 256, probe
+  requests 96 -> 192, wired hosts 64 -> 254, services 48 -> 128, ARP watch bindings 64 -> 254 (a whole /24
+  for the last three), Sub-GHz capture 512 -> 2048 edges (a gate remote filled the 512: 510 edges). The
+  tables and their sort orders are in PSRAM on both boards; the S3's copies of a capture too. The Wi-Fi
+  list of the Updates page keeps the 24 strongest names, no longer the first 24 heard.
+- The update's link frames (`mantis_otalink.h`) gain Caps, WifiCreds, Fetch, Get, Pull, Post, Leave,
+  Commit, Keep, Revert, Speed and Pattern (0x0B-0x16) and CapsInfo, FetchProgress, PullData
+  (0x87-0x89); the frozen ones stay as they are, so an S3 older than 0.1.7 still updates this C5 the old
+  way. `link::Parser` counts the frames it drops.
+- C5: its 8 MB of PSRAM (inside the ESP32-C5HR8 of the Waveshare board) is in use. The build adds
+  `-DBOARD_HAS_PSRAM`: the board definition is a "no PSRAM" one, and without it the Arduino core #undefs
+  CONFIG_SPIRAM in esp32-hal-psram.h and leaves out its PSRAM start, so the PSRAM was never started. Free
+  internal heap at rest went from about 52 KB to about 130 KB. With the Ethernet up the C5's Wi-Fi could
+  not start (esp_wifi_init: ESP_ERR_NO_MEM, 0 networks found), nor after the Ethernet went down until a
+  restart; it now finds them with the Ethernet up, after the scans and the services, and after it goes
+  down. The PSRAM came up on each of nine restarts (EN, software, wake from deep sleep).
+- Ethernet: the C5's shared SPI bus (W5500, nRF24, CC1101, SX1262) drives its clock, data-out and
+  chip-select pads at a lower strength (`BusPadsDef` in the board profile, `hal::busPads`). At the chip
+  default the W5500 read about 2 % of its registers wrong on the device's wiring (313-316 right of 320,
+  every time; 640 of 640 at the lower drive), so received frames were dropped: no DHCP address, the
+  router missing from the hosts, no open ports. Now the link gets an address at 100 Mbps, the sweep finds
+  the router, and its open ports show.
+- The wired jobs on the C5 (bringing the link up, the host sweep, the port scan, the services, starting
+  the LLDP and ARP watches) no longer block its link loop, which made the S3 see the link to the C5 go
+  down during a scan. Each job brings the link up by itself and waits for a DHCP address, then ends with
+  a new link frame, `EthJob` (0x65), that says how it went. When a job cannot run the S3 says why (no
+  cable, no DHCP address, the W5500 not answering): before, the C5 sent its previous table, so an old
+  list or "0 open ports" showed. A radio tool left running in the background (the LoRa Beacon, for
+  one) takes the shared bus back: the wired tool now says so ("a radio tool has the shared bus").
+- Hosts: the ARP sweep asks every address twice, so a reply lost the first time is asked for again.
+- Neighbor and ARP watch bring the link up themselves; when the C5 cannot start them, the screen says
+  why instead of staying on "Listening". The Ethernet state on the S3 (the screen, the status bar)
+  follows the C5's also when a wired tool brought the link up.
+- Hosts, Port scan and ARP watch: a long IP ran into the MAC beside it; the MAC is on the line below.
+  The help texts no longer ask to unmount the SD card or to bring the link up first.
+
 ## 0.1.6 - 2026-12-30
 
 - Network: with more open ports than the page holds, the line that said how many were left ran under Rescan

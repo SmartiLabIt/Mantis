@@ -13,6 +13,7 @@
 #include <cstdio>
 
 #include "core/log.h"
+#include "hal/hal.h"
 #include "tools/link/link.h"
 #include "ui/draw.h"
 #include "ui/screen.h"
@@ -58,9 +59,7 @@ public:
                 c5::restart();  // the C5 (slave) reboots first
                 delay(150);     // ... then the S3 (master) follows, a step behind
             }
-            delay(60);
-            ESP.restart();
-            return true;
+            hal::restart();  // the console's output out first (see hal::restart)
         }
         if (standbyBtn(area).contains(x, y)) {
             MLOGI("power", "stand by from the screen");

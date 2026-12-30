@@ -95,7 +95,7 @@ drive the C5 from the S3 with `c5 ...` or the `c5wifi` / `c5track` / `c5cap` hel
 | `i2c` | S3 | List the devices on the I2C bus | `i2c` |
 | `totp [add <name> <secret> \| del <name> \| clear]` | S3 + C5 | Two-factor (TOTP) codes from a shared secret | `totp add mail JBSWY3DPEHPK3PXP` |
 | `qr <text>` | S3 | Show a QR code on the screen (URL, Wi-Fi, a note) | `qr https://example.com` |
-| `update [check [wifi \| lan] \| install \| net wifi\|lan \| auto on\|off \| slots \| linktest [KB]]` | S3 | Update over the air from smartilab.it, both boards: check, install, the network, the check at start; details in [update](tools/update.md) | `update check lan` |
+| `update [check [wifi \| lan] \| install \| net wifi\|lan \| auto on\|off \| slots \| linktest [KB] [baud]]` | S3 | Update over the air from smartilab.it, both boards (the C5 fetches it, over its Wi-Fi or its cable): check, install, the network, the check at start, the link test; details in [update](tools/update.md) | `update check lan` |
 | `update` | C5 | The C5's app slots, version and partition-table hash | `c5 update` |
 
 For the time zone string use a POSIX TZ, e.g. `time zone CET-1CEST,M3.5.0,M10.5.0/3`, or `time zones`
@@ -231,7 +231,7 @@ The link tool runs on both boards; the `c5*` helpers are used from the S3 (maste
 
 | Command | Board | What it does | Example |
 |---------|-------|--------------|---------|
-| `link [info \| sleep \| wake]` | S3 + C5 | Link status; `info` asks the C5 about itself; `sleep`/`wake` power the C5 | `link info` |
+| `link [info \| sleep \| wake]` | S3 + C5 | Link status (the speed, the frames that did not check out, how often the link is read); `info` asks the C5 about itself; `sleep`/`wake` power the C5 | `link info` |
 | `c5 <command...>` | S3 | Run a console command on the C5 over the link | `c5 wifi scan` |
 | `c5wifi` | S3 | Scan Wi-Fi on the C5 and fill the S3's table | `c5wifi` |
 | `c5track <bssid> <ch> \| stop` | S3 | Track an access point's signal on the C5 | `c5track AA:BB:CC:DD:EE:FF 36` |

@@ -28,7 +28,7 @@ struct Station {
     uint32_t lastSeen;
 };
 
-constexpr int kMaxStations = 128;
+constexpr int kMaxStations = 256;
 constexpr uint32_t kFreshMs = 30000;
 
 void start();

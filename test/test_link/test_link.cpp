@@ -77,6 +77,25 @@ void test_bad_crc_rejected() {
     out[3] ^= 0x01;  // corrupt the first payload byte (stays a normal, non-flag byte)
     Parser p;
     TEST_ASSERT_EQUAL_INT(0, feedAll(p, out, n));
+    TEST_ASSERT_EQUAL_UINT32(1, p.bad());  // counted as lost
+}
+
+// The count of dropped frames: one per damaged frame, none for good frames back to back.
+void test_bad_count() {
+    uint8_t buf[64];
+    size_t k = 0;
+    const uint8_t pl[2] = {0x55, 0x66};
+    k += encode(Ping, pl, 2, buf + k, sizeof(buf) - k);
+    const size_t second = k;
+    k += encode(Pong, pl, 2, buf + k, sizeof(buf) - k);
+    k += encode(Ping, nullptr, 0, buf + k, sizeof(buf) - k);
+    Parser p;
+    TEST_ASSERT_EQUAL_INT(3, feedAll(p, buf, k));
+    TEST_ASSERT_EQUAL_UINT32(0, p.bad());
+    buf[second + 3] ^= 0x01;  // damage the second frame's payload
+    Parser q;
+    TEST_ASSERT_EQUAL_INT(2, feedAll(q, buf, k));
+    TEST_ASSERT_EQUAL_UINT32(1, q.bad());
 }
 
 void test_resync_after_garbage() {
@@ -113,6 +132,7 @@ int main() {
     RUN_TEST(test_payload_with_flag_bytes);
     RUN_TEST(test_empty_payload);
     RUN_TEST(test_bad_crc_rejected);
+    RUN_TEST(test_bad_count);
     RUN_TEST(test_resync_after_garbage);
     RUN_TEST(test_two_frames_back_to_back);
     return UNITY_END();

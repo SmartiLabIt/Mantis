@@ -28,6 +28,7 @@ namespace {
 uint16_t g_open[32];
 int g_openCount = 0;
 uint8_t g_target[4] = {0, 0, 0, 0};
+int g_next = 0;  // the scan in steps: the next port of the list
 
 constexpr int32_t kProbeMs = 350;  // how long to wait on one port
 
@@ -51,38 +52,60 @@ void ingestPort(uint16_t port) {
     if (g_openCount < (int)(sizeof(g_open) / sizeof(g_open[0]))) g_open[g_openCount++] = port;
 }
 
+bool scanBegin(const uint8_t ip[4], char* status, size_t statusSize) {
+    if (!ethernet::started() || !ethernet::link().hasIp) {
+        say(status, statusSize, "bring the wired link up first");
+        return false;
+    }
+    if (ip == nullptr || isZero(ip)) {
+        say(status, statusSize, "no host to scan");
+        return false;
+    }
+    for (int i = 0; i < 4; ++i) g_target[i] = ip[i];
+    g_openCount = 0;
+    g_next = 0;
+    return true;
+}
+
+bool scanStep() {
+    const int n = ports::commonCount();
+    if (g_next < n) {
+        const uint16_t port = ports::kCommon[g_next++];
+        if (portscan::probe(g_target, port, kProbeMs) &&
+            g_openCount < (int)(sizeof(g_open) / sizeof(g_open[0]))) {
+            g_open[g_openCount++] = port;
+        }
+    }
+    return g_next >= n;
+}
+
 int scanHost(const uint8_t ip[4], char* status, size_t statusSize) {
-    if (c5::available()) {  // the W5500 is on the C5: scan there and ingest the ports it streams back
+    if (c5::available()) {  // the W5500 is on the C5: it scans and streams the open ports back
         if (ip == nullptr || isZero(ip)) {
             say(status, statusSize, "no host to scan");
             return -1;
         }
         for (int i = 0; i < 4; ++i) g_target[i] = ip[i];
-        const uint32_t prev = c5::ethScanDoneMs();
+        const uint32_t seq = c5::ethJobSeq();
         c5::requestEthScan(ip);  // clears the port list, asks the C5 to scan this host
-        const uint32_t t0 = millis();
-        while (c5::ethScanDoneMs() == prev && millis() - t0 < 30000) delay(50);
-        char msg[48];
-        snprintf(msg, sizeof(msg), "%d open port%s on %u.%u.%u.%u", g_openCount,
-                 g_openCount == 1 ? "" : "s", ip[0], ip[1], ip[2], ip[3]);
-        say(status, statusSize, msg);
-        return g_openCount;
+        if (!c5::waitEthJob(link::EthJobScan, seq, 40000)) {  // link up (10 s at most), then the ports
+            say(status, statusSize, "no answer from the C5");
+            return -1;
+        }
+        if (c5::ethJobResult() != link::EthJobOk) {
+            say(status, statusSize, ethernet::jobText(c5::ethJobResult()));
+            return -1;
+        }
+    } else {
+        if (!scanBegin(ip, status, statusSize)) return -1;
+        while (!scanStep()) {
+        }
+        MLOGI("ethscan", "scan %u.%u.%u.%u: %d open", ip[0], ip[1], ip[2], ip[3], g_openCount);
     }
-    if (!ethernet::started() || !ethernet::link().hasIp) {
-        say(status, statusSize, "bring the wired link up first");
-        return -1;
-    }
-    if (ip == nullptr || isZero(ip)) {
-        say(status, statusSize, "no host to scan");
-        return -1;
-    }
-    for (int i = 0; i < 4; ++i) g_target[i] = ip[i];
-    g_openCount = portscan::scanCommon(ip, g_open, (int)(sizeof(g_open) / sizeof(g_open[0])), kProbeMs);
     char msg[48];
     snprintf(msg, sizeof(msg), "%d open port%s on %u.%u.%u.%u", g_openCount,
              g_openCount == 1 ? "" : "s", ip[0], ip[1], ip[2], ip[3]);
     say(status, statusSize, msg);
-    MLOGI("ethscan", "scan %u.%u.%u.%u: %d open", ip[0], ip[1], ip[2], ip[3], g_openCount);
     return g_openCount;
 }
 
@@ -136,6 +159,7 @@ void cmdEthscan(int argc, const char* const argv[], Output& out, void*) {
         } else {
             out.println("  'ethscan scan [ip]' port-scans a host on the wire (the gateway by default)");
         }
+        if (g_cmdStatus[0]) out.printf("  last scan: %s\r\n", g_cmdStatus);
         return;
     }
     if (equalsIgnoreCase(argv[1], "scan")) {

@@ -1,12 +1,11 @@
 // Mantis - the device's own HTTPS requests. See https.h.
 //
 // TLS runs in mbedTLS directly, over whatever Transport the caller gives (the Wi-Fi socket or the C5's
-// wired connection). Its buffers (16 KB each way) go to PSRAM for the time of a request: the S3's internal
-// RAM is short, and the Wi-Fi needs it.
+// wired connection). Its buffers (16 KB each way) go to PSRAM for the time of a request, where there is
+// PSRAM: the internal RAM is short on both boards, and the Wi-Fi needs it.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SmartiLab
-#if defined(MANTIS_HAS_DISPLAY) && MANTIS_HAS_DISPLAY
 
 #include "net/https.h"
 
@@ -465,5 +464,3 @@ Result postJson(Transport& t, const char* url, const char* body) {
 }
 
 }  // namespace mantis::https
-
-#endif  // MANTIS_HAS_DISPLAY

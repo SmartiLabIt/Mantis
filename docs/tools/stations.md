@@ -21,7 +21,7 @@ Many phones use a **random MAC** for privacy, changed every so often; Mantis mar
 cannot name their maker. A device with a real (fixed) MAC is shown with its maker, from the first
 three bytes of the address.
 
-A device is kept in the table while it is heard; not heard for 30 seconds, it is shown as gone.
+A device is kept in the table (up to 256) while it is heard; not heard for 30 seconds, it is shown as gone.
 
 ## What it is for
 

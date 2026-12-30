@@ -62,20 +62,6 @@ void fillFromPeer() {
     g_link.mac[sizeof(g_link.mac) - 1] = '\0';
 }
 
-// Wait up to timeoutMs for a fresh EthInfo (its arrival timestamp changes), then copy it into g_link.
-// Only for up(), which the UI runs on the worker task; the main loop keeps pumping the link meanwhile.
-bool waitPeer(uint32_t prevMs, uint32_t timeoutMs) {
-    const uint32_t t0 = millis();
-    while (millis() - t0 < timeoutMs) {
-        if (c5::ethStatusMs() != prevMs) {
-            fillFromPeer();
-            return true;
-        }
-        delay(50);
-    }
-    return false;
-}
-
 // The ESP-IDF SPI host for a board SPI bus, mapped exactly as the display driver maps it (see
 // ui/display.cpp hostOf). The Arduino FSPI/HSPI bus indices are NOT the ESP-IDF spi_host_device_t
 // values: on the ESP32-S3 HSPI == 1 while the SPI3 peripheral is SPI3_HOST == 2, so casting the
@@ -109,10 +95,8 @@ const Link& link() { return g_link; }
 
 void refresh() {
     if (c5::available()) {  // ask the C5 for a fresh status; show the last reply (non-blocking, UI task)
-        if (g_link.started) {
-            c5::ethRefresh();
-            if (c5::ethStatusMs() != 0) fillFromPeer();
-        }
+        c5::ethRefresh();
+        if (c5::ethStatusMs() != 0) fillFromPeer();  // also when the C5 brought its link up by itself
         return;
     }
     if (!g_link.started) return;
@@ -128,28 +112,19 @@ void refresh() {
     g_link.mac[sizeof(g_link.mac) - 1] = '\0';
 }
 
-bool up(char* status, size_t statusSize) {
-    if (c5::available()) {  // the W5500 is on the C5: bring it up over the link (runs on the worker)
-        const uint32_t prev = c5::ethStatusMs();
-        c5::ethUp();
-        if (!waitPeer(prev, 12000)) {
-            say(status, statusSize, "no answer from the C5");
-            return false;
-        }
-        if (g_link.hasIp) {
-            char msg[48];
-            snprintf(msg, sizeof(msg), "got %u.%u.%u.%u", g_link.ip[0], g_link.ip[1], g_link.ip[2],
-                     g_link.ip[3]);
-            say(status, statusSize, msg);
-        } else if (g_link.linkUp) {
-            say(status, statusSize, "link up, no DHCP address yet");
-        } else if (g_link.started) {
-            say(status, statusSize, "no cable / no link");
-        } else {
-            say(status, statusSize, "W5500 not found on the C5");
-        }
-        return g_link.started;
+const char* jobText(uint8_t result) {
+    switch (result) {
+        case link::EthJobOk: return "done";
+        case link::EthJobNoChip: return "the W5500 does not answer";
+        case link::EthJobNoLink: return "no cable / no link";
+        case link::EthJobNoIp: return "link up, no DHCP address";
+        case link::EthJobBusy: return "busy with another wired job";
+        case link::EthJobRadio: return "a radio tool has the shared bus";
+        default: return "stopped";
     }
+}
+
+bool upBegin(char* status, size_t statusSize) {
     const hal::EthernetDef& e = hal::board().ethernet;
     if (e.phy != hal::EthPhy::W5500 || e.cs == hal::kNoPin) {
         say(status, statusSize, "no Ethernet on this board");
@@ -177,6 +152,9 @@ bool up(char* status, size_t statusSize) {
     sx1262radio::yieldBus();   // the SX1262 LoRa shares the C5 host too; stop its monitor (no-op on S3)
     spi_bus_free(spiHostOf(e.bus.host));
 
+    // The bus's pads at the board's drive strength, before the driver sets the bus up and again after
+    // (see BusPadsDef): at the chip default the W5500 is read wrong on the C5's wiring.
+    hal::busPads(e.bus, e.cs);
     const uint8_t freqMhz = e.spiHz ? (uint8_t)(e.spiHz / 1000000) : ETH_PHY_SPI_FREQ_MHZ;
     const bool ok = ETH.begin(ETH_PHY_W5500, 1, e.cs, e.irq, e.rst, spiHostOf(e.bus.host),
                               e.bus.sck, e.bus.miso, e.bus.mosi, freqMhz);
@@ -192,9 +170,36 @@ bool up(char* status, size_t statusSize) {
         MLOGW("eth", "ETH.begin failed: cs=%d irq=%d rst=%d", e.cs, e.irq, e.rst);
         return false;
     }
+    hal::busPads(e.bus, e.cs);
     g_link = Link{};
     g_link.started = true;
     MLOGI("eth", "W5500 up on cs=%d, waiting for link/DHCP", e.cs);
+    say(status, statusSize, "started, waiting for the link");
+    return true;
+}
+
+bool up(char* status, size_t statusSize) {
+    if (c5::available()) {  // the W5500 is on the C5: it brings the link up and waits for DHCP itself
+        const uint32_t seq = c5::ethJobSeq();
+        c5::ethUp();
+        if (!c5::waitEthJob(link::EthJobUp, seq, 16000)) {  // on the worker: the main loop reads the reply
+            say(status, statusSize, "no answer from the C5");
+            return false;
+        }
+        fillFromPeer();  // the C5 sends its state just before the job's end
+        if (c5::ethJobResult() == link::EthJobOk && g_link.hasIp) {
+            char msg[48];
+            snprintf(msg, sizeof(msg), "got %u.%u.%u.%u", g_link.ip[0], g_link.ip[1], g_link.ip[2],
+                     g_link.ip[3]);
+            say(status, statusSize, msg);
+        } else {
+            say(status, statusSize, jobText(c5::ethJobResult()));
+        }
+        return g_link.started;
+    }
+    const bool wasUp = g_link.started;
+    if (!upBegin(status, statusSize)) return false;
+    if (wasUp) return true;
 
     const uint32_t t0 = millis();
     while (millis() - t0 < kLinkWaitMs) {
@@ -243,6 +248,7 @@ bool chipResponds() {
     spi.begin(e.bus.sck, e.bus.miso, e.bus.mosi, e.cs);
     pinMode(e.cs, OUTPUT);
     digitalWrite(e.cs, HIGH);
+    hal::busPads(e.bus, e.cs);
     if (e.rst != hal::kNoPin) {
         pinMode(e.rst, OUTPUT);
         digitalWrite(e.rst, HIGH);  // out of reset; the chip needs about 1 ms for its PLL to lock
@@ -354,6 +360,9 @@ void ethProbe(Output& out, uint32_t hzArg, int count, int sckArg, int misoArg, i
     spi.begin(sck, miso, mosi, cs);
     pinMode(cs, OUTPUT);
     digitalWrite(cs, HIGH);
+    hal::busPads(hal::SpiBus{e.bus.host, static_cast<int8_t>(sck), static_cast<int8_t>(mosi),
+                             static_cast<int8_t>(miso)},
+                 static_cast<int8_t>(cs));  // as the driver runs it
     if (e.rst != hal::kNoPin) {  // pulse a hardware reset if RST is wired
         pinMode(e.rst, OUTPUT);
         digitalWrite(e.rst, LOW);
@@ -455,6 +464,7 @@ void ethBbScan(Output& out) {
     pinMode(mosi, OUTPUT); digitalWrite(mosi, LOW);
     pinMode(miso, INPUT);
     pinMode(cs, OUTPUT);   digitalWrite(cs, HIGH);
+    hal::busPads(e.bus, e.cs);
     if (e.rst != hal::kNoPin) {
         pinMode(e.rst, OUTPUT);
         digitalWrite(e.rst, LOW);  delay(5);
@@ -503,6 +513,7 @@ void ethBitbang(Output& out, int count) {
     pinMode(mosi, OUTPUT); digitalWrite(mosi, LOW);
     pinMode(miso, INPUT);
     pinMode(cs, OUTPUT);   digitalWrite(cs, HIGH);
+    hal::busPads(e.bus, e.cs);
     if (e.rst != hal::kNoPin) {
         pinMode(e.rst, OUTPUT);
         digitalWrite(e.rst, LOW);  delay(5);
@@ -599,7 +610,7 @@ public:
         const uint32_t now = millis();
         if (now - lastPoll_ < 2500) return;
         lastPoll_ = now;
-        c5::ethRefresh();
+        ethernet::refresh();  // asks the C5 and mirrors its last answer, also when a wired job brought it up
     }
 
 private:

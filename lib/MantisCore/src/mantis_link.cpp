@@ -65,6 +65,7 @@ void Parser::reset() {
 bool Parser::feed(uint8_t b) {
     if (b == kSof) {                         // a flag ends the current frame and opens the next
         const bool ok = (n_ > 0) ? validate() : false;
+        if (n_ > 0 && !ok) ++bad_;
         n_ = 0;
         esc_ = false;
         collecting_ = true;

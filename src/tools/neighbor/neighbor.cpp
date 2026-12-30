@@ -27,6 +27,7 @@ namespace {
 lldp::Neighbour g_n;
 volatile bool g_has = false;
 volatile bool g_running = false;
+char g_problem[40] = "";  // why the C5 could not start the watch (master side)
 volatile uint32_t g_lastMs = 0;
 volatile uint32_t g_seen = 0;
 uint8_t g_ourMac[6] = {};
@@ -65,6 +66,13 @@ ethl2::Action tap(uint8_t* frame, uint32_t len, void*) {
 }  // namespace
 
 bool running() { return g_running; }
+
+void failed(const char* why) {
+    strncpy(g_problem, why ? why : "", sizeof(g_problem) - 1);
+    g_problem[sizeof(g_problem) - 1] = '\0';
+    g_running = false;
+}
+const char* problem() { return g_problem; }
 bool has() { return g_has; }
 const lldp::Neighbour& get() { return g_n; }
 uint32_t ageMs() { return g_has ? (millis() - g_lastMs) : 0; }
@@ -80,6 +88,7 @@ void ingestSnapshot(uint32_t framesSeen, bool has, const lldp::Neighbour& n) {
 }
 
 void start(char* status, size_t statusSize) {
+    g_problem[0] = '\0';
     if (c5::available()) {  // the W5500 is on the C5: listen there; the C5 streams snapshots to us
         c5::neighborStart();
         g_running = true;
@@ -143,7 +152,7 @@ void cmdLldp(int argc, const char* const argv[], Output& out, void*) {
         return;
     }
     if (argc >= 2 && equalsIgnoreCase(argv[1], "start")) {
-        if (!ethernet::started() || !ethernet::link().hasIp) {
+        if (!c5::available() && (!ethernet::started() || !ethernet::link().hasIp)) {  // the C5 brings its own up
             out.println("  bring the wired link up first: 'eth up' (unmount the SD card first)");
             return;
         }
