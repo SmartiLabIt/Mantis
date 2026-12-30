@@ -32,7 +32,7 @@ namespace mantis::capture {
 namespace {
 
 constexpr size_t kRingPsram = 512 * 1024;
-constexpr size_t kRingInternal = 16 * 1024;  // no-PSRAM boards (C5: ~85 KB free heap): keep RAM for Wi-Fi RX
+constexpr size_t kRingInternal = 16 * 1024;  // only a board with no PSRAM (both ours have it): keep RAM for Wi-Fi RX
 constexpr uint16_t kMinSnap = 64;
 constexpr uint16_t kMaxSnap = 2346;  // the largest 802.11 frame
 

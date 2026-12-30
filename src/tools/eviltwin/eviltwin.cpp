@@ -18,7 +18,7 @@ namespace eviltwin {
 
 namespace {
 
-constexpr int kMaxFindings = 16;
+constexpr int kMaxFindings = 48;
 PsramArray<Ap, wifiscan::kMaxNetworks> g_aps;  // in PSRAM (core/psram.h)
 Finding g_findings[kMaxFindings];
 int g_count = 0;

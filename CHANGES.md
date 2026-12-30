@@ -3,6 +3,15 @@
 The version is in the [VERSION](VERSION) file and follows [semantic versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Before 1.0.0, a minor release may change commands and settings.
 
+## 0.1.8 - 2026-12-30
+
+- The offensive tools' capture limits, raised now that the C5 has its PSRAM: the handshake table (on the
+  C5 too) holds 128 distinct (AP, client) handshakes instead of 32, and the S3 keeps all of them instead
+  of the first 16. Evil twin keeps up to 48 findings (its access-point pool grew to 200 in 0.1.7). The
+  tables are in PSRAM. The deauth and MITM tools target one network at a time and keep no table; the
+  packet-capture ring on the C5 already uses the 512 KB PSRAM buffer since 0.1.7 (it keys off the PSRAM);
+  Mousejack's 24-dongle table is bound by the link frame size, not the memory.
+
 ## 0.1.7 - 2026-12-30
 
 - Update over the air: the C5 reaches smartilab.it for both boards, over its Wi-Fi (2.4 or 5 GHz) or its

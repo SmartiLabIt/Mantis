@@ -66,7 +66,7 @@ uint32_t g_dwellStart = 0;
 // Remote mode: the C5 sniffs and streams the record summaries here (crypto material stays on the C5;
 // the hc22000 is generated there on save). These mirror what the screen shows.
 bool g_remote = false;
-constexpr int kRemoteMax = 16;
+constexpr int kRemoteMax = Handshakes::kMaxRecords;  // hold all the C5 can stream (both in PSRAM)
 PsramArray<Handshakes::Record, kRemoteMax> g_remoteRecs;  // in PSRAM (core/psram.h)
 int g_remoteCount = 0;
 

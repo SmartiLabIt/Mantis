@@ -39,7 +39,7 @@ KeyFrame parseKey(const uint8_t* eapol, uint16_t len);
 // Collects the handshakes and PMKIDs heard, one record per (access point, client).
 class Handshakes {
 public:
-    static constexpr int kMaxRecords = 32;
+    static constexpr int kMaxRecords = 128;  // distinct (AP, client) handshakes in one run; in PSRAM
     static constexpr int kMaxEapol = 256;  // an EAPOL-Key frame is ~121-155 bytes
 
     struct Record {
