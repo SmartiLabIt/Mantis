@@ -96,9 +96,11 @@ A failure in this step changes nothing: each board still starts the app it runs.
 installation is then reported to the console (statistics only) and the C5 lets go of the network.
 
 **2. The new apps set to start, the C5's first.** The C5 restarts into its new app; the S3 waits until it
-answers with the new version. If it does not answer in a minute, the S3 restarts it from its EN line:
-its new app, not kept, gives way to the previous one, the S3's new app is not set to start, and the page
-says so. When the C5 is back, the S3 sets its own new app to start and restarts.
+answers with the new version. If it does not answer in a minute, the S3 restarts it from its EN line and
+goes by the version it comes back with: a new app that had started and was not kept gives way to the
+previous one at that restart, and then the S3's new app is not set to start and the page says so; one
+that had not started yet starts now, and the install goes on. When the C5 is back with the new version,
+the S3 sets its own new app to start and restarts.
 
 **3. The new apps kept, both together**: see [Keeping a new version](#keeping-a-new-version).
 
@@ -216,7 +218,7 @@ changed afterwards:
 ```json
 {
   "product": "mantis",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "notes": {
     "en": ["First change.", "Second change."],
     "it": ["Prima novità.", "Seconda novità."],

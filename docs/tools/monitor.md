@@ -57,7 +57,8 @@ never transmits, so it cannot generate an attack to test itself on the air.
   (frequency) and its signal in dBm.
 - The first **512 bytes** of each frame are kept: every header, and the beginning of the data.
   `capture snap 2346` keeps whole frames; `capture snap 128` makes smaller files.
-- Frames go through a 512 KB buffer in PSRAM (48 KB on boards without), emptied to the card by a
+- Frames go through a 512 KB buffer in PSRAM (16 KB on boards without; the C5 has its PSRAM since
+  0.1.7), emptied to the card by a
   task of its own: the radio is never slowed down. If the card cannot keep up, frames are counted
   as *dropped*.
 - The 4 bytes of the frame check sequence are left out: the Wi-Fi driver does not deliver a valid

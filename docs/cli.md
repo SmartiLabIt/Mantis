@@ -37,6 +37,10 @@ pio device monitor -p COM5 -b 115200     # the C5
 Any serial terminal works (PuTTY, screen, minicom, the Arduino serial monitor), at 115200 8N1.
 Press Enter and the prompt `mantis>` appears. Leave the PlatformIO monitor with `Ctrl+C`.
 
+When the S3 restarts (`reboot`, Power → Restart, the end of an update) its USB leaves the bus for a
+moment, as at the reset button: the port goes away and comes back, and a terminal has to open it again
+(the PlatformIO monitor says the port is gone; start it again).
+
 ## Running a command on the C5 from the S3
 
 The boards are joined by a serial link, with the S3 as master and the C5 as slave. From the S3

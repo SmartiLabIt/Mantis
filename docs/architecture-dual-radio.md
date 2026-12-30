@@ -23,7 +23,7 @@ The two radios do not work at the same time yet; see [What two radios will unloc
 The two boards are joined by a **UART link only** — there is no inter-board SPI. The S3 is the
 master; the C5 answers.
 
-- **UART**, 115200 baud, S3 master. S3 side: UART2, TX GPIO 4 → C5 RX, RX GPIO 2 ← C5 TX. C5 side:
+- **UART**, 115200 baud (2 Mbaud while the update moves an app, both boards together), S3 master. S3 side: UART2, TX GPIO 4 → C5 RX, RX GPIO 2 ← C5 TX. C5 side:
   UART1, TX GPIO 24 → S3 RX, RX GPIO 23 ← S3 TX. A third wire, S3 GPIO 9 → C5 EN, resets and wakes
   the C5. TX and RX have 1 kΩ in series and EN has 330 Ω: they protect a board that is off while the
   other is on. Common ground from the battery shield. The framing (byte-stuffed frames

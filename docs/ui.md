@@ -39,7 +39,7 @@ run on the C5, where the W5500 is, and the S3 shows them. The SD card can also b
 served over Wi-Fi: Utilities → Web Browser (or the SD card screen's **Share** button) opens a local
 access point and a web file browser, to download or manage the card from a phone or PC — see
 [webshare](tools/webshare.md). System → Updates installs the version released on smartilab.it on both
-boards, over the Wi-Fi or the cable on the C5 — see [update](tools/update.md).
+boards, fetched by the C5 over its Wi-Fi (2.4 or 5 GHz) or its cable — see [update](tools/update.md).
 
 - **Open**: tap an interface, then a function, then a tool.
 - **Back**: the back button at the top left - the arrow and the name, in one outline like the other

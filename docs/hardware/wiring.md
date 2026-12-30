@@ -315,7 +315,7 @@ Three wires and the common ground: a UART in both directions and the reset of th
 
 ### Link S3 ↔ C5
 
-**S3 + C5** · UART at 115200 baud · S3 master, C5 slave.
+**S3 + C5** · UART at 115200 baud (2 Mbaud while the update moves the S3's app: 11 MB carried with no frame lost on these wires) · S3 master, C5 slave.
 Common GND from the shield; no power wire between the boards.
 
 | Pin | Wire | Goes to | Notes |

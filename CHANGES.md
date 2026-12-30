@@ -6,16 +6,16 @@ The version is in the [VERSION](VERSION) file and follows [semantic versioning](
 ## 0.1.7 - 2026-12-30
 
 - Update over the air: the C5 reaches smartilab.it for both boards, over its Wi-Fi (2.4 or 5 GHz) or its
-  cable, and runs the TLS (its PSRAM holds the buffers); the S3 no longer goes on the internet for it.
-  The S3 still checks the tickets and drives it all from its screen. The C5 downloads the S3's app into
-  its PSRAM; the S3 takes it over the link with the speed raised to 2 Mbaud for it (921600 if that does not
+  cable, and runs the TLS (its PSRAM holds the buffers); the S3 no longer goes on the internet for it. The
+  S3 still checks the tickets and drives it all from its screen. The C5 downloads the S3's app into its
+  PSRAM; the S3 takes it over the link with the speed raised to 2 Mbaud for it (921600 if that does not
   hold; both boards together, back to 115200 after, each on its own if the other falls silent), in bursts
-  of pieces each with its CRC-32, a piece lost asked again. Then the C5 downloads its own app into its free
-  slot while the S3 writes its own (the S3 asks for the outcome of the C5's download again afterwards, as
-  a board writing its flash loses what arrives on its link). Both apps are written and checked before
-  either is set to start, so a failure in the middle changes nothing. Measured with the Updates page open: Wi-Fi 2.4 GHz
-  74 s for both boards (it was about 6 minutes), Wi-Fi 5 GHz 79 s (the S3 alone could not use it), cable
-  118 s.
+  of pieces each with its CRC-32, a piece lost asked again. Then the C5 downloads its own app into its
+  free slot while the S3 writes its own (the S3 asks for the outcome of the C5's download again
+  afterwards, as a board writing its flash loses what arrives on its link). Both apps are written and
+  checked before either is set to start, so a failure in the middle changes nothing. Measured with the
+  Updates page open: Wi-Fi 2.4 GHz 74 s for both boards (it was about 6 minutes), Wi-Fi 5 GHz 79 s (the S3
+  alone could not use it), cable 118 s.
 - Update over the air: the two boards keep their new apps together (`mantis_otatrial.h`, tested on the
   PC). The C5 keeps its new app only when the S3, running its own new one with the C5 at the same
   version, tells it to; a new app that does not get there goes back, and takes the other board's back
@@ -44,7 +44,7 @@ The version is in the [VERSION](VERSION) file and follows [semantic versioning](
   tables and their sort orders are in PSRAM on both boards; the S3's copies of a capture too. The Wi-Fi
   list of the Updates page keeps the 24 strongest names, no longer the first 24 heard.
 - The update's link frames (`mantis_otalink.h`) gain Caps, WifiCreds, Fetch, Get, Pull, Post, Leave,
-  Commit, Keep, Revert, Speed and Pattern (0x0B-0x16) and CapsInfo, FetchProgress, PullData
+  Commit, Keep, Revert, Speed, Pattern and Again (0x0B-0x17) and CapsInfo, FetchProgress, PullData
   (0x87-0x89); the frozen ones stay as they are, so an S3 older than 0.1.7 still updates this C5 the old
   way. `link::Parser` counts the frames it drops.
 - C5: its 8 MB of PSRAM (inside the ESP32-C5HR8 of the Waveshare board) is in use. The build adds
