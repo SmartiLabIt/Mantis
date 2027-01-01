@@ -5,12 +5,13 @@
 **Want to build one? Start from [Build your own](build-your-own.md)**: the parts, the prints, the firmware,
 the wiring, the assembly and the final check, in order.
 
-**Want to use one? Read the [User Manual](manual/README.md)**: every tool explained — what it does, the
-concept behind it, how to drive it from the screen and the console, and what to do with the files on a PC.
+**Want to use one? Read the [User Manual](manual/README.md)** (or [download the PDF](https://github.com/SmartiLabIt/Mantis/raw/main/docs/manual/Mantis-User-Manual.pdf)): every tool explained — what it
+does, the concept behind it, how to drive it from the screen and the console, and what to do with the
+files on a PC.
 
 | Page | What it covers |
 |------|----------------|
-| [**User Manual**](manual/README.md) | How to use every tool: what it does, the concept behind it, the screen and console, and the files on the PC |
+| [**User Manual**](manual/README.md) · [PDF](https://github.com/SmartiLabIt/Mantis/raw/main/docs/manual/Mantis-User-Manual.pdf) | How to use every tool: what it does, the concept behind it, the screen and console, and the files on the PC — online, or the whole manual as a downloadable PDF |
 | [Build your own](build-your-own.md) | The complete list of the parts and every step, from the print to the final check |
 | [Where to buy the parts](hardware/README.md#hardware-used-in-the-reference-build) | The shop page each part of the reference build was bought from |
 | [Install from the browser](install.md) | The Web Flasher: the first firmware of both boards, and any later version without internet |

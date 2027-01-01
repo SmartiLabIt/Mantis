@@ -9,6 +9,9 @@ device, what happens on the radio behind the scenes, and what to do afterwards o
 computer with the files it records. If you only want to **build** one, start from
 [Build your own](../build-your-own.md); this manual is about **using** the finished device.
 
+**[Download this manual as a PDF](Mantis-User-Manual.pdf)** — the whole manual in one file, for
+offline reading or printing.
+
 > **One rule above all.** Mantis listens to radio traffic, and a few of its tools transmit.
 > Listening to the air around you is what every phone does; transmitting at, or reading the
 > traffic of, a network or device you do not own is a crime in most countries. Use the

@@ -41,7 +41,7 @@
   <a href="https://smartilab.it/mantis/">Project page</a> ·
   <a href="docs/build-your-own.md">Build your own</a> ·
   <a href="docs/hardware/README.md#hardware-used-in-the-reference-build">Where to buy the parts</a> ·
-  <a href="docs/manual/README.md">User Manual</a> ·
+  <a href="docs/manual/README.md">User Manual</a> (<a href="https://github.com/SmartiLabIt/Mantis/raw/main/docs/manual/Mantis-User-Manual.pdf">PDF</a>) ·
   3D case on <a href="https://makerworld.com/en/models/3942326-mantis-esp32-security-multitool">MakerWorld</a> and
   <a href="https://www.printables.com/model/1983664-mantis-esp32-security-multitool-dual-band-wi-fi-lo">Printables</a> ·
   <a href="docs/README.md">Documentation</a> ·
@@ -311,7 +311,7 @@ few minutes. More in [Building and flashing](docs/building.md).
 
 ## Documentation
 
-- [**User Manual**](docs/manual/README.md) — how to use every tool, the concepts behind them, and the PC-side workflow
+- **User Manual** — [online](docs/manual/README.md) or [download PDF](https://github.com/SmartiLabIt/Mantis/raw/main/docs/manual/Mantis-User-Manual.pdf): how to use every tool, the concepts behind them, and the PC-side workflow
 - [Build your own](docs/build-your-own.md) · [Documentation index](docs/README.md)
 - [Architecture](docs/architecture.md) · [Hardware abstraction layer](docs/hal.md)
 - [Building and flashing](docs/building.md) · [Serial console](docs/cli.md)
