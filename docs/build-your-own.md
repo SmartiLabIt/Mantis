@@ -18,6 +18,7 @@ tools: a part that is missing only leaves its tool out.
 
 The modules below are the ones of the reference build: the pins, the posts of the case and the firmware
 are made for them. The same module is sold under many names, so check the chip, the size and the header.
+The shop page each one was bought from: [where to buy the parts](hardware/README.md#hardware-used-in-the-reference-build).
 
 ### Boards
 

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" font-family="'Bahnschrift','Arial Narrow','Segoe UI',sans-serif">
+  <defs>
+    <marker id="r" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="#F2B23C"/></marker>
+  </defs>
+  <rect width="960" height="480" fill="#0B0E13"/>
+  <text x="480" y="44" text-anchor="middle" fill="#F2B23C" font-size="26" letter-spacing="2" font-weight="bold">THE WPA 4-WAY HANDSHAKE</text>
+  <text x="480" y="70" text-anchor="middle" fill="#9AA6B2" font-size="15">how a device proves it knows the password — without ever sending it</text>
+
+  <!-- lanes -->
+  <rect x="120" y="100" width="190" height="52" rx="10" fill="#151B24" stroke="#E7A33A" stroke-width="2"/>
+  <text x="215" y="132" text-anchor="middle" fill="#F4F6F8" font-size="17" font-weight="bold">YOUR DEVICE</text>
+  <rect x="650" y="100" width="190" height="52" rx="10" fill="#151B24" stroke="#E7A33A" stroke-width="2"/>
+  <text x="745" y="125" text-anchor="middle" fill="#F4F6F8" font-size="17" font-weight="bold">ACCESS POINT</text>
+  <text x="745" y="143" text-anchor="middle" fill="#9AA6B2" font-size="12">your own network</text>
+  <line x1="215" y1="152" x2="215" y2="400" stroke="#2A323D" stroke-width="2"/>
+  <line x1="745" y1="152" x2="745" y2="400" stroke="#2A323D" stroke-width="2"/>
+
+  <!-- M1 AP->device -->
+  <line x1="742" y1="196" x2="218" y2="196" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="480" y="188" text-anchor="middle" fill="#F4F6F8" font-size="14">M1  ·  ANonce  (+ PMKID)</text>
+  <!-- M2 device->AP -->
+  <line x1="218" y1="248" x2="742" y2="248" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="480" y="240" text-anchor="middle" fill="#F4F6F8" font-size="14">M2  ·  SNonce + MIC</text>
+  <!-- M3 AP->device -->
+  <line x1="742" y1="300" x2="218" y2="300" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="480" y="292" text-anchor="middle" fill="#F4F6F8" font-size="14">M3  ·  install the session keys</text>
+  <!-- M4 device->AP -->
+  <line x1="218" y1="352" x2="742" y2="352" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="480" y="344" text-anchor="middle" fill="#F4F6F8" font-size="14">M4  ·  acknowledgement</text>
+
+  <!-- capture note -->
+  <rect x="120" y="406" width="720" height="58" rx="10" fill="#10161e" stroke="#2A323D" stroke-width="1"/>
+  <text x="140" y="430" fill="#BBFA15" font-size="14" font-weight="bold">CAPTURE THE 4 FRAMES (EAPOL)</text>
+  <text x="140" y="452" fill="#9AA6B2" font-size="13">→ test password guesses offline, on your own network, with aircrack-ng or hashcat. A short deauth forces a re-join.</text>
+</svg>

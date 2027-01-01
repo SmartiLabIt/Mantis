@@ -5,9 +5,14 @@
 **Want to build one? Start from [Build your own](build-your-own.md)**: the parts, the prints, the firmware,
 the wiring, the assembly and the final check, in order.
 
+**Want to use one? Read the [User Manual](manual/README.md)**: every tool explained — what it does, the
+concept behind it, how to drive it from the screen and the console, and what to do with the files on a PC.
+
 | Page | What it covers |
 |------|----------------|
+| [**User Manual**](manual/README.md) | How to use every tool: what it does, the concept behind it, the screen and console, and the files on the PC |
 | [Build your own](build-your-own.md) | The complete list of the parts and every step, from the print to the final check |
+| [Where to buy the parts](hardware/README.md#hardware-used-in-the-reference-build) | The shop page each part of the reference build was bought from |
 | [Install from the browser](install.md) | The Web Flasher: the first firmware of both boards, and any later version without internet |
 | [Architecture](architecture.md) | How the firmware is organised: layers, start-up, tools, console |
 | [Dual-radio architecture](architecture-dual-radio.md) | The two-board device (ESP32-S3 brain + ESP32-C5 Wi-Fi radio) and the UART link |

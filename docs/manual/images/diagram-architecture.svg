@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="'Bahnschrift','Arial Narrow','Segoe UI',sans-serif">
+  <defs>
+    <marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#F2B23C"/></marker>
+    <marker id="ahl" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#F2B23C"/></marker>
+    <marker id="ahr" markerWidth="10" markerHeight="10" refX="0" refY="3" orient="auto"><path d="M8,0 L0,3 L8,6 Z" fill="#F2B23C"/></marker>
+  </defs>
+  <rect width="960" height="430" fill="#0B0E13"/>
+  <text x="480" y="44" text-anchor="middle" fill="#F2B23C" font-size="26" letter-spacing="3" font-weight="bold">TWO BOARDS · ONE DEVICE</text>
+  <text x="480" y="70" text-anchor="middle" fill="#9AA6B2" font-size="15" letter-spacing="1">the brain and the radio, joined by a serial link</text>
+
+  <!-- S3 panel -->
+  <rect x="44" y="100" width="360" height="280" rx="14" fill="#151B24" stroke="#E7A33A" stroke-width="2"/>
+  <text x="68" y="140" fill="#F4F6F8" font-size="22" font-weight="bold">ESP32-S3</text>
+  <text x="68" y="163" fill="#F2B23C" font-size="14" letter-spacing="2">THE BRAIN</text>
+  <line x1="68" y1="176" x2="380" y2="176" stroke="#2A323D" stroke-width="1"/>
+  <text x="68" y="204" fill="#CDD6DF" font-size="15">Display · Touch · SD card</text>
+  <text x="68" y="230" fill="#CDD6DF" font-size="15">GPS · NFC · Infrared · Clock</text>
+  <text x="68" y="256" fill="#CDD6DF" font-size="15">Bluetooth LE · Battery</text>
+  <text x="68" y="282" fill="#CDD6DF" font-size="15">The user interface</text>
+  <text x="68" y="314" fill="#9AA6B2" font-size="13">16 MB flash · 8 MB PSRAM</text>
+  <text x="68" y="350" fill="#BBFA15" font-size="13" letter-spacing="1">USB-C · LEFT SIDE · link master</text>
+
+  <!-- C5 panel -->
+  <rect x="556" y="100" width="360" height="280" rx="14" fill="#151B24" stroke="#E7A33A" stroke-width="2"/>
+  <text x="580" y="140" fill="#F4F6F8" font-size="22" font-weight="bold">ESP32-C5</text>
+  <text x="580" y="163" fill="#F2B23C" font-size="14" letter-spacing="2">THE RADIO</text>
+  <line x1="580" y1="176" x2="892" y2="176" stroke="#2A323D" stroke-width="1"/>
+  <text x="580" y="204" fill="#CDD6DF" font-size="15">Wi-Fi 2.4 + 5 GHz</text>
+  <text x="580" y="230" fill="#CDD6DF" font-size="15">W5500 Ethernet · nRF24</text>
+  <text x="580" y="256" fill="#CDD6DF" font-size="15">CC1101 Sub-GHz · SX1262 LoRa</text>
+  <text x="580" y="282" fill="#CDD6DF" font-size="15">Scans · monitor · attacks</text>
+  <text x="580" y="314" fill="#9AA6B2" font-size="13">8 MB PSRAM · one shared SPI bus</text>
+  <text x="580" y="350" fill="#BBFA15" font-size="13" letter-spacing="1">USB-C · RIGHT SIDE · link slave</text>
+
+  <!-- link -->
+  <line x1="408" y1="220" x2="552" y2="220" stroke="#F2B23C" stroke-width="3" marker-start="url(#ahr)" marker-end="url(#ahl)"/>
+  <text x="480" y="208" text-anchor="middle" fill="#F2B23C" font-size="14" font-weight="bold">UART LINK</text>
+  <text x="480" y="244" text-anchor="middle" fill="#9AA6B2" font-size="12">115200 baud</text>
+  <text x="480" y="262" text-anchor="middle" fill="#9AA6B2" font-size="12">results, not</text>
+  <text x="480" y="278" text-anchor="middle" fill="#9AA6B2" font-size="12">every frame</text>
+
+  <text x="480" y="412" text-anchor="middle" fill="#6E7884" font-size="12">A standalone S3 still runs the Wi-Fi tools on its own 2.4 GHz radio.</text>
+</svg>

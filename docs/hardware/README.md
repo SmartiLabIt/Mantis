@@ -11,7 +11,8 @@ a 5 V signal directly to an ESP32 pin**: use a level converter.
 The complete wiring of both boards — the full diagram, the power path and every module pin by pin —
 is in the [wiring map](wiring.md). The 3D-printed enclosure that holds it is described in
 [Case 3D](case.md). To build one, start from the complete list of the parts in
-[Build your own](../build-your-own.md).
+[Build your own](../build-your-own.md). The shop page each part was bought from is
+[at the end of this page](#hardware-used-in-the-reference-build).
 
 ## Core of the device
 

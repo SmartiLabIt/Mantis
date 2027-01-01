@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 480" font-family="'Bahnschrift','Arial Narrow','Segoe UI',sans-serif">
+  <defs>
+    <marker id="a" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto"><path d="M0,0 L9,3.5 L0,7 Z" fill="#F2B23C"/></marker>
+  </defs>
+  <rect width="980" height="480" fill="#0B0E13"/>
+  <text x="490" y="44" text-anchor="middle" fill="#F2B23C" font-size="26" letter-spacing="2" font-weight="bold">FROM THE DEVICE TO THE PC</text>
+  <text x="490" y="70" text-anchor="middle" fill="#9AA6B2" font-size="15">get the recorded files off the card, then finish the job on a computer</text>
+
+  <!-- card -->
+  <rect x="40" y="170" width="170" height="150" rx="14" fill="#151B24" stroke="#E7A33A" stroke-width="2"/>
+  <text x="125" y="212" text-anchor="middle" fill="#F4F6F8" font-size="18" font-weight="bold">MANTIS</text>
+  <text x="125" y="236" text-anchor="middle" fill="#F2B23C" font-size="13" letter-spacing="1">SD CARD</text>
+  <text x="125" y="264" text-anchor="middle" fill="#9AA6B2" font-size="12">/mantis</text>
+  <text x="125" y="286" text-anchor="middle" fill="#9AA6B2" font-size="12">pcap · csv · dumps</text>
+
+  <!-- two paths -->
+  <line x1="210" y1="212" x2="400" y2="205" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="305" y="192" text-anchor="middle" fill="#CDD6DF" font-size="12.5">USB · sdget.py</text>
+  <line x1="210" y1="282" x2="400" y2="262" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="305" y="300" text-anchor="middle" fill="#CDD6DF" font-size="12.5">Wi-Fi · web file browser</text>
+
+  <!-- PC -->
+  <rect x="410" y="185" width="150" height="100" rx="12" fill="#151B24" stroke="#3A4450" stroke-width="2"/>
+  <text x="485" y="232" text-anchor="middle" fill="#F4F6F8" font-size="20" font-weight="bold">PC</text>
+  <text x="485" y="256" text-anchor="middle" fill="#9AA6B2" font-size="12">open the files</text>
+
+  <!-- outputs -->
+  <line x1="560" y1="215" x2="700" y2="135" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="560" y1="235" x2="700" y2="235" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="560" y1="255" x2="700" y2="335" stroke="#F2B23C" stroke-width="2.5" marker-end="url(#a)"/>
+
+  <rect x="708" y="100" width="232" height="72" rx="10" fill="#10161e" stroke="#2A323D" stroke-width="1"/>
+  <text x="724" y="130" fill="#BBFA15" font-size="15" font-weight="bold">WIRESHARK</text>
+  <text x="724" y="152" fill="#9AA6B2" font-size="12.5">open a capture (.pcap) · channel, signal</text>
+
+  <rect x="708" y="199" width="232" height="72" rx="10" fill="#10161e" stroke="#2A323D" stroke-width="1"/>
+  <text x="724" y="229" fill="#BBFA15" font-size="15" font-weight="bold">aircrack-ng / hashcat</text>
+  <text x="724" y="251" fill="#9AA6B2" font-size="12.5">audit your own password (handshake)</text>
+
+  <rect x="708" y="298" width="232" height="72" rx="10" fill="#10161e" stroke="#2A323D" stroke-width="1"/>
+  <text x="724" y="328" fill="#BBFA15" font-size="15" font-weight="bold">MAP · wigle.net</text>
+  <text x="724" y="350" fill="#9AA6B2" font-size="12.5">plot a wardrive (WiGLE CSV)</text>
+
+  <text x="490" y="430" text-anchor="middle" fill="#6E7884" font-size="12">Captures hold everyone's traffic near you — keep only what you need, and delete it when you are done.</text>
+</svg>
